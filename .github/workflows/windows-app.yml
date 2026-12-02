@@ -1,12 +1,15 @@
 name: Windows app
-# Builds Photo Studio for Windows as a folder you unzip and run (no installer), starts it from that folder
-# twice to check the database, server and worker all come up and shut down cleanly, and keeps the folder
-# as a download (Artifacts → Photo-Studio-Windows).
+# Builds Photo Studio for Windows as one file, Photo Studio.exe (no installer): electron-builder makes the
+# app folder, and desktop/launcher.nsi packs it into a single exe that unpacks itself into the "Photo
+# Studio Data" folder next to it the first time each version starts. Then it checks that exe the way
+# people use it: first and second start, moving data from where older versions kept it, updating from the
+# older folder version, the in-app update and the one-line install. The exe is kept as a download
+# (Artifacts → Photo-Studio-Windows).
 #
 # Every merge to main is published as a new version, numbered major.minor.<build number> (major.minor come
-# from package.json), with the ZIP attached. That is what install.ps1 downloads and what Photo Studio's own
-# update check (Settings → Updates, and hourly) finds and installs. A version tag (v1.2.3), pushed or made
-# by publishing a release on GitHub by hand, also attaches the ZIP to that release.
+# from package.json), with Photo-Studio.exe attached. That is what people download, what install.ps1
+# fetches and what Photo Studio's own update check (Settings → Updates, and hourly) installs. A version
+# tag (v1.2.3), pushed or made by publishing a release on GitHub by hand, also attaches it to that release.
 on:
   push:
     branches: [main, 'claude/**']
@@ -59,88 +62,156 @@ jobs:
       - run: npm run build
       - run: npx electron-builder --win --x64 --publish never
 
-      - name: Package as a "Photo Studio" folder
+      - name: Pack it into one file, Photo Studio.exe
         shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          New-Item -ItemType Directory upload | Out-Null
-          Move-Item release/win-unpacked "upload/Photo Studio"
-          $size = (Get-ChildItem "upload/Photo Studio" -Recurse | Measure-Object Length -Sum).Sum
-          Write-Host "Folder size: $([math]::Round($size / 1MB)) MB"
-
-      - name: Start it from the folder (self-test, twice)
-        shell: pwsh
-        run: |
-          $exe = Resolve-Path "upload/Photo Studio/Photo Studio.exe"
-          $env:PHOTO_STUDIO_DATA_DIR = Join-Path $env:RUNNER_TEMP 'Photo Studio data'
-          foreach ($run in 'first start (creates the database)', 'second start (existing database)') {
-            Write-Host "== $run"
-            $p = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -Wait -PassThru -RedirectStandardOutput out.txt -RedirectStandardError err.txt
-            Get-Content out.txt | Select-String 'SMOKE'
-            if ($p.ExitCode -ne 0) {
-              Get-Content out.txt, err.txt -Tail 30
-              Get-ChildItem (Join-Path $env:PHOTO_STUDIO_DATA_DIR 'logs') -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "== $($_.Name)"; Get-Content $_.FullName -Tail 40 }
-              throw "Self-test failed ($run), exit code $($p.ExitCode)"
-            }
+          $makensis = Get-Command makensis -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          if (-not $makensis) { $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe" }
+          if (-not (Test-Path $makensis)) {
+            choco install nsis -y --no-progress | Out-Null
+            $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
           }
-          $left = Get-Process | Where-Object { $_.Path -like '*Photo Studio*' -or $_.ProcessName -eq 'postgres' }
-          if ($left) { $left | Format-Table Id, ProcessName, Path; throw 'Processes were left running after quitting' }
-          # The self-test must not leave anything in the app folder (it stays read-only and portable).
-          if (Test-Path "upload/Photo Studio/database") { throw 'Data was written into the app folder' }
+          & $makensis -VERSION
+          New-Item -ItemType Directory upload | Out-Null
+          $src = Resolve-Path release/win-unpacked
+          & $makensis /V2 "/DVERSION=$env:VERSION" "/DSRC=$src" "/DOUT=$pwd\upload\Photo-Studio.exe" desktop\launcher.nsi
+          if ($LASTEXITCODE) { throw 'makensis failed' }
+          $size = (Get-Item upload/Photo-Studio.exe).Length
+          Write-Host "Photo-Studio.exe: $([math]::Round($size / 1MB)) MB"
+          if ((Get-Item upload/Photo-Studio.exe).VersionInfo.ProductVersion -ne $env:VERSION) { throw 'The exe does not carry its version' }
 
-      - name: One-line install script (from the folder just built)
+      - name: Start it the way people do (self-test)
         shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          Compress-Archive -Path "upload/Photo Studio" -DestinationPath install-test.zip
-          $env:PHOTO_STUDIO_ZIP = "install-test.zip"
-          $env:PHOTO_STUDIO_NO_START = '1'
-          ./install.ps1
-          $app = Join-Path (Get-Location).ProviderPath 'Photo Studio'
-          if (-not (Test-Path (Join-Path $app 'Photo Studio.exe'))) { throw 'install.ps1 did not put Photo Studio.exe in place' }
-          if (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Photo Studio.lnk')) { throw 'It should not make shortcuts' }
-          # Run it again: an update replaces the folder in place.
-          ./install.ps1
-          if ((Get-Content (Join-Path $app 'version.txt') -Raw).Trim() -ne 'local') { throw 'version.txt missing after update' }
-          Remove-Item $app -Recurse -Force
-
-      - name: In-app update (apply-update.ps1 swaps the app folder in place)
-        shell: pwsh
-        run: |
-          $root = Join-Path $env:RUNNER_TEMP 'update-test'
+          $root = Join-Path $env:RUNNER_TEMP 'my folder'
           New-Item -ItemType Directory -Force $root | Out-Null
-          # Any folder name works, not just "Photo Studio".
-          $target = Join-Path $root 'My Photo Studio'
-          Copy-Item "upload/Photo Studio" $target -Recurse
-          Set-Content (Join-Path $target 'version.txt') 'v0.0.1'
+          $exe = Join-Path $root 'Photo Studio.exe'
+          Copy-Item upload/Photo-Studio.exe $exe
+          $data = Join-Path $root 'Photo Studio Data'
+          $realLocal = $env:LOCALAPPDATA
+
+          function Dump { Get-ChildItem (Join-Path $data 'logs') -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "== $($_.Name)"; Get-Content $_.FullName -Tail 40 } }
+          function Start-Test($what, $app = $exe, $more = @()) {
+            Write-Host "== $what"
+            $p = Start-Process -FilePath $app -ArgumentList (@('--smoke-test') + $more) -Wait -PassThru
+            Get-Content (Join-Path (Join-Path (Split-Path $app) 'Photo Studio Data') 'logs\smoke.log') -Tail 2 -ErrorAction SilentlyContinue
+            if ($p.ExitCode -ne 0) { Dump; throw "Self-test failed ($what), exit code $($p.ExitCode)" }
+          }
+
+          Start-Test 'first start (unpacks the app, creates the database)'
+          if (-not (Test-Path (Join-Path $data "program\$env:VERSION\Photo Studio.exe"))) { throw 'The app was not unpacked into Photo Studio Data\program' }
+          if (-not (Test-Path (Join-Path $data 'database\PG_VERSION'))) { throw 'The database is not in Photo Studio Data' }
+          Start-Test 'second start (already unpacked: starts straight away)'
+          $leftovers = Get-ChildItem $root -Force | Where-Object { $_.Name -notin 'Photo Studio.exe', 'Photo Studio Data' }
+          if ($leftovers) { $leftovers | Format-Table Name; throw 'Something other than Photo Studio Data was put next to the exe' }
+
+          Write-Host '== moving data from where older versions kept it (%LOCALAPPDATA%\Photo Studio)'
+          $fakeLocal = Join-Path $env:RUNNER_TEMP 'fake LocalAppData'
+          $oldData = Join-Path $fakeLocal 'Photo Studio'
+          New-Item -ItemType Directory -Force (Join-Path $oldData 'logs') | Out-Null
+          foreach ($n in 'database', 'library', 'uploads', 'settings.json') { Move-Item (Join-Path $data $n) $oldData }
+          $env:LOCALAPPDATA = $fakeLocal
+          try { Start-Test 'start with the data in the old place' } finally { $env:LOCALAPPDATA = $realLocal }
+          if (-not (Test-Path (Join-Path $data 'database\PG_VERSION'))) { throw 'The database was not moved next to the exe' }
+          if (Test-Path $oldData) { Get-ChildItem $oldData -Recurse | Select-Object -First 10; throw 'The old data folder was left behind' }
+
+          Write-Host '== the in-app update replaces Photo Studio.exe'
+          $download = Join-Path $env:RUNNER_TEMP 'downloaded-update.exe'
+          Copy-Item "$env:WINDIR\System32\notepad.exe" $download
+          $want = (Get-FileHash $download).Hash
+          Start-Test 'update' $exe @("--smoke-update=$download")
+          if ((Get-FileHash $exe).Hash -ne $want) { throw 'Photo Studio.exe was not replaced by the update' }
+          if (Test-Path $download) { throw 'The downloaded update was not cleaned up' }
+          # (Photo Studio.exe.old stays here only because the self-test keeps the old exe open; the next start removes it.)
+          Start-Test 'start after the update tidies up' (Join-Path $data "program\$env:VERSION\Photo Studio.exe") @("--launcher=`"$exe`"")
+          if (Test-Path "$exe.old") { throw 'The old exe was left behind' }
+
+          $left = Get-Process | Where-Object { ($_.Path -and $_.Path.StartsWith($root)) -or $_.ProcessName -eq 'postgres' }
+          if ($left) { $left | Format-Table Id, ProcessName, Path; throw 'Processes were left running after quitting' }
+          Remove-Item $root -Recurse -Force
+
+      - name: Updating from the folder version (v1.4.36 and before) turns it into the single file
+        shell: pwsh
+        run: |
+          # An installed folder version, with its photos in %LOCALAPPDATA%\Photo Studio.
+          $root = Join-Path $env:RUNNER_TEMP 'legacy'
+          $target = Join-Path $root 'Photo Studio'
+          New-Item -ItemType Directory -Force $root | Out-Null
+          Copy-Item release/win-unpacked $target -Recurse
+          Set-Content (Join-Path $target 'version.txt') 'v1.4.36'
+          $fakeLocal = Join-Path $root 'LocalAppData'
+          $env:PHOTO_STUDIO_DATA_DIR = Join-Path $fakeLocal 'Photo Studio'
+          $p = Start-Process -FilePath (Join-Path $target 'Photo Studio.exe') -ArgumentList '--smoke-test' -Wait -PassThru
+          $env:PHOTO_STUDIO_DATA_DIR = ''
+          if ($p.ExitCode -ne 0) { throw 'The folder version did not start' }
+
+          # Its update: the ZIP published for it, which holds just the single-file Photo Studio.exe.
+          New-Item -ItemType Directory -Force (Join-Path $root 'zip\Photo Studio') | Out-Null
+          Copy-Item upload/Photo-Studio.exe (Join-Path $root 'zip\Photo Studio\Photo Studio.exe')
+          $zip = Join-Path $root 'Photo-Studio-Windows-v9.9.9.zip'
+          Compress-Archive -Path (Join-Path $root 'zip\Photo Studio') -DestinationPath $zip
           $scripts = Join-Path $root 'scripts'
           New-Item -ItemType Directory $scripts | Out-Null
-          Copy-Item install.ps1, desktop/apply-update.ps1 $scripts
-          $zip = Join-Path $root 'Photo-Studio-Windows-v9.9.9.zip'
-          Copy-Item install-test.zip $zip
+          Copy-Item tests/fixtures/legacy-update/install.ps1, tests/fixtures/legacy-update/apply-update.ps1 $scripts
           $gone = Start-Process cmd -ArgumentList '/c', 'exit' -PassThru -Wait
           & (Join-Path $scripts 'apply-update.ps1') -AppPid $gone.Id -Target $target -Zip $zip -Tag 'v9.9.9' -Restart '0' -Log (Join-Path $root 'update.log')
-          Get-Content (Join-Path $root 'update.log') -ErrorAction SilentlyContinue | Select-Object -Last 15
-          if ((Get-Content (Join-Path $target 'version.txt') -Raw).Trim() -ne 'v9.9.9') { throw 'The update did not replace the app folder' }
-          if (-not (Test-Path (Join-Path $target 'Photo Studio.exe'))) { throw 'Photo Studio.exe is missing after the update' }
-          if (Test-Path "$target.old") { throw 'The old folder was left behind' }
-          if (Test-Path $zip) { throw 'The downloaded update was not cleaned up' }
+          Get-Content (Join-Path $root 'update.log') -ErrorAction SilentlyContinue | Select-Object -Last 10
+          if (Test-Path (Join-Path $target 'resources')) { throw 'The old app files are still there' }
+          if ((Get-FileHash (Join-Path $target 'Photo Studio.exe')).Hash -ne (Get-FileHash upload/Photo-Studio.exe).Hash) { throw 'Photo Studio.exe is not the single file' }
+
+          # Its restart: the single file moves the photos next to itself.
+          $realLocal = $env:LOCALAPPDATA
+          $env:LOCALAPPDATA = $fakeLocal
+          try { $p = Start-Process -FilePath (Join-Path $target 'Photo Studio.exe') -ArgumentList '--smoke-test' -Wait -PassThru } finally { $env:LOCALAPPDATA = $realLocal }
+          Get-Content (Join-Path $target 'Photo Studio Data\logs\smoke.log') -Tail 1 -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { Get-Content (Join-Path $target 'Photo Studio Data\logs\startup.log') -Tail 20 -ErrorAction SilentlyContinue; throw 'The single file did not start after the update' }
+          if (-not (Test-Path (Join-Path $target 'Photo Studio Data\database\PG_VERSION'))) { throw 'The photos and database were not moved next to Photo Studio.exe' }
+          if (Test-Path (Join-Path $fakeLocal 'Photo Studio')) { throw 'The old data folder was left behind' }
+          if (Test-Path (Join-Path $target 'version.txt')) { throw 'version.txt was left next to Photo Studio.exe' }
+          $left = Get-Process | Where-Object { ($_.Path -and $_.Path.StartsWith($root)) -or $_.ProcessName -eq 'postgres' }
+          if ($left) { $left | Format-Table Id, ProcessName, Path; throw 'Processes were left running after quitting' }
           Remove-Item $root -Recurse -Force
+
+      - name: One-line install script (a fresh install, then over the old folder version)
+        shell: pwsh
+        run: |
+          $parent = Join-Path $env:RUNNER_TEMP 'install-test'
+          New-Item -ItemType Directory -Force $parent | Out-Null
+          $env:PHOTO_STUDIO_DIR = $parent
+          $env:PHOTO_STUDIO_EXE = 'upload/Photo-Studio.exe'
+          $env:PHOTO_STUDIO_NO_START = '1'
+          $app = Join-Path $parent 'Photo Studio'
+          ./install.ps1
+          if (@(Get-ChildItem $app).Name -ne 'Photo Studio.exe') { throw 'install.ps1 should leave just Photo Studio.exe' }
+          Remove-Item $app -Recurse -Force
+          # Over the old folder version: its files go, the single file takes their place.
+          New-Item -ItemType Directory -Force (Join-Path $app 'resources') | Out-Null
+          Set-Content (Join-Path $app 'Photo Studio.exe') 'old'
+          Set-Content (Join-Path $app 'version.txt') 'v1.4.36'
+          ./install.ps1
+          if (@(Get-ChildItem $app).Name -ne 'Photo Studio.exe') { throw 'The old app files were not tidied up' }
+          if ((Get-FileHash (Join-Path $app 'Photo Studio.exe')).Hash -ne (Get-FileHash upload/Photo-Studio.exe).Hash) { throw 'Photo Studio.exe was not replaced' }
+          Remove-Item $parent -Recurse -Force
 
       - name: One-line install, the way people run it (Command Prompt → Windows PowerShell 5.1)
         shell: cmd
         env:
-          PHOTO_STUDIO_ZIP: install-test.zip
+          PHOTO_STUDIO_EXE: upload/Photo-Studio.exe
           PHOTO_STUDIO_NO_START: '1'
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Content install.ps1 -Raw | iex"
           if errorlevel 1 exit /b 1
           if not exist "Photo Studio\Photo Studio.exe" (echo install.ps1 did not put Photo Studio.exe in place & exit /b 1)
           rmdir /s /q "Photo Studio"
-          del install-test.zip
 
       - uses: actions/upload-artifact@v4
         with:
           name: Photo-Studio-Windows
-          path: upload/
+          path: upload/Photo-Studio.exe
           if-no-files-found: error
           retention-days: 30
 
@@ -153,8 +224,13 @@ jobs:
         run: |
           $auto = $env:GITHUB_REF -eq 'refs/heads/main'
           $tag = if ($auto) { "v$env:VERSION" } else { $env:GITHUB_REF_NAME }
+          $exe = 'upload/Photo-Studio.exe'
+          # For copies of the folder version (v1.4.36 and before), whose update only installs a ZIP: one
+          # holding just Photo Studio.exe, so updating turns them into the single file.
           $zip = "Photo-Studio-Windows-$tag.zip"
-          Compress-Archive -Path "upload/Photo Studio" -DestinationPath $zip
+          New-Item -ItemType Directory -Force 'legacy/Photo Studio' | Out-Null
+          Copy-Item $exe 'legacy/Photo Studio/Photo Studio.exe'
+          Compress-Archive -Path 'legacy/Photo Studio' -DestinationPath $zip
           # What changed: the merged pull request's title (and number), or the commit message.
           $msg = @(@(git log -1 --format=%B) | Where-Object { $_.Trim() })
           if ($msg.Count -gt 1 -and $msg[0] -match '^Merge pull request (#\d+)') { $changed = "$(($msg | Select-Object -Skip 1) -join "`n") ($($Matches[1]))" }
@@ -170,28 +246,28 @@ jobs:
 
           ## Download and run
 
-          In Command Prompt or PowerShell (Start → type *cmd* → Enter), paste this and press Enter:
+          Download **Photo-Studio.exe** below, put it in a folder of its own (for example ``C:\Photo Studio``)
+          and double-click it. If Windows says *Windows protected your PC*, click **More info → Run anyway**
+          (it isn't signed). The first start of each version takes about a minute while it unpacks itself.
+
+          Photo Studio keeps your photos, database and settings in a **Photo Studio Data** folder next to the
+          exe. Keep the two together: to move Photo Studio, move both.
+
+          Or in one line (Start → type *cmd* → Enter, paste, Enter), which puts it in a **Photo Studio** folder:
 
           ``````
           powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/main/install.ps1 | iex"
           ``````
 
-          It puts a **Photo Studio** folder in the folder the window is in (normally your user folder) and starts it.
-          Next time, double-click **Photo Studio.exe** in that folder. To update, run the line again from the same place.
-
-          Or by hand: download **$zip** below, right-click it → **Properties** → tick **Unblock** → **OK**,
-          **Extract All…** somewhere permanent, and double-click **Photo Studio.exe** in the folder.
-
-          Nothing is installed. Your photos and settings are kept in ``%LOCALAPPDATA%\Photo Studio``, never in
-          the app folder, so updates don't touch them.
+          *$zip is only for updating copies from before the single file (v1.4.36 and earlier); you don't need it.*
           "@ | Set-Content release-notes.md
-          # Published on GitHub already (the usual way): attach the ZIP. Otherwise create the release.
+          # Published on GitHub already (the usual way): attach the files. Otherwise create the release.
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag $zip --clobber
+            gh release upload $tag $exe $zip --clobber
             if (-not (gh release view $tag --json body --jq .body)) { gh release edit $tag --notes-file release-notes.md }
           } elseif ($auto) {
-            gh release create $tag $zip --title "Photo Studio $tag" --notes-file release-notes.md --target $env:GITHUB_SHA --latest
+            gh release create $tag $exe $zip --title "Photo Studio $tag" --notes-file release-notes.md --target $env:GITHUB_SHA --latest
           } else {
-            gh release create $tag $zip --title "Photo Studio $tag" --notes-file release-notes.md --verify-tag
+            gh release create $tag $exe $zip --title "Photo Studio $tag" --notes-file release-notes.md --verify-tag
           }

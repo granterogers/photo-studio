@@ -94,16 +94,17 @@ You need Windows 10 or 11 (64-bit). Nothing is registered with Windows.
    powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/granterogers/photo-studio/main/install.ps1 | iex"
    ```
 
-   It downloads the latest release (about 220 MB) into a **Photo Studio** folder in the folder the window
-   is in (normally `C:\Users\<you>`; type `cd Documents` first to put it there instead), and starts it. No
-   shortcuts, no administrator rights, nothing registered with Windows. Next time, open that folder and
-   double-click **Photo Studio.exe**. **It keeps itself up to date** (see [Updates](#update-or-remove)).
-   ([What the script does](install.ps1).)
-2. Photo Studio opens **in its own window**, like any Windows program. If Windows says *"Windows protected
-   your PC"*, click **More info → Run anyway** (it isn't code-signed; certificates cost money every year).
-3. Prefer doing it by hand? Download the **Photo-Studio-Windows** ZIP from
-   [Releases](https://github.com/granterogers/photo-studio/releases/latest), right-click it → **Properties** →
-   tick **Unblock**, **Extract All…**, and double-click `Photo Studio.exe`.
+   It downloads **Photo Studio.exe** (one file, about 230 MB) into a **Photo Studio** folder in the folder
+   the window is in (normally `C:\Users\<you>`; type `cd Documents` first to put it there instead), and
+   starts it. No shortcuts, no administrator rights, nothing registered with Windows. Next time,
+   double-click **Photo Studio.exe** in that folder. **It keeps itself up to date** (see
+   [Updates](#update-or-remove)). ([What the script does](install.ps1).)
+2. Photo Studio opens **in its own window**, like any Windows program. The first start of each version
+   takes about a minute while it unpacks itself. If Windows says *"Windows protected your PC"*, click
+   **More info → Run anyway** (it isn't code-signed; certificates cost money every year).
+3. Prefer doing it by hand? Download **Photo-Studio.exe** from
+   [Releases](https://github.com/granterogers/photo-studio/releases/latest), put it in a folder of its own
+   (for example `C:\Photo Studio`) and double-click it.
 4. **Upload 15–30 real photos** under **Core photos**, then **Check them now**: one photo at a time, say
    yes to the ones that look like you (optionally tag head-and-shoulders, waist-up or full-body). The card
    at the top of Core photos always says what to do next.
@@ -252,8 +253,11 @@ PC.
 
 ## Where everything is stored
 
-Everything is in **`%LOCALAPPDATA%\Photo Studio`** (paste that into File Explorer's address bar, or use the
-tray icon's **Open the folder with your images**):
+Everything is in the **Photo Studio Data** folder next to Photo Studio.exe (or use the tray icon's **Open
+the folder with your images**). Keep the two together: to move Photo Studio, move both. Avoid a folder
+OneDrive syncs (it would upload gigabytes, and syncing can damage the database); Photo Studio warns you.
+Versions before the single file kept everything in `%LOCALAPPDATA%\Photo Studio`; the first start of the
+single file moves it here.
 
 | Folder | What's in it |
 | --- | --- |
@@ -264,8 +268,7 @@ tray icon's **Open the folder with your images**):
 | `database` | Galleries, prompts, history, settings and encrypted API keys. |
 | `settings.json` | The app's own keys, encrypted by Windows for your account only. |
 | `logs` | For troubleshooting. Never contain keys or image data. |
-
-The Photo Studio folder you unzipped holds only the program; it's never written to.
+| `program` | Photo Studio itself, unpacked from Photo Studio.exe. Replaced by each update. |
 
 ## Back up, move, restore
 
@@ -285,19 +288,19 @@ The Photo Studio folder you unzipped holds only the program; it's never written 
   and restart** in **Settings → Updates** (or quit from the tray icon, which installs it then). To get a
   change straight away, press **Check for updates** there. The page reloads by itself on the new version.
   Nothing is installed while images are being made or a face is being learned. Your photos, galleries and
-  settings are kept separately and are never touched; a failed update leaves the old version in place
-  (details in the log folder's `update.log`).
-- **By hand**: quit Photo Studio from the tray and run the install line again from the same place, or
-  replace the Photo Studio folder with the newer ZIP's.
-- **Remove**: quit it and delete the Photo Studio folder. Your data stays in `%LOCALAPPDATA%\Photo Studio`
-  until you delete that too.
+  settings are never touched; a failed update leaves the old version in place (details in the log
+  folder's `update.log`).
+- **By hand**: run the install line again from the same place, or replace Photo Studio.exe with a newer
+  one from Releases.
+- **Remove**: quit it, then delete Photo Studio.exe and, when you no longer want your photos, the Photo
+  Studio Data folder.
 
 ## FAQ
 
 <details>
 <summary><b>Windows says "Windows protected your PC".</b></summary>
 
-Photo Studio isn't code-signed. Click **More info → Run anyway**, or unblock the ZIP before extracting
+Photo Studio isn't code-signed. Click **More info → Run anyway**, or unblock the file first
 (right-click → Properties → Unblock). If Windows blocks it outright with no "Run anyway" (Smart App Control
 on some Windows 11 PCs), it can't run on that PC as it stands.
 </details>
@@ -306,7 +309,7 @@ on some Windows 11 PCs), it can't run on that PC as it stands.
 <summary><b>Something else is using port 8080.</b></summary>
 
 Photo Studio picks another free port automatically and opens the right address. The port it chose is in
-`%LOCALAPPDATA%\Photo Studio\settings.json` (`"port"`) and stays the same from then on.
+`Photo Studio Data\settings.json` (`"port"`) and stays the same from then on.
 </details>
 
 <details>

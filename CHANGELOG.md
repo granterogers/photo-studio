@@ -20,6 +20,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
   "Awaiting review" is now "Not checked yet".
 
 ### Changed
+- **One file: Photo Studio.exe.** Download one exe, put it in a folder of its own and double-click it.
+  Your photos, database and settings go in a **Photo Studio Data** folder next to it (keep the two
+  together). The first start of each version takes about a minute while it unpacks itself; after that it
+  starts straight away. It warns before using a OneDrive-synced folder, Downloads or the Desktop.
+  - **Coming from an earlier version**: **Settings → Updates → Update and restart** turns the old Photo
+    Studio folder into just Photo Studio.exe, and the first start moves everything from
+    `%LOCALAPPDATA%\Photo Studio` next to it (instant on the same drive). Learned models keep working.
+  - Updates now replace Photo Studio.exe (no PowerShell any more). The one-line install downloads the exe
+    and tidies up an old Photo Studio folder.
 - **No more choosing a primary photo.** Saying yes to a photo now also makes it available for making
   images (up to 16 per person), and every portrait shot picks its own reference photos when it's made, so
   a gallery never stops to ask for one. Photos approved before this update are switched on automatically.

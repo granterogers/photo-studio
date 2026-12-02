@@ -1,21 +1,21 @@
 // Keeps Photo Studio up to date. Every merge to main publishes a new version on GitHub (see
 // .github/workflows/windows-app.yml). The server checks for one when asked (Settings → Updates) and once an
 // hour, downloads it in the background, and when the user says so asks the Windows app (its parent
-// process) to quit, swap the folder in place and start again. Photos, settings and the database live in
-// the data folder and are never touched by an update.
+// process) to quit, put the new Photo Studio.exe in place of the old one and start again. Photos, settings
+// and the database live in the data folder and are never touched by an update.
 import { createWriteStream, existsSync } from 'node:fs';
-import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
+import { mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import yauzl from 'yauzl';
 import { APP_VERSION } from '../shared/constants';
 import { config } from './config';
 import { db, one } from './db/pool';
 import { conflict } from './lib/errors';
 
 const HOUR = 60 * 60_000;
-const ASSET = /^Photo-Studio-Windows.*\.zip$/i;
+/** The single-file app (releases before it had only a ZIP, which this version can't install). */
+const ASSET = /^Photo-Studio.*\.exe$/i;
 
 export interface UpdateState {
   current: string;
@@ -63,7 +63,7 @@ const s = (): UpdateState =>
     publishedAt: null,
     checkedAt: null,
     error: null,
-    canInstall: !!config().APP_INSTALL_DIR && !!process.send,
+    canInstall: !!config().APP_LAUNCHER && !!process.send,
   });
 
 /** [major, minor, patch] from "v1.4.31" or "1.4.31"; null if it isn't a version. */
@@ -96,7 +96,7 @@ async function fetchRelease(): Promise<Release | null> {
       notes: "## What's changed\n\nSettings opens as a pop-up. Check for updates from Settings → Updates.\n\n## Download and run\n…",
       url: 'https://github.com/granterogers/photo-studio/releases',
       publishedAt: new Date().toISOString(),
-      asset: { url: '', size: 224_000_000, name: 'Photo-Studio-Windows-v9.9.9.zip' },
+      asset: { url: '', size: 224_000_000, name: 'Photo-Studio.exe' },
     };
   }
   const r = await fetch(feed, {
@@ -155,26 +155,23 @@ export function checkForUpdates(): Promise<UpdateState> {
   return checking;
 }
 
-const zipFor = (tag: string) => join(config().UPDATE_DIR, `Photo-Studio-Windows-${tag}.zip`);
+const fileFor = (tag: string) => join(config().UPDATE_DIR, `Photo-Studio-${tag}.exe`);
 
-/** The ZIP has the app in it (reads only the ZIP's index, so it's quick). */
-function hasApp(file: string) {
-  return new Promise<boolean>((resolve) => {
-    yauzl.open(file, { lazyEntries: true, autoClose: true }, (err, zip) => {
-      if (err || !zip) return resolve(false);
-      let found = false;
-      zip.on('entry', (e: yauzl.Entry) => {
-        if (/^Photo Studio\/Photo Studio\.exe$/i.test(e.fileName.replace(/\\/g, '/'))) {
-          found = true;
-          zip.close();
-          resolve(true);
-        } else zip.readEntry();
-      });
-      zip.on('end', () => !found && resolve(false));
-      zip.on('error', () => resolve(false));
-      zip.readEntry();
-    });
-  });
+/** It's a Windows program with Photo Studio's name in it (not an error page or something else). */
+async function isApp(file: string) {
+  const f = await open(file, 'r');
+  try {
+    const head = Buffer.alloc(2);
+    await f.read(head, 0, 2, 0);
+    if (head.toString('latin1') !== 'MZ') return false;
+    const { size } = await f.stat();
+    // The version information (UTF-16) sits in the first part of the file.
+    const start = Buffer.alloc(Math.min(size, 4 * 1024 * 1024));
+    await f.read(start, 0, start.length, 0);
+    return start.includes(Buffer.from('Photo Studio', 'utf16le'));
+  } finally {
+    await f.close();
+  }
 }
 
 function download() {
@@ -193,10 +190,10 @@ function download() {
       }
       const dir = config().UPDATE_DIR;
       await mkdir(dir, { recursive: true });
-      const file = zipFor(r.tag);
+      const file = fileFor(r.tag);
       // Older downloads are no longer needed.
-      for (const f of await readdir(dir)) if (/^Photo-Studio-Windows-.*\.zip(\.part)?$/.test(f) && join(dir, f) !== file) await rm(join(dir, f), { force: true });
-      const done = existsSync(file) && (await stat(file)).size === r.asset.size && (await hasApp(file));
+      for (const f of await readdir(dir)) if (/^Photo-Studio-.*\.(exe|zip)(\.part)?$/.test(f) && join(dir, f) !== file) await rm(join(dir, f), { force: true });
+      const done = existsSync(file) && (await stat(file)).size === r.asset.size && (await isApp(file));
       if (!done) {
         const res = await fetch(r.asset.url, { headers: { 'User-Agent': 'photo-studio-app' }, signal: AbortSignal.timeout(60 * 60_000) });
         if (!res.ok || !res.body) throw new Error(`the download answered ${res.status}`);
@@ -205,15 +202,15 @@ function download() {
         await pipeline(body, createWriteStream(`${file}.part`));
         if ((await stat(`${file}.part`)).size !== r.asset.size) throw new Error('the download was incomplete');
         await rename(`${file}.part`, file);
-        if (!(await hasApp(file))) {
+        if (!(await isApp(file))) {
           await rm(file, { force: true });
-          throw new Error("the download doesn't contain Photo Studio");
+          throw new Error("the download isn't Photo Studio");
         }
       }
       st.downloadedBytes = r.asset.size;
       st.status = 'ready';
       readyTag = r.tag;
-      process.send?.({ type: 'update-ready', zip: file, tag: r.tag });
+      process.send?.({ type: 'update-ready', file, tag: r.tag });
       await db()
         .query(
           `insert into studio.notifications (kind, message, data)
@@ -233,7 +230,7 @@ function download() {
 /** Install the downloaded version now: the Windows app quits, swaps the folder and starts again. */
 export async function installUpdate() {
   const st = s();
-  if (!st.canInstall) throw conflict('UPDATE_UNAVAILABLE', 'Updates install themselves only in the Windows app. Here, pull the latest code instead.');
+  if (!st.canInstall) throw conflict('UPDATE_UNAVAILABLE', 'Updates install themselves only in the Windows app (Photo Studio.exe). Here, pull the latest code instead.');
   if (st.status !== 'ready' || !readyTag) throw conflict('UPDATE_NOT_READY', 'There is no downloaded update to install. Check for updates first.');
   const busy = await one<{ jobs: number; learning: number; setup: number }>(
     db(),
@@ -245,7 +242,7 @@ export async function installUpdate() {
   if (busy.learning) throw conflict('BUSY', 'Photo Studio is learning a face and body. Update once that has finished.');
   if (busy.setup) throw conflict('BUSY', 'The free image AI is still being set up. Update once that has finished.');
   st.status = 'installing';
-  process.send!({ type: 'install-update', zip: zipFor(readyTag), tag: readyTag });
+  process.send!({ type: 'install-update', file: fileFor(readyTag), tag: readyTag });
   return updateStatus();
 }
 

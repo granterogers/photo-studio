@@ -46,8 +46,8 @@ const schema = z.object({
   UPDATE_FEED: z.string().default('https://api.github.com/repos/granterogers/photo-studio/releases/latest'),
   /** Downloaded updates wait here until installed. */
   UPDATE_DIR: z.string().default('.data/updates'),
-  /** Set by the Windows app: the folder it runs from, which an update replaces. Empty elsewhere. */
-  APP_INSTALL_DIR: z.string().default(''),
+  /** Set by the Windows app: the single-file Photo Studio.exe, which an update replaces. Empty elsewhere. */
+  APP_LAUNCHER: z.string().default(''),
 });
 
 export type Config = z.infer<typeof schema>;

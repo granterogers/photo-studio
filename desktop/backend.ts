@@ -19,7 +19,8 @@ export interface BackendOptions {
   /** Preferred app port (stable, so bookmarks keep working). */
   port: number;
   /** The folder the Windows app runs from; set only when it can update itself. */
-  installDir?: string | null;
+  /** The single-file Photo Studio.exe, which updates replace (none in development). */
+  launcher?: string | null;
   /** Where to look for updates ('off' to never look). */
   updateFeed?: string;
   /** Reports each start-up step (shown on the splash window and written to startup.log). */
@@ -169,7 +170,7 @@ export async function startBackend(o: BackendOptions): Promise<Backend> {
     LOCAL_AI_DIR: d.localAi,
     LOCAL_AI_RUNTIME: process.env.PHOTO_STUDIO_LOCAL_AI === 'fake' ? 'fake' : 'auto',
     UPDATE_DIR: d.updates,
-    APP_INSTALL_DIR: o.installDir ?? '',
+    APP_LAUNCHER: o.launcher ?? '',
     ...(o.updateFeed ? { UPDATE_FEED: o.updateFeed } : {}),
     MIGRATIONS_DIR: join(o.appDir, 'dist', 'migrations'),
     ENABLE_STUB_ENGINES: process.env.PHOTO_STUDIO_STUB_ENGINES === '1' ? '1' : '0',

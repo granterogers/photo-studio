@@ -1,29 +1,41 @@
-// Photo Studio for Windows: double-click Photo Studio.exe when you want it (nothing to install, no
-// sign-in). It starts the database, server and worker in the background and opens the studio in its own
+// Photo Studio for Windows: double-click Photo Studio.exe when you want it (one file, nothing to install,
+// no sign-in). That file (desktop/launcher.nsi) unpacks this app into the "Photo Studio Data" folder next to
+// it and starts it from there; everything Photo Studio keeps lives in that folder too. It starts the database, server and worker in the background and opens the studio in its own
 // window. The window shows the same page a browser gets at http://localhost:8080, which keeps working too.
 // Closing the window leaves Photo Studio in the tray so generations can finish; quit from the tray icon.
 // Nothing runs when you haven't started it.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { app, BrowserWindow, dialog, Menu, nativeImage, nativeTheme, safeStorage, screen, shell, Tray } from 'electron';
 import { dirsFor, startBackend, type Backend } from './backend';
+import { moveData, needsMove, OldAppRunning, removeLeftovers } from './relocate';
 import { splashHtml, type StepId } from './splash';
 
 const PRODUCT = 'Photo Studio';
 const DEFAULT_PORT = 8080;
 const smokeTest = process.argv.includes('--smoke-test');
 
-// Everything lives in %LOCALAPPDATA%\Photo Studio (not Roaming: the library can be large).
-const dataDir =
-  process.env.PHOTO_STUDIO_DATA_DIR ||
-  (process.platform === 'win32' && process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, PRODUCT) : join(app.getPath('appData'), PRODUCT));
+const DATA_FOLDER = 'Photo Studio Data';
+const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3).replace(/^"|"$/g, '') || null;
+
+// Where everything lives. Started by the single-file Photo Studio.exe, this app runs from
+// "<its folder>\Photo Studio Data\program\<version>", and the data folder is the one two levels up.
+const programDir = dirname(process.execPath);
+const singleFile =
+  app.isPackaged && basename(dirname(programDir)).toLowerCase() === 'program' && basename(dirname(dirname(programDir))).toLowerCase() === DATA_FOLDER.toLowerCase();
+/** Where versions before the single file kept everything (and development still does). */
+const legacyDataDir =
+  process.platform === 'win32' && process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, PRODUCT) : join(app.getPath('appData'), PRODUCT);
+const dataDir = process.env.PHOTO_STUDIO_DATA_DIR || (singleFile ? dirname(dirname(programDir)) : legacyDataDir);
 mkdirSync(dataDir, { recursive: true });
 app.setPath('userData', join(dataDir, 'app'));
 app.setAppUserModelId('app.photostudio.desktop');
 
 interface Settings {
+  /** The single-file Photo Studio.exe this was last started from (updates replace it). */
+  launcher?: string;
   masterKey: string; // encrypted with Windows' own data protection (DPAPI) when available
   dbPassword: string;
   encrypted: boolean;
@@ -71,37 +83,114 @@ let tray: Tray | null = null;
 let quitting = false;
 const iconPath = join(app.getAppPath(), 'desktop', 'build', 'icon.png');
 
-// Updates: only the Windows app, run from its folder, can replace itself.
-const installDir = app.isPackaged && process.platform === 'win32' ? dirname(process.execPath) : null;
+// Updates: the single-file Photo Studio.exe is replaced with the new one. It isn't running (it only starts
+// this app and exits), so it can simply be swapped; the new version unpacks itself when it next starts.
+let launcherPath: string | null = null;
 /** A downloaded update. Installed when the user asks (Settings → Updates) or when Photo Studio quits. */
-let pendingUpdate: { zip: string; tag: string } | null = null;
+let pendingUpdate: { file: string; tag: string } | null = null;
 
 function onServerMessage(m: unknown) {
-  const msg = m as { type?: string; zip?: string; tag?: string };
-  if ((msg.type === 'update-ready' || msg.type === 'install-update') && msg.zip && msg.tag) {
-    pendingUpdate = { zip: msg.zip, tag: msg.tag };
+  const msg = m as { type?: string; file?: string; tag?: string };
+  if ((msg.type === 'update-ready' || msg.type === 'install-update') && msg.file && msg.tag) {
+    pendingUpdate = { file: msg.file, tag: msg.tag };
     if (msg.type === 'install-update') void quit({ restart: true });
   }
 }
 
-/**
- * Hands the downloaded update to apply-update.ps1, which waits for Photo Studio to close, swaps the app
- * folder in place (install.ps1) and, when asked, starts the new version. Both scripts are copied out of
- * the app folder first, since that folder is what gets replaced.
- */
-function startUpdater(restart: boolean) {
-  if (!pendingUpdate || !installDir || !existsSync(pendingUpdate.zip)) return false;
+function logLine(file: string, text: string) {
   try {
-    const dir = dirsFor(dataDir).updates;
-    mkdirSync(dir, { recursive: true });
-    for (const f of ['install.ps1', 'desktop/apply-update.ps1']) copyFileSync(join(app.getAppPath(), f), join(dir, f.split('/').pop()!));
-    const args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', join(dir, 'apply-update.ps1'),
-      '-AppPid', String(process.pid), '-Target', installDir, '-Zip', pendingUpdate.zip, '-Tag', pendingUpdate.tag,
-      '-Restart', restart ? '1' : '0', '-Log', join(dirsFor(dataDir).logs, 'update.log')];
-    spawn('powershell.exe', args, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-    return true;
+    mkdirSync(dirsFor(dataDir).logs, { recursive: true });
+    appendFileSync(join(dirsFor(dataDir).logs, file), `${new Date().toISOString()} ${text}\n`);
   } catch {
-    return false;
+    /* logging must never stop anything */
+  }
+}
+
+/** Puts the downloaded version in place of Photo Studio.exe (the old one stays until the new one is in). */
+async function installUpdate(restart: boolean) {
+  const u = pendingUpdate;
+  if (!u || !launcherPath || !existsSync(u.file)) return false;
+  const exe = launcherPath;
+  let done = false;
+  for (let attempt = 1; attempt <= 10 && !done; attempt++) {
+    try {
+      copyFileSync(u.file, `${exe}.new`);
+      rmSync(`${exe}.old`, { force: true });
+      renameSync(exe, `${exe}.old`);
+      try {
+        renameSync(`${exe}.new`, exe);
+      } catch (e) {
+        renameSync(`${exe}.old`, exe);
+        throw e;
+      }
+      rmSync(u.file, { force: true });
+      done = true;
+      // Gone straight away, or (if something still has it open) at the next start.
+      try {
+        rmSync(`${exe}.old`, { force: true });
+      } catch {
+        /* removed next start */
+      }
+      logLine('update.log', `updated ${exe} to ${u.tag}`);
+    } catch (e) {
+      // Usually a virus scanner looking at the new file for a moment.
+      logLine('update.log', `attempt ${attempt} to update ${exe} failed: ${(e as Error).message}`);
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+  rmSync(`${exe}.new`, { force: true });
+  // Started again whether or not the update went in: the version that's there then starts.
+  if (restart) spawn(exe, [`--after=${process.pid}`], { cwd: dirname(exe), detached: true, stdio: 'ignore' }).unref();
+  return done;
+}
+
+/** Older versions of the app in Photo Studio Data\program are no longer needed once this one runs. */
+function removeOldVersions() {
+  if (!singleFile) return;
+  const dir = dirname(programDir);
+  for (const name of readdirSync(dir)) {
+    if (name === basename(programDir) || name.endsWith('.part') || name.startsWith('.')) continue;
+    try {
+      rmSync(join(dir, name), { recursive: true, force: true, maxRetries: 2 });
+    } catch {
+      /* still in use: tried again next start */
+    }
+  }
+}
+
+/**
+ * The first single-file start moves photos and settings from where older versions kept them. If the older
+ * Photo Studio is still running, asks for it to be quit and tries again.
+ */
+async function moveOldData() {
+  if (!singleFile || process.env.PHOTO_STUDIO_DATA_DIR) return true;
+  if (!needsMove(legacyDataDir, dataDir)) {
+    removeLeftovers(legacyDataDir);
+    return true;
+  }
+  for (;;) {
+    try {
+      step('database', 'Moving your photos and database next to Photo Studio.exe (first start only)');
+      moveData(legacyDataDir, dataDir, (text) => step('database', text));
+      logLine('startup.log', `moved data from ${legacyDataDir} to ${dataDir}`);
+      return true;
+    } catch (e) {
+      const running = e instanceof OldAppRunning;
+      logLine('startup.log', `moving data from ${legacyDataDir} failed: ${(e as Error).message}`);
+      if (smokeTest) return false;
+      const r = await dialog.showMessageBox({
+        type: running ? 'warning' : 'error',
+        title: PRODUCT,
+        message: running ? 'The older Photo Studio is still running.' : "Photo Studio couldn't move your photos.",
+        detail: running
+          ? `Your photos are moving to the "${DATA_FOLDER}" folder next to Photo Studio.exe, but the older Photo Studio is still using them. Quit it (right-click its icon by the clock, then Quit Photo Studio), then click Try again.`
+          : `${(e as Error).message}\n\nNothing has been lost: whatever didn't move is still in ${legacyDataDir}.`,
+        buttons: ['Try again', 'Close'],
+        defaultId: 0,
+        cancelId: 1,
+      });
+      if (r.response !== 0) return false;
+    }
   }
 }
 
@@ -261,7 +350,7 @@ async function quit(opts: { restart?: boolean } = {}) {
   if (backend) await backend.stop().catch(() => {});
   backend = null;
   // An update that's been downloaded is installed now (and, if asked, Photo Studio starts again).
-  if (pendingUpdate) startUpdater(!!opts.restart);
+  if (pendingUpdate) await installUpdate(!!opts.restart);
   app.exit(0);
 }
 
@@ -326,7 +415,28 @@ function buildTray() {
 async function boot() {
   if (!smokeTest) showSplash();
   step('database', `Photo Studio ${app.getVersion()} starting`);
+  if (!(await moveOldData())) {
+    splash?.destroy();
+    if (smokeTest) console.error('SMOKE FAIL: could not move the data');
+    app.exit(1);
+    return;
+  }
   const settings = await loadSettings();
+  // Started by Photo Studio.exe (which says where it is), or as last time.
+  const given = arg('launcher');
+  launcherPath = singleFile ? (given ?? settings.launcher ?? null) : null;
+  if (launcherPath && !existsSync(launcherPath)) launcherPath = null;
+  if (given && given !== settings.launcher) saveSettings({ launcher: given });
+  // Left next to it by the update from the folder version, and by an update that couldn't tidy up.
+  if (launcherPath) {
+    for (const f of [join(dirname(launcherPath), 'version.txt'), `${launcherPath}.old`]) {
+      try {
+        rmSync(f, { force: true });
+      } catch {
+        /* still in use */
+      }
+    }
+  }
   // Photo Studio only runs when you start it. (Earlier test builds offered "start with Windows"; undo that.)
   if (process.platform === 'win32' && app.getLoginItemSettings().openAtLogin) app.setLoginItemSettings({ openAtLogin: false });
   try {
@@ -337,7 +447,7 @@ async function boot() {
       masterKey: settings.plainMasterKey,
       dbPassword: settings.plainDbPassword,
       port: settings.port,
-      installDir,
+      launcher: launcherPath,
       // The self-test must never download anything.
       updateFeed: smokeTest ? 'off' : undefined,
       onStep: step,
@@ -380,12 +490,24 @@ async function boot() {
     }
     probe.destroy();
     const ok = health.ok === true && photos === 200 && page.includes('<div id="root">') && title.startsWith('Photo Studio');
-    console.log(`SMOKE ${ok ? 'OK' : 'FAIL'}: health=${JSON.stringify(health)} photos=${photos} page=${page.length}b window="${title}"`);
+    const line = `SMOKE ${ok ? 'OK' : 'FAIL'}: version=${app.getVersion()} data=${dataDir} launcher=${launcherPath} health=${JSON.stringify(health)} photos=${photos} page=${page.length}b window="${title}"`;
+    console.log(line);
+    logLine('smoke.log', line);
     await backend.stop();
-    app.exit(ok ? 0 : 1);
+    // The self-test can also check that an update replaces Photo Studio.exe (--smoke-update=<a file>).
+    const update = arg('smoke-update');
+    let updated = true;
+    if (ok && update) {
+      pendingUpdate = { file: update, tag: 'smoke-test' };
+      updated = await installUpdate(false);
+      logLine('smoke.log', `SMOKE UPDATE ${updated ? 'OK' : 'FAIL'}: ${launcherPath}`);
+    }
+    removeOldVersions();
+    app.exit(ok && updated ? 0 : 1);
     return;
   }
 
+  removeOldVersions();
   buildTray();
   step('browser');
   await openStudio();
@@ -394,22 +516,38 @@ async function boot() {
   splash = null;
 }
 
-if (!app.requestSingleInstanceLock()) {
-  app.exit(0);
-} else {
-  app.on('second-instance', () => void openStudio());
-  app.on('window-all-closed', () => {
-    /* the splash closing must not quit: Photo Studio runs in the tray */
-  });
-  app.on('before-quit', (e) => {
-    if (!quitting) {
-      e.preventDefault();
-      void quit();
+/** After an update, the new version waits for the old one to have closed before it starts. */
+async function waitForPrevious() {
+  const pid = Number(arg('after'));
+  if (!pid) return;
+  for (let i = 0; i < 120; i++) {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return;
     }
-  });
-  void app.whenReady().then(() => {
-    Menu.setApplicationMenu(null);
-    nativeTheme.themeSource = 'dark'; // a dark title bar, to match the studio
-    return boot();
-  });
+    await new Promise((r) => setTimeout(r, 250));
+  }
 }
+
+void waitForPrevious().then(() => {
+  if (!app.requestSingleInstanceLock()) {
+    app.exit(0);
+  } else {
+    app.on('second-instance', () => void openStudio());
+    app.on('window-all-closed', () => {
+      /* the splash closing must not quit: Photo Studio runs in the tray */
+    });
+    app.on('before-quit', (e) => {
+      if (!quitting) {
+        e.preventDefault();
+        void quit();
+      }
+    });
+    void app.whenReady().then(() => {
+      Menu.setApplicationMenu(null);
+      nativeTheme.themeSource = 'dark'; // a dark title bar, to match the studio
+      return boot();
+    });
+  }
+});

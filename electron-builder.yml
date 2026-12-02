@@ -1,4 +1,5 @@
-# Builds Photo Studio for Windows as a plain folder (nothing to install): npm run dist:win  →  release/win-unpacked
+# Builds Photo Studio for Windows as a plain folder: npm run dist:win  →  release/win-unpacked. The Windows
+# workflow then packs that folder into the single-file Photo Studio.exe (desktop/launcher.nsi).
 appId: app.photostudio.desktop
 productName: Photo Studio
 executableName: Photo Studio
@@ -10,8 +11,6 @@ files:
   - "!dist/**/*.map"
   - "!dist/migrate.js"
   - desktop/build/icon.png
-  - desktop/apply-update.ps1
-  - install.ps1
   - package.json
 extraMetadata:
   main: dist/desktop/main.js
