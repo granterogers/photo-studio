@@ -118,7 +118,7 @@ describe('automatic reference photos (framing)', () => {
     expect(chooseReferences([], 'close-up', 4).primary).toBeNull();
   });
 
-  it('new shots start with suitable photos, within the engine limit, and "Choose photos for me" re-picks', async () => {
+  it('new shots start with suitable photos, within the engine limit, and "Pick again" re-picks', async () => {
     await taggedPhotos(6);
     const { gallery } = await galleryWithShot();
     const walk = await api('POST', `/api/galleries/${gallery.id}/shots`, { name: 'Walk', prompt: 'Candid coastal walk, mid-stride.', engine_id: 'stub' });

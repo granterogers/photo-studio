@@ -231,6 +231,35 @@ h1, h2, h3, p { margin: 0; }
 .dropzone.dragging { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .drop-overlay { position: fixed; inset: var(--header) 0 0 var(--rail); background: color-mix(in srgb, var(--surround) 85%, transparent); border: 2px dashed var(--accent); display: grid; place-items: center; z-index: 30; font-size: var(--t-lg); pointer-events: none; }
 
+/* What to do next: always one clear step with one button. */
+.next-step { background: var(--panel); border-radius: var(--r-panel); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); box-shadow: inset 3px 0 0 var(--accent); padding: 18px 22px; margin-bottom: 24px; display: grid; gap: 14px; max-width: 920px; }
+.next-step h2 { font-size: var(--t-lg); line-height: 24px; font-weight: 600; margin: 0; }
+.next-step-body { display: grid; gap: 10px; }
+.next-step-body p { margin: 0; color: var(--text-2); max-width: 760px; }
+.next-step-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: var(--t-sm); color: var(--text-2); }
+.next-step-steps li { display: flex; align-items: center; gap: 8px; }
+.next-step-steps .dot { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 600; border: 1px solid var(--hairline); }
+.next-step-steps li.done { color: var(--text); }
+.next-step-steps li.done .dot { background: var(--approved); border-color: var(--approved); color: var(--deep); }
+.next-step-steps li.current { color: var(--text); font-weight: 600; }
+.next-step-steps li.current .dot { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+/* Checking new photos one at a time */
+.photo-check { grid-template-rows: auto minmax(0, 1fr) auto; }
+.check-bottom { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px 24px; padding: 14px 20px 18px; border-top: 1px solid color-mix(in srgb, var(--hairline) 60%, transparent); }
+.check-question { display: grid; gap: 4px; }
+.check-question strong { font-size: var(--t-lg); font-weight: 600; }
+.check-framing { display: grid; gap: 6px; }
+.check-answers { flex-wrap: nowrap; }
+.check-bottom > .error-text { grid-column: 1 / -1; }
+.check-done { display: grid; place-content: center; justify-items: center; gap: 16px; padding: 32px 20px; text-align: center; overflow-y: auto; }
+.check-done h2 { font-size: var(--t-xl); font-weight: 600; margin: 0; }
+.check-done p { margin: 0; color: var(--text-2); }
+.check-done .next-step { text-align: left; margin: 0; }
+@media (max-width: 1023px) {
+  .check-bottom { grid-template-columns: minmax(0, 1fr); }
+  .check-answers { justify-content: stretch; }
+  .check-answers .btn { flex: 1; }
+}
 .guidance { background: var(--panel); border-radius: var(--r-panel); padding: 16px 20px; margin-bottom: 24px; display: grid; gap: 10px; max-width: 920px; }
 .guidance ul { margin: 0; padding-left: 18px; color: var(--text-2); display: grid; gap: 4px; }
 .guidance-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
@@ -474,3 +503,6 @@ h1, h2, h3, p { margin: 0; }
   .viewer-nav { width: 40px; height: 56px; }
   .viewer-bottom .btn-row { width: 100%; }
 }
+
+.auto-refs { display: flex; gap: 6px; flex-wrap: wrap; }
+.auto-refs img { width: 48px; height: 60px; object-fit: cover; border-radius: var(--r-control); border: 1px solid var(--hairline); }

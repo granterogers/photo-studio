@@ -165,19 +165,27 @@ export async function setStatus(id: string, status: 'approved' | 'rejected' | 'u
   return tx(async (c) => {
     const p = await one(c, 'select * from studio.photos where id = $1 and deleted_at is null for update', [id]);
     if (status !== 'approved' && p.status === 'approved') {
-      const used = await maybe(
-        c,
-        `select name from studio.shots where deleted_at is null and (primary_photo_id = $1 or $1 = any(supporting_photo_ids)) limit 1`,
+      // No longer used: take it out of any shot's reference photos (images already made keep their record).
+      // A shot left without a main photo gets new ones picked when it's next made.
+      await c.query(
+        `update studio.shots set
+           primary_photo_id = case when primary_photo_id = $1 then null else primary_photo_id end,
+           supporting_photo_ids = array_remove(supporting_photo_ids, $1),
+           updated_at = now()
+         where primary_photo_id = $1 or $1 = any(supporting_photo_ids)`,
         [id],
       );
-      if (used)
-        throw conflict('PHOTO_IN_USE', `This photo is a reference in the shot “${used.name}”. Choose another reference there first.`);
     }
+    // Approving a photo also makes it available for making images (active), while there's room.
     return one(
       c,
-      `update studio.photos set status = $2, active = case when $2 = 'approved' then active else false end,
-       approved_at = case when $2 = 'approved' then now() else null end where id = $1 returning *`,
-      [id, status],
+      `update studio.photos p set status = $2,
+         active = case when $2 <> 'approved' then false
+                       when p.active then true
+                       else (select count(*) from studio.photos o where o.active and o.deleted_at is null and o.person_id = p.person_id) < $3 end,
+         approved_at = case when $2 = 'approved' then now() else null end
+       where id = $1 returning *`,
+      [id, status, MAX_ACTIVE_PHOTOS],
     );
   });
 }

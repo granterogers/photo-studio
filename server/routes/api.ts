@@ -54,6 +54,14 @@ export async function apiRoutes(app: FastifyInstance) {
       monthSpend: spent,
       unread: (await one(db(), 'select count(*)::int as n from studio.notifications where read_at is null')).n,
       people: await many(db(), `select id, name from studio.people where deleted_at is null order by (id = '00000000-0000-4000-8000-000000000001') desc, created_at`),
+      // How far through getting started: shown as "what to do next" until it's all done.
+      setup: await one(
+        db(),
+        `select (select count(*)::int from studio.api_keys) as keys,
+                (select status from studio.local_ai where id) as local_ai,
+                (select count(*)::int from studio.galleries where deleted_at is null) as galleries,
+                (select count(*)::int from studio.photos where deleted_at is null) as photos`,
+      ),
     };
   });
 

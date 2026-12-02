@@ -84,7 +84,7 @@ export function Status({ kind, children }: { kind: string; children?: ReactNode 
       approved: 'Approved',
       pending: 'Pending review',
       rejected: 'Rejected',
-      uploaded: 'Awaiting review',
+      uploaded: 'Not checked yet',
       missing: 'Not generated',
       generating: 'Generating',
       failed: 'Failed',

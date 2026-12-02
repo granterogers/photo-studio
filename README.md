@@ -104,8 +104,9 @@ You need Windows 10 or 11 (64-bit). Nothing is registered with Windows.
 3. Prefer doing it by hand? Download the **Photo-Studio-Windows** ZIP from
    [Releases](https://github.com/granterogers/photo-studio/releases/latest), right-click it → **Properties** →
    tick **Unblock**, **Extract All…**, and double-click `Photo Studio.exe`.
-4. **Upload 15–30 real photos** under **Core photos**, approve the ones that look like you, and tag a few
-   as head-and-shoulders, waist-up or full-body.
+4. **Upload 15–30 real photos** under **Core photos**, then **Check them now**: one photo at a time, say
+   yes to the ones that look like you (optionally tag head-and-shoulders, waist-up or full-body). The card
+   at the top of Core photos always says what to do next.
 5. **Choose how images are made** (or both):
    - **Free, on this PC**: **Settings → Free on this PC → Set it up**, then **People → Learn**. See
      [Learn your face and body](#learn-your-face-and-body).
@@ -167,8 +168,9 @@ flowchart LR
   E -- "the image, exactly as made" --> W
 ```
 
-1. **You choose the evidence.** Approved real photos are your likeness. For each shot you pick a primary
-   photo (closest in angle and expression to the shot) and optional supporting photos.
+1. **You choose the evidence.** The real photos you say yes to are your likeness. For each shot Photo
+   Studio picks the best of them (closest in framing, covering different angles); you can choose them
+   yourself instead.
 2. **Photo Studio writes the request.** It combines the reference labels, your *likeness instruction*
    (what must never change: face shape, hairline, age, skin texture…), the gallery prompt, the shot prompt
    and any engine-specific wording, and shows you exactly which photos go and what it will cost.
@@ -208,7 +210,7 @@ how to add an engine: [docs/ENGINES.md](docs/ENGINES.md).
 What makes the difference between "a photo of you" and AI slop, and how Photo Studio helps:
 
 - **Better references beat longer prompts.** Use sharp, recent, well-lit photos without filters, in
-  several angles, expressions and kinds of light. Pick a primary photo with the same angle as the shot.
+  several angles, expressions and kinds of light. For a specific shot you can choose the main photo yourself (one with the same angle as the shot).
   Photo Studio flags low-resolution photos and blocks generated images from ever being used as references.
 - **Say what must not change.** The *likeness instruction* (Settings → Likeness instruction, versioned)
   tells every engine to keep your facial proportions, hairline, beard, visible age, pores, fine lines and

@@ -8,10 +8,12 @@ import { ZoomFrame } from '../components/ZoomFrame';
 import { bytes, del, get, openUrl, patch } from '../lib/api';
 import { useBootstrap, useInvalidate, usePhotos, type Photo } from '../lib/queries';
 import { isAcceptable, uploadFile, type UploadItem } from '../lib/upload';
+import { NextStep } from './NextStep';
+import { PhotoCheck } from './PhotoCheck';
 
 type Filter = 'all' | 'uploaded' | 'approved' | 'active';
 
-export function LibraryPage() {
+export function LibraryPage({ onNewGallery }: { onNewGallery: () => void }) {
   const { photoId } = useParams();
   const nav = useNavigate();
   const photos = usePhotos();
@@ -29,6 +31,19 @@ export function LibraryPage() {
   personRef.current = personId;
   const many = people.length > 1;
   const q = many ? `?person=${personId}` : '';
+  const checking = search.get('check') === '1';
+  const setChecking = (on: boolean) =>
+    setSearch((s) => {
+      const n = new URLSearchParams(s);
+      if (on) n.set('check', '1');
+      else n.delete('check');
+      return n;
+    });
+  /** Opens the file picker (the same one as the Upload photos button). */
+  const pickFiles = () => {
+    setChecking(false);
+    setTimeout(() => document.querySelector<HTMLInputElement>('input[data-upload="files"]')?.click(), 0);
+  };
 
   const all = (photos.data ?? []).filter((p) => !many || (p.person_id ?? SELF_PERSON_ID) === personId);
   const list = useMemo(
@@ -63,7 +78,10 @@ export function LibraryPage() {
         .finally(() => {
           running.current--;
           pump();
-          if (!running.current && !queue.current.length) inv(['bootstrap'], ['photos']);
+          if (!running.current && !queue.current.length) {
+            inv(['bootstrap'], ['photos']);
+            toast({ message: 'Photos added. Next, check them: say which ones to use.', action: { label: 'Check now', run: () => setChecking(true) } });
+          }
         });
     }
   }, [qc, inv]);
@@ -129,12 +147,13 @@ export function LibraryPage() {
           <div>
             <h1 className="page-title">Core photos{many && personId !== SELF_PERSON_ID ? ` of ${people.find((x) => x.id === personId)?.name}` : ''}</h1>
             <p className="page-sub num">
-              {counts.approved} approved · {counts.active}/{MAX_ACTIVE_PHOTOS} active · {counts.uploaded} awaiting review
+              {counts.approved} approved · {counts.active}/{MAX_ACTIVE_PHOTOS} active · {counts.uploaded} to check
             </p>
           </div>
           {(all.length > 0 || uploads.length > 0) && <UploadButtons onFiles={addFiles} />}
         </div>
 
+        <NextStep onCheck={() => setChecking(true)} onAdd={pickFiles} onNewGallery={onNewGallery} />
         {!boot.data?.settings.guidance_dismissed && <Guidance />}
 
         <div className="toolbar">
@@ -154,7 +173,7 @@ export function LibraryPage() {
             onChange={setFilter}
             options={[
               { id: 'all', label: 'All', count: counts.all },
-              { id: 'uploaded', label: 'Awaiting review', count: counts.uploaded },
+              { id: 'uploaded', label: 'To check', count: counts.uploaded },
               { id: 'approved', label: 'Approved', count: counts.approved },
               { id: 'active', label: 'Active', count: counts.active },
             ]}
@@ -184,9 +203,8 @@ export function LibraryPage() {
 
         {photos.isSuccess && all.length === 0 && !uploads.length && (
           <div className="dropzone">
-            <h2 style={{ fontSize: 'var(--t-lg)', fontWeight: 600 }}>Add your first real photos</h2>
-            <p className="muted" style={{ maxWidth: 520 }}>
-              Choose 10–20 recent, unfiltered photos of yourself. Drop them anywhere on this page, pick files or a whole folder, or add them from your phone's photo library.
+            <p className="muted" style={{ maxWidth: 520, margin: 0 }}>
+              Drop photos anywhere on this page, or choose them:
             </p>
             <UploadButtons onFiles={addFiles} />
           </div>
@@ -210,6 +228,13 @@ export function LibraryPage() {
       </div>
       {selected && <PhotoPanel p={selected} onClose={() => nav(`/library${q}`)} activeCount={counts.active} people={people} />}
       {dragging && <div className="drop-overlay">Drop photos to add them</div>}
+      {checking && photos.data && (
+        <PhotoCheck
+          photos={all}
+          onClose={() => setChecking(false)}
+          next={<NextStep onCheck={() => setChecking(true)} onAdd={pickFiles} onNewGallery={() => { setChecking(false); onNewGallery(); }} />}
+        />
+      )}
     </div>
   );
 }
@@ -252,7 +277,7 @@ function UploadButtons({ onFiles }: { onFiles: (f: File[], s: UploadItem['source
       <Button icon="camera" onClick={() => roll.current?.click()} className="hide-wide">
         From photo library
       </Button>
-      <input ref={files} type="file" multiple accept=".jpg,.jpeg,.png,.webp,.heic,.heif,image/jpeg,image/png,image/webp,image/heic,image/heif" hidden onChange={pick('upload')} />
+      <input ref={files} data-upload="files" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.heic,.heif,image/jpeg,image/png,image/webp,image/heic,image/heif" hidden onChange={pick('upload')} />
       <input ref={folder} type="file" multiple hidden {...({ webkitdirectory: '', directory: '' } as any)} onChange={pick('folder')} />
       <input ref={roll} type="file" multiple accept="image/*" hidden onChange={pick('camera-roll')} />
     </div>
@@ -281,7 +306,7 @@ function Guidance() {
         <li>10–20 approved photos from the last 12 months, showing your current hair and beard.</li>
         <li>A mix of front, three-quarter and profile views; neutral and smiling; indoor and outdoor light.</li>
         <li>No filters, beauty mode, sunglasses or hats.</li>
-        <li>For each image, 1 primary and 2–4 supporting photos usually works best.</li>
+        <li>Photo Studio picks which of your approved photos to use for each image; you don't have to.</li>
       </ul>
     </section>
   );
@@ -328,7 +353,7 @@ function PhotoTile({ p, selected, onSelect }: { p: Photo; selected: boolean; onS
         <ImgBox src={p.thumb_url} alt="" ratio={4 / 5} />
       </button>
       <div className="tile-meta">
-        <Status kind={p.status === 'uploaded' ? 'uploaded' : p.status} />
+        <Status kind={p.status === 'uploaded' ? 'uploaded' : p.status}>{p.status === 'rejected' ? 'Not used' : undefined}</Status>
         {p.active && <span className="small" style={{ color: 'var(--accent)', fontWeight: 500 }}>Active</span>}
       </div>
     </div>
@@ -384,11 +409,11 @@ function PhotoPanel({ p, onClose, activeCount, people }: { p: Photo; onClose: ()
         <div className="btn-row">
           {p.status !== 'approved' && (
             <Button variant="primary" icon="check" onClick={() => save({ status: 'approved' })}>
-              Approve as reference
+              Yes, use this photo
             </Button>
           )}
           {p.status !== 'rejected' && (
-            <Button onClick={() => save({ status: 'rejected' })}>{p.status === 'approved' ? 'Remove approval' : 'Not a good reference'}</Button>
+            <Button onClick={() => save({ status: 'rejected' })}>{p.status === 'approved' ? "Don't use it any more" : "No, don't use it"}</Button>
           )}
           {p.status === 'rejected' && <Button onClick={() => save({ status: 'uploaded' })}>Review again</Button>}
         </div>

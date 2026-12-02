@@ -136,7 +136,7 @@ export function validateReferences(label: string, caps: EngineCapabilities, req:
   const people = req.images.length;
   const total = req.images.length;
   if (req.kind === 'portrait' && req.images.length === 0) {
-    errors.push({ code: 'NO_PRIMARY', message: 'Choose a primary photo for this portrait shot.' });
+    errors.push({ code: 'NO_PRIMARY', message: 'There are no approved photos of this person yet. Add some in Core photos and say yes to the good ones; Photo Studio then picks the best for each shot.' });
   }
   if (req.kind === 'portrait' && people > caps.maxPersonReferences) {
     const over = people - caps.maxPersonReferences;

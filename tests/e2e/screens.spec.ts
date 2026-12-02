@@ -61,6 +61,23 @@ test('empty workspace', async ({ page }) => {
   });
 });
 
+test('getting started: check new photos', async ({ page }) => {
+  await resetData();
+  await sql(`delete from studio.api_keys`);
+  await seedPhotos(6, { approve: 0, active: 0 });
+  await shoot(page, '03c-next-step-check', '/library', undefined, [390, 1440]);
+  await shoot(page, '03d-photo-check', '/library?check=1', async (p) => {
+    await p.getByRole('button', { name: 'Waist up' }).click();
+  }, [390, 1440]);
+  await shoot(page, '03e-photo-check-done', '/library?check=1', async (p) => {
+    for (let i = 0; i < 6; i++) {
+      await expect(p.getByText(`${i + 1} of 6`)).toBeVisible();
+      await p.keyboard.press(i === 2 ? 'n' : 'y');
+    }
+    await expect(p.getByRole('heading', { name: 'All checked' })).toBeVisible();
+  }, [1440]);
+});
+
 test('populated workspace', async ({ page }) => {
   test.setTimeout(240_000);
   await resetData();
@@ -215,7 +232,7 @@ test('people and the free image AI on this PC', async ({ page }) => {
   await shoot(page, '26-shot-personal-model', `/galleries/${gallery.id}/shots/${shots[0].id}`, undefined, [390, 1440]);
   await api('PATCH', `/api/shots/${shots[1].id}`, { framing: 'full-body' });
   await shoot(page, '27-shot-choose-photos', `/galleries/${gallery.id}/shots/${shots[1].id}`, async (p) => {
-    await p.getByRole('button', { name: 'Choose photos for me' }).click();
+    await p.getByRole('button', { name: 'Pick again' }).click();
     await expect(p.getByText(/Main photo:/)).toBeVisible();
   }, [1440]);
 });

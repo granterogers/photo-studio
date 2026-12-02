@@ -114,6 +114,7 @@ export interface Bootstrap {
   monthSpend: number;
   unread: number;
   people: { id: string; name: string }[];
+  setup: { keys: number; local_ai: string; galleries: number; photos: number };
 }
 
 export interface PersonalModel {
