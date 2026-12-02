@@ -4,6 +4,7 @@ import { notFound } from '../lib/errors';
 import { bflEngine } from './bfl';
 import { falLoraEngine, falSeedreamEngine } from './fal';
 import { geminiFlashEngine, geminiProEngine } from './gemini';
+import { localEngine } from './local';
 import { openaiEngine } from './openai';
 import { stubEngines } from './stub';
 import type { EngineConfig, ImageEngine } from './types';
@@ -14,8 +15,15 @@ import type { EngineConfig, ImageEngine } from './types';
  */
 const REAL_ENGINES: ImageEngine[] = [openaiEngine, geminiProEngine, geminiFlashEngine, bflEngine, falSeedreamEngine, falLoraEngine];
 
+/** The free on-this-PC engine is offered where it can run (Windows), or simulated for tests. */
+function localAvailable() {
+  const m = config().LOCAL_AI_RUNTIME;
+  return m === 'fake' || m === 'real' || (m === 'auto' && process.platform === 'win32');
+}
+
 export function allEngines(): ImageEngine[] {
-  return config().ENABLE_STUB_ENGINES ? [...REAL_ENGINES, ...stubEngines] : REAL_ENGINES;
+  const real = localAvailable() ? [localEngine, ...REAL_ENGINES] : REAL_ENGINES;
+  return config().ENABLE_STUB_ENGINES ? [...real, ...stubEngines] : real;
 }
 
 export function getEngine(id: string): ImageEngine {

@@ -3,7 +3,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { E2E } from './env';
-import { api, clientKey, generate, resetData, seedGallery, seedPhotos, sql, waitForJobs } from './seed';
+import { api, clientKey, generate, resetData, seedGallery, seedPhotos, sql, until, waitForJobs } from './seed';
 
 const SIZES = [
   { width: 390, height: 844 },
@@ -152,4 +152,46 @@ test('populated workspace', async ({ page }) => {
   for (const tab of ['engines', 'keys', 'likeness', 'storage', 'trash']) {
     await shoot(page, `20-settings-${tab}`, `/settings/${tab}`, undefined, tab === 'engines' || tab === 'keys' ? undefined : [390, 1440]);
   }
+});
+
+test('people and the free image AI on this PC', async ({ page }) => {
+  test.setTimeout(180_000);
+  await resetData();
+  const photos = await seedPhotos(12, { approve: 12, active: 6 });
+  for (const [i, id] of photos.entries()) await api('PATCH', `/api/photos/${id}`, { tags: [i < 5 ? 'close-up' : i < 9 ? 'half-body' : 'full-body'] });
+  await shoot(page, '21-settings-local', '/settings/local', undefined, [390, 1440]);
+  await shoot(page, '22-people-start', '/people', undefined, [390, 1440]);
+
+  await api('POST', '/api/local-ai/install');
+  await until(async () => (await api('GET', '/api/local-ai')).status === 'ready');
+  await shoot(page, '21b-settings-local-ready', '/settings/local', undefined, [1440]);
+  await api('POST', '/api/people/00000000-0000-4000-8000-000000000001/describe');
+  await until(async () => (await api('GET', '/api/local-ai')).describe_status === 'done');
+  await shoot(page, '23-people-draft', '/people', undefined, [390, 1440]);
+
+  await api('POST', '/api/people/00000000-0000-4000-8000-000000000001/learn');
+  await until(async () => (await api('GET', '/api/people')).people[0].models.some((m: any) => m.in_use), 60_000);
+  await api('PATCH', '/api/people/00000000-0000-4000-8000-000000000001', {
+    profile: { gender: 'man', age: 'late 40s', height: 'about 183 cm', build: 'lean, athletic build', hair: 'short dark-brown hair', facialHair: 'short beard' },
+  });
+  // A second, half-learned model to show progress (state only; nothing runs).
+  await sql(
+    `insert into studio.person_models (person_id, base_model, trigger_word, photo_ids, steps, progress_step, status, stage, started_at)
+     select id, 'Tongyi-MAI/Z-Image-Turbo', trigger_word, $1::uuid[], 2500, 1130, 'training', 'Learning your face and body', now() - interval '52 minutes'
+     from studio.people where id = '00000000-0000-4000-8000-000000000001'`,
+    [photos],
+  );
+  await shoot(page, '24-people-learning', '/people', undefined, [390, 1440, 2560]);
+  await sql(`delete from studio.person_models where status = 'training'`);
+  await shoot(page, '25-people-learned', '/people', undefined, [1440]);
+
+  // A shot made with the personal model: nothing is sent and it's free.
+  const { gallery, shots } = await seedGallery('Website — Coaching', photos.slice(0, 6));
+  await api('PATCH', `/api/shots/${shots[0].id}`, { engine_id: 'local' });
+  await shoot(page, '26-shot-personal-model', `/galleries/${gallery.id}/shots/${shots[0].id}`, undefined, [390, 1440]);
+  await api('PATCH', `/api/shots/${shots[1].id}`, { framing: 'full-body' });
+  await shoot(page, '27-shot-choose-photos', `/galleries/${gallery.id}/shots/${shots[1].id}`, async (p) => {
+    await p.getByRole('button', { name: 'Choose photos for me' }).click();
+    await expect(p.getByText(/Main photo:/)).toBeVisible();
+  }, [1440]);
 });

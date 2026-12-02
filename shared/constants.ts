@@ -1,6 +1,6 @@
 // Constants shared by the server and the browser. Copy here is user-facing: sentence case, plain verbs.
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.2.0';
 
 export const MAX_ACTIVE_PHOTOS = 16;
 export const MIN_RECOMMENDED_EDGE = 1024;
@@ -13,6 +13,9 @@ export const PHOTO_TAGS = [
   { id: 'neutral', label: 'Neutral' },
   { id: 'indoor-light', label: 'Indoor light' },
   { id: 'outdoor-light', label: 'Outdoor light' },
+  { id: 'close-up', label: 'Head and shoulders' },
+  { id: 'half-body', label: 'Waist up' },
+  { id: 'full-body', label: 'Full body' },
 ] as const;
 export type PhotoTag = (typeof PHOTO_TAGS)[number]['id'];
 
@@ -96,6 +99,8 @@ export const DEFAULT_SHOT_LIST: ShotTemplate[] = [
 ];
 
 export type ProviderId = 'openai' | 'gemini' | 'bfl' | 'fal';
+/** Engines that run on this PC need no key and cost nothing. */
+export type EngineProvider = ProviderId | 'stub' | 'local';
 export const PROVIDERS: { id: ProviderId; label: string; envName: string }[] = [
   { id: 'openai', label: 'OpenAI', envName: 'OPENAI_API_KEY' },
   { id: 'gemini', label: 'Google Gemini', envName: 'GEMINI_API_KEY' },

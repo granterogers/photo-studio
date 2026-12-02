@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { EDIT_LABELS, REFERENCE_LABELS, cleanPrompt } from '../../shared/constants';
+import { profileSentence, type PersonProfile } from '../../shared/people';
 import { db, many, maybe, one, type Queryable } from '../db/pool';
 import { getEngine, engineConfig } from '../engines/registry';
 import type { CostEstimate, EngineConfig, GenerationRequest, ImageEngine, ValidationError } from '../engines/types';
@@ -24,6 +25,11 @@ export interface RequestSnapshot {
   referenceIds: string[];
   primaryId: string | null;
   protectRegions: { x: number; y: number; w: number; h: number }[];
+  /** Who the shot is of, and their face-and-body profile as written into the prompt. */
+  personId?: string | null;
+  profileText?: string | null;
+  /** The personal model used (engines that draw the person from it rather than from photos). */
+  personalModel?: { id: string; file: string; triggerWord: string } | null;
 }
 
 export interface PlannedRequest {
@@ -37,7 +43,11 @@ export interface PlannedRequest {
   references: { id: string; role: 'primary' | 'supporting' | 'edit-source'; filename: string; mime: string; bytes: number }[];
 }
 
-/** Assemble the final prompt in the required order: labels, likeness, gallery, shot, engine adapter. */
+/**
+ * Assemble the final prompt in the required order: labels, likeness, the person's profile, gallery,
+ * shot, engine adapter. With a personal model the person is named by its trigger word instead of
+ * being shown in reference photos.
+ */
 export function assemblePrompt(p: {
   kind: 'portrait' | 'no_person';
   mode: 'new_scene' | 'edit_photo';
@@ -46,11 +56,17 @@ export function assemblePrompt(p: {
   shotPrompt: string;
   adapter: string;
   referenceCount: number;
+  profile?: string | null;
+  triggerWord?: string | null;
 }): string {
   const parts: string[] = [];
-  if (p.kind === 'portrait' && p.referenceCount > 0) {
+  const profile = p.profile?.trim() || '';
+  if (p.kind === 'portrait' && p.triggerWord) {
+    parts.push(`A real, unretouched photograph of ${p.triggerWord}${profile ? `, ${profile}` : ''}.`);
+  } else if (p.kind === 'portrait' && p.referenceCount > 0) {
     parts.push(p.mode === 'edit_photo' ? EDIT_LABELS : REFERENCE_LABELS);
     if (p.likeness) parts.push(p.likeness);
+    if (profile) parts.push(`About this person: ${profile}. Keep their face, build and height consistent with this description.`);
   }
   const g = cleanPrompt(p.galleryPrompt).trim();
   const s = cleanPrompt(p.shotPrompt).trim();
@@ -73,6 +89,8 @@ export function hashRequest(s: RequestSnapshot): string {
     aspect: s.aspect,
     quality: s.quality,
     protect: s.protectRegions,
+    // Only present when used, so the hashes of earlier requests are unchanged.
+    ...(s.personalModel ? { personal: s.personalModel.id } : {}),
   };
   return createHash('sha256').update(JSON.stringify(material)).digest('hex');
 }
@@ -94,7 +112,25 @@ export async function planRequest(
 
   // References: edit source (edit mode) or primary first, then supporting; primary sent once.
   const ordered: { id: string; role: 'primary' | 'supporting' | 'edit-source' }[] = [];
-  if (shot.kind === 'portrait') {
+  const person = await maybe(q, 'select * from studio.people where id = $1', [shot.person_id]);
+  const profileText = shot.kind === 'portrait' && person ? profileSentence((person.profile ?? {}) as PersonProfile) : '';
+  let personalModel: RequestSnapshot['personalModel'] = null;
+  if (engine.usesPersonalModel && shot.kind === 'portrait') {
+    // The person comes from their personal model; no reference photos are sent.
+    const m = await maybe(q, `select * from studio.person_models where person_id = $1 and in_use and status = 'ready'`, [shot.person_id]);
+    if (m?.lora_file) personalModel = { id: m.id, file: m.lora_file, triggerWord: m.trigger_word };
+    else
+      errors.push({
+        code: 'NO_PERSONAL_MODEL',
+        message: `Photo Studio hasn't learned ${person?.name === 'Me' ? 'your' : `${person?.name ?? 'this person'}'s`} face and body yet. Open People → Learn, or choose another engine.`,
+      });
+  }
+  if (engine.provider === 'local') {
+    const local = await maybe(q, 'select status from studio.local_ai where id');
+    if (local?.status !== 'ready')
+      errors.push({ code: 'LOCAL_NOT_READY', message: 'The free image AI isn\'t set up on this PC yet. Set it up in Settings → Free on this PC.' });
+  }
+  if (shot.kind === 'portrait' && !engine.usesPersonalModel) {
     if (shot.mode === 'edit_photo') {
       if (shot.edit_source_photo_id) ordered.push({ id: shot.edit_source_photo_id, role: 'edit-source' });
       else errors.push({ code: 'NO_EDIT_SOURCE', message: 'Choose the real photo to edit.' });
@@ -129,7 +165,7 @@ export async function planRequest(
     references.push({ id: o.id, role: o.role, filename: p.original_filename, mime: p.working_key ? 'image/jpeg' : p.mime, bytes: Number(p.bytes) });
   }
 
-  const likeness = shot.kind === 'portrait' ? await maybe(q, 'select * from studio.likeness_instructions order by version desc limit 1') : null;
+  const likeness = shot.kind === 'portrait' && !engine.usesPersonalModel ? await maybe(q, 'select * from studio.likeness_instructions order by version desc limit 1') : null;
   const finalPrompt = assemblePrompt({
     kind: shot.kind,
     mode: shot.mode,
@@ -138,6 +174,8 @@ export async function planRequest(
     shotPrompt: shot.prompt,
     adapter: config.prompt_adapter,
     referenceCount: ordered.length,
+    profile: profileText,
+    triggerWord: personalModel?.triggerWord ?? null,
   });
   const snapshot: RequestSnapshot = {
     shotId: shot.id,
@@ -156,6 +194,9 @@ export async function planRequest(
     referenceIds: ordered.map((o) => o.id),
     primaryId: ordered[0]?.id ?? null,
     protectRegions: shot.mode === 'edit_photo' ? shot.protect_regions : [],
+    personId: shot.person_id ?? null,
+    profileText: profileText || null,
+    personalModel,
   };
   const req = toEngineRequest(snapshot, references.map((r) => ({ ...r, bytes: Buffer.alloc(0) })));
   if (!errors.some((e) => e.code === 'MISSING_SOURCE' || e.code === 'NOT_APPROVED' || e.code === 'NOT_ACTIVE')) {
@@ -198,6 +239,7 @@ export function toEngineRequest(
       downscaled: i.downscaled,
     })),
     outputFormat: 'png',
+    personalModel: s.personalModel ?? null,
   };
 }
 

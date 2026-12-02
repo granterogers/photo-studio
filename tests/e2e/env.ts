@@ -17,6 +17,8 @@ export const E2E = {
       DATABASE_URL: this.databaseUrl,
       MASTER_KEY: Buffer.alloc(32, 9).toString('base64'),
       LOCAL_BLOB_DIR: join(this.dataDir, 'blobs'),
+      LOCAL_AI_DIR: join(this.dataDir, 'local-ai'),
+      LOCAL_AI_RUNTIME: 'fake',
       BLOB_URL_SECRET: 'e2e-blob-secret-e2e-blob-secret',
       UPLOAD_TMP_DIR: join(this.dataDir, 'uploads'),
       ENABLE_STUB_ENGINES: '1',

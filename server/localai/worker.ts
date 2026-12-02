@@ -1,0 +1,248 @@
+// The worker's side of the free on-this-PC image AI: setup, learning personal models and describing
+// people, one thing at a time (there is one graphics card). Cancelling is a database flag the worker
+// notices within a couple of seconds.
+import { db, many, maybe, one } from '../db/pool';
+import { scrub } from '../lib/log';
+import { draftFromDescriptions } from '../library/people';
+import { blobs } from '../storage';
+import { localRuntime, type Progress } from './runtime';
+
+type Log = { info: (o: any, m?: string) => void; warn: (o: any, m?: string) => void; error: (o: any, m?: string) => void };
+
+interface Current {
+  kind: 'install' | 'train' | 'describe';
+  id: string | null;
+  abort: AbortController;
+  done: Promise<void>;
+}
+let current: Current | null = null;
+let lastTick = 0;
+
+/** After a restart: nothing is running any more. Interrupted learning can continue where it stopped. */
+export async function recoverLocal(log?: Log) {
+  const r = await many(
+    db(),
+    `update studio.person_models set status = 'interrupted', stage = 'Stopped when Photo Studio closed. Continue to pick up where it left off.', updated_at = now()
+     where status = 'training' returning id`,
+  );
+  await db().query(
+    `update studio.local_ai set status = 'failed', stage = null,
+       error_message = 'Setup stopped when Photo Studio closed. Start it again: it carries on from where it got to.', updated_at = now()
+     where id and status = 'installing'`,
+  );
+  await db().query(`update studio.local_ai set describe_status = 'failed', describe_error = 'Stopped when Photo Studio closed.' where id and describe_status = 'running'`);
+  if (r.length) log?.warn({ models: r.length }, 'personal model learning was interrupted');
+}
+
+export function localBusy() {
+  return current?.kind ?? null;
+}
+
+/** Called from the worker loop. Starts the next queued task, or notices a cancellation. */
+export async function localTick(log?: Log) {
+  if (Date.now() - lastTick < 1500) return;
+  lastTick = Date.now();
+  if (current) {
+    await checkCancelled(current);
+    return;
+  }
+  const rt = await localRuntime();
+  if (!rt) return;
+  const state = await one(db(), 'select * from studio.local_ai where id');
+  if (state.status === 'queued') return start('install', null, (signal) => install(signal, log));
+  if (state.describe_status === 'queued' && state.describe_person_id) return start('describe', state.describe_person_id, (signal) => describe(state.describe_person_id, signal));
+  const next = await maybe(db(), `select * from studio.person_models where status = 'queued' order by created_at limit 1`);
+  if (next) return start('train', next.id, (signal) => train(next, signal, log));
+}
+
+function start(kind: Current['kind'], id: string | null, fn: (signal: AbortSignal) => Promise<void>) {
+  const abort = new AbortController();
+  const c: Current = { kind, id, abort, done: Promise.resolve() };
+  c.done = fn(abort.signal)
+    .catch(() => {})
+    .finally(() => {
+      if (current === c) current = null;
+    });
+  current = c;
+}
+
+async function checkCancelled(c: Current) {
+  if (c.abort.signal.aborted) return;
+  if (c.kind === 'install') {
+    const s = await one(db(), 'select status from studio.local_ai where id');
+    if (s.status === 'cancelled') c.abort.abort();
+  } else if (c.kind === 'train' && c.id) {
+    const m = await maybe(db(), 'select status from studio.person_models where id = $1', [c.id]);
+    if (!m || m.status === 'cancelled') c.abort.abort();
+  }
+}
+
+/** Run queued local tasks until none is left (tests). */
+export async function drainLocal(log?: Log) {
+  for (let i = 0; i < 20; i++) {
+    lastTick = 0;
+    await localTick(log);
+    if (!current) return;
+    await current.done;
+  }
+}
+
+/** Stops whatever is running (Photo Studio is quitting). Learning becomes "interrupted". */
+export async function stopLocal() {
+  const c = current;
+  if (c) {
+    c.abort.abort();
+    await Promise.race([c.done, new Promise((r) => setTimeout(r, 10_000))]);
+  }
+  const rt = await localRuntime();
+  await rt?.stopEngine().catch(() => {});
+}
+
+/** Writes progress at most every two seconds; keeps the last 40 log lines. */
+function progressWriter(write: (p: { stage?: string; step?: number; log: string }) => Promise<void>) {
+  let stage: string | undefined;
+  let step: number | undefined;
+  const lines: string[] = [];
+  let last = 0;
+  let pending: Promise<void> | null = null;
+  const flush = async () => {
+    last = Date.now();
+    await write({ stage, step, log: lines.join('\n') }).catch(() => {});
+  };
+  return {
+    on(p: Progress) {
+      if (p.stage) stage = p.stage;
+      if (p.step !== undefined) step = p.step;
+      if (p.log) {
+        lines.push(scrub(p.log).slice(0, 300));
+        if (lines.length > 40) lines.shift();
+      }
+      if (!pending && Date.now() - last > 2000) pending = flush().finally(() => (pending = null));
+    },
+    flush,
+    tail: () => lines.slice(-8).join('\n'),
+  };
+}
+
+async function install(signal: AbortSignal, log?: Log) {
+  const rt = (await localRuntime())!;
+  await db().query(`update studio.local_ai set status = 'installing', stage = 'Starting', error_message = null, log_tail = '', updated_at = now() where id`);
+  const w = progressWriter((p) => db().query(`update studio.local_ai set stage = coalesce($1, stage), log_tail = $2, updated_at = now() where id and status = 'installing'`, [p.stage ?? null, p.log]).then(() => {}));
+  try {
+    const { version } = await rt.install((p) => w.on(p), signal);
+    await w.flush();
+    await db().query(`update studio.local_ai set status = 'ready', stage = null, installed_version = $1, updated_at = now() where id`, [version]);
+    log?.info({ version }, 'local image AI installed');
+  } catch (e: any) {
+    await w.flush();
+    if (signal.aborted) {
+      await db().query(`update studio.local_ai set status = 'cancelled', stage = 'Stopped. Start again to carry on from where it got to.', updated_at = now() where id`);
+    } else {
+      log?.error({ err: scrub(String(e?.message)) }, 'local image AI setup failed');
+      await db().query(`update studio.local_ai set status = 'failed', error_message = $1, updated_at = now() where id`, [scrub(String(e?.message ?? e)).slice(0, 500)]);
+    }
+  }
+}
+
+async function photoBytes(id: string) {
+  const p = await one(db(), 'select * from studio.photos where id = $1', [id]);
+  const store = blobs();
+  // HEIC originals are learned from their JPEG working copy; everything else from the exact original.
+  const bytes = p.working_key ? await store.get('working', p.working_key) : await store.get('originals', p.original_key);
+  const ext = p.working_key ? 'jpg' : p.mime === 'image/png' ? 'png' : p.mime === 'image/webp' ? 'webp' : 'jpg';
+  return { p, bytes, ext };
+}
+
+const HINTS: Record<string, string> = {
+  'close-up': 'head and shoulders',
+  'half-body': 'waist-up photo',
+  'full-body': 'full-body photo',
+  front: 'facing the camera',
+  'three-quarter': 'three-quarter view',
+  profile: 'side profile',
+  'natural-smile': 'smiling',
+  'indoor-light': 'indoors',
+  'outdoor-light': 'outdoors',
+};
+
+async function train(model: any, signal: AbortSignal, log?: Log) {
+  const rt = (await localRuntime())!;
+  const started = await maybe(
+    db(),
+    `update studio.person_models set status = 'training', stage = 'Starting', started_at = coalesce(started_at, now()), error_message = null, updated_at = now()
+     where id = $1 and status = 'queued' returning *`,
+    [model.id],
+  );
+  if (!started) return;
+  // Photos removed or unapproved since the click are left out; at least one must remain.
+  const photos = [];
+  for (const id of model.photo_ids as string[]) {
+    const ok = await maybe(db(), `select 1 from studio.photos where id = $1 and status = 'approved' and deleted_at is null and person_id = $2`, [id, model.person_id]);
+    if (!ok) continue;
+    const { p, bytes, ext } = await photoBytes(id);
+    photos.push({ id, bytes, ext, hint: (p.tags as string[]).map((t) => HINTS[t]).filter(Boolean).join(', ') });
+  }
+  const w = progressWriter((p) =>
+    db()
+      .query(`update studio.person_models set stage = coalesce($2, stage), progress_step = coalesce($3, progress_step), updated_at = now() where id = $1 and status = 'training'`, [
+        model.id,
+        p.stage ?? null,
+        p.step ?? null,
+      ])
+      .then(() => {}),
+  );
+  try {
+    if (!photos.length) throw new Error('None of the photos chosen for learning are approved any more.');
+    log?.info({ modelId: model.id, photos: photos.length, steps: model.steps }, 'learning a personal model');
+    const file = await rt.train({ modelId: model.id, triggerWord: model.trigger_word, steps: model.steps, photos }, (p) => w.on(p), signal);
+    await w.flush();
+    const hasInUse = await maybe(db(), 'select 1 from studio.person_models where person_id = $1 and in_use', [model.person_id]);
+    await db().query(
+      `update studio.person_models set status = 'ready', stage = null, progress_step = steps, lora_file = $2, finished_at = now(), updated_at = now(), in_use = $3
+       where id = $1 and status = 'training'`,
+      [model.id, file, !hasInUse],
+    );
+    const person = await one(db(), 'select name from studio.people where id = $1', [model.person_id]);
+    await db().query(`insert into studio.notifications (kind, message, data) values ('model', $1, $2)`, [
+      `Photo Studio has learned ${person.name === 'Me' ? 'your' : `${person.name}'s`} face and body. Choose "Personal model on this PC" as the engine to use it.`,
+      JSON.stringify({ key: `model-${model.id}`, personId: model.person_id }),
+    ]);
+  } catch (e: any) {
+    await w.flush();
+    const cur = await maybe(db(), 'select status from studio.person_models where id = $1', [model.id]);
+    if (cur?.status === 'cancelled') return;
+    if (signal.aborted) {
+      await db().query(`update studio.person_models set status = 'interrupted', stage = 'Stopped. Continue to pick up where it left off.', updated_at = now() where id = $1`, [model.id]);
+      return;
+    }
+    log?.error({ modelId: model.id, err: scrub(String(e?.message)) }, 'learning failed');
+    await db().query(`update studio.person_models set status = 'failed', error_message = $2, finished_at = now(), updated_at = now() where id = $1`, [
+      model.id,
+      `${scrub(String(e?.message ?? e)).slice(0, 300)}${w.tail() ? `\n\nLast lines:\n${w.tail()}` : ''}`,
+    ]);
+  }
+}
+
+async function describe(personId: string, signal: AbortSignal) {
+  const rt = (await localRuntime())!;
+  await db().query(`update studio.local_ai set describe_status = 'running', updated_at = now() where id`);
+  try {
+    const { describePhotos } = await import('../library/people');
+    const chosen = await describePhotos(personId);
+    const photos = [];
+    for (const c of chosen) {
+      const { bytes, ext } = await photoBytes(c.id);
+      photos.push({ id: c.id, bytes, ext });
+    }
+    const texts = await rt.describe(photos, () => {}, signal);
+    const framing = (tags: string[]) => (['close-up', 'half-body', 'full-body'] as const).find((f) => tags.includes(f)) ?? null;
+    const draft = draftFromDescriptions(chosen.map((c) => ({ framing: framing(c.tags), text: texts[c.id] ?? '' })));
+    await db().query(`update studio.local_ai set describe_status = 'done', describe_result = $1, updated_at = now() where id`, [
+      JSON.stringify({ personId, draft, photos: chosen.length }),
+    ]);
+  } catch (e: any) {
+    await db().query(`update studio.local_ai set describe_status = 'failed', describe_error = $1, updated_at = now() where id`, [
+      scrub(String(e?.message ?? e)).slice(0, 300),
+    ]);
+  }
+}

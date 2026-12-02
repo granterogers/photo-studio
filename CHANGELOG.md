@@ -5,6 +5,26 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-02
+
+### Added
+- **Learn your face and body, free, on this PC.** Settings → Free on this PC sets up AI Toolkit and the
+  Z-Image Turbo model (about 50 GB, once) on a PC with a 16 GB NVIDIA card. People → Learn turns your
+  approved photos into a personal model in a few hours; stop and continue at any time.
+- **Personal model on this PC (free)**: a new engine that makes images with your personal model. No charge
+  per image and no photos sent anywhere.
+- **People & likeness**: a face-and-body profile (gender, age, height, build, face, eyes, hair, facial hair,
+  skin, posture, features) that goes into every prompt for every engine. **Draft it from the photos** fills
+  it in using a vision model on the PC.
+- **More than one person**, each with their own Core photos, profile and personal model.
+- **Choose photos for me**: reference photos matched to the shot's framing and spread across angles. New
+  shots start with them. Shots have a **Framing** setting (or work it out from the prompt).
+- Photo tags **Head and shoulders**, **Waist up** and **Full body**.
+
+### Changed
+- Switching a shot to an engine that doesn't offer its quality now uses that engine's default quality.
+
+
 ## [1.1.0] - 2026-12-02
 
 ### Changed
@@ -48,5 +68,6 @@ First complete version (not published as a release).
 - Spending estimates, a server-enforced monthly cap, a per-engine scorecard, and "Status unknown" handling
   that never resends a paid request automatically.
 
-[Unreleased]: https://github.com/granterogers/photo-studio/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/granterogers/photo-studio/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/granterogers/photo-studio/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/granterogers/photo-studio/releases/tag/v1.1.0

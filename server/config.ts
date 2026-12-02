@@ -33,6 +33,14 @@ const schema = z.object({
   WORKER_POLL_MS: z.coerce.number().default(1000),
   LOG_LEVEL: z.string().default('info'),
   STORAGE_LIMIT_BYTES: z.coerce.number().default(100 * 1024 ** 3),
+
+  /** The free on-this-PC image AI (AI Toolkit, its Python, the models and personal models) lives here. */
+  LOCAL_AI_DIR: z.string().default('.data/local-ai'),
+  /**
+   * auto: real on Windows, unavailable elsewhere. fake: a quick simulation for tests and screenshots
+   * (no downloads, no graphics card). off: hide it.
+   */
+  LOCAL_AI_RUNTIME: z.enum(['auto', 'real', 'fake', 'off']).default('auto'),
 });
 
 export type Config = z.infer<typeof schema>;

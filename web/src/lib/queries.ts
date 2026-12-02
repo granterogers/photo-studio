@@ -14,6 +14,7 @@ export interface Photo {
   active: boolean;
   tags: string[];
   low_resolution: boolean;
+  person_id: string;
   created_at: string;
   thumb_url: string;
   preview_url: string;
@@ -64,6 +65,8 @@ export interface Shot {
   supporting_photo_ids: string[];
   edit_source_photo_id: string | null;
   protect_regions: { x: number; y: number; w: number; h: number }[];
+  person_id: string;
+  framing: 'auto' | 'close-up' | 'half-body' | 'full-body';
   candidates: Candidate[];
   jobs: Job[];
   status: 'approved' | 'pending' | 'generating' | 'failed' | 'unknown' | 'missing';
@@ -110,7 +113,74 @@ export interface Bootstrap {
   finishedCount: number;
   monthSpend: number;
   unread: number;
+  people: { id: string; name: string }[];
 }
+
+export interface PersonalModel {
+  id: string;
+  person_id: string;
+  status: 'queued' | 'training' | 'ready' | 'failed' | 'cancelled' | 'interrupted';
+  stage: string | null;
+  error_message: string | null;
+  steps: number;
+  progress_step: number;
+  photo_ids: string[];
+  in_use: boolean;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface Person {
+  id: string;
+  name: string;
+  is_self: boolean;
+  trigger_word: string;
+  profile: Record<string, string>;
+  profile_sentence: string;
+  completeness: { filled: number; total: number };
+  photo_count: number;
+  approved_count: number;
+  body_count: number;
+  active_count: number;
+  models: PersonalModel[];
+}
+
+export interface LocalAiStatus {
+  available: boolean;
+  simulated: boolean;
+  reason: string | null;
+  gpu: { name: string; memoryMb: number; driver: string | null } | null;
+  gpuCheck: { ok: boolean; message: string } | null;
+  downloadGb: number;
+  status: 'not_installed' | 'queued' | 'installing' | 'ready' | 'failed' | 'cancelled';
+  stage: string | null;
+  error_message: string | null;
+  log_tail: string;
+  installed_version: string | null;
+  describe_person_id: string | null;
+  describe_status: 'queued' | 'running' | 'done' | 'failed' | null;
+  describe_error: string | null;
+  describe_result: { personId: string; draft: Record<string, string>; photos: number } | null;
+  training: { id: string; person_id: string; person_name: string; status: string; stage: string | null; progress_step: number; steps: number; started_at: string | null } | null;
+}
+
+export const usePeople = () =>
+  useQuery({
+    queryKey: ['people'],
+    queryFn: async () => (await get<{ people: Person[] }>('/api/people')).people,
+    refetchInterval: (q) => (q.state.data?.some((p) => p.models.some((m) => m.status === 'queued' || m.status === 'training')) ? 3000 : false),
+  });
+
+export const useLocalAi = () =>
+  useQuery({
+    queryKey: ['local-ai'],
+    queryFn: () => get<LocalAiStatus>('/api/local-ai'),
+    refetchInterval: (q) => {
+      const d = q.state.data;
+      return d && (['queued', 'installing'].includes(d.status) || ['queued', 'running'].includes(d.describe_status ?? '') || d.training) ? 2500 : 30_000;
+    },
+  });
 
 export const useBootstrap = () => useQuery({ queryKey: ['bootstrap'], queryFn: () => get<Bootstrap>('/api/bootstrap'), refetchInterval: 15_000 });
 export const usePhotos = () => useQuery({ queryKey: ['photos'], queryFn: async () => (await get<{ photos: Photo[] }>('/api/photos')).photos, staleTime: 60_000 });

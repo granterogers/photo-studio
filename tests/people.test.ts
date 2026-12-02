@@ -1,0 +1,268 @@
+import { readFile } from 'node:fs/promises';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { SELF_PERSON_ID, cleanProfile, inferFraming, profileSentence } from '../shared/people';
+import { db } from '../server/db/pool';
+import { fakeControl } from '../server/localai/fake';
+import { drainLocal } from '../server/localai/worker';
+import { chooseReferences } from '../server/library/references';
+import { api, approvedActivePhotos, drain, galleryWithShot, key, reset, setup, testPhoto, upload } from './helpers';
+
+beforeAll(setup);
+beforeEach(reset);
+
+const PROFILE = {
+  gender: 'man',
+  age: 'late 40s',
+  height: 'about 183 cm (6 ft)',
+  build: 'lean, athletic build',
+  face: 'oval face, strong jaw',
+  hair: 'short dark-brown hair, receding at the temples',
+  facialHair: 'short salt-and-pepper beard',
+  unknownField: 'dropped',
+};
+
+async function tag(id: string, tags: string[]) {
+  const r = await api('PATCH', `/api/photos/${id}`, { tags });
+  expect(r.status).toBe(200);
+}
+
+/** Approved photos of a person, tagged like a sensible upload: close-ups, waist-up and full-body. */
+async function taggedPhotos(n: number, personId?: string, offset = 100) {
+  const ids = await approvedActivePhotos(n, offset);
+  const kinds = [['front', 'close-up'], ['three-quarter', 'close-up'], ['front', 'half-body'], ['front', 'full-body'], ['profile', 'close-up'], ['three-quarter', 'full-body']];
+  for (const [i, id] of ids.entries()) {
+    if (personId) expect((await api('PATCH', `/api/photos/${id}`, { person_id: personId })).status).toBe(200);
+    if (personId) await api('PATCH', `/api/photos/${id}`, { active: true });
+    await tag(id, kinds[i % kinds.length]);
+  }
+  return ids;
+}
+
+describe('people and their face-and-body profile', () => {
+  it('"Me" always exists and owns every photo by default', async () => {
+    const r = await api('GET', '/api/people');
+    expect(r.json.people[0]).toMatchObject({ id: SELF_PERSON_ID, name: 'Me', is_self: true });
+    expect(r.json.people[0].trigger_word).toMatch(/^[a-z][a-z0-9]{4,23}$/);
+    const [p] = await approvedActivePhotos(1);
+    expect((await db().query('select person_id from studio.photos where id = $1', [p])).rows[0].person_id).toBe(SELF_PERSON_ID);
+    expect((await api('DELETE', `/api/people/${SELF_PERSON_ID}`)).status).toBe(400);
+  });
+
+  it('saves a cleaned profile and writes it into the prompt of every engine that uses reference photos', async () => {
+    const saved = await api('PATCH', `/api/people/${SELF_PERSON_ID}`, { profile: PROFILE });
+    expect(saved.status).toBe(200);
+    expect(saved.json.person.profile).not.toHaveProperty('unknownField');
+    const sentence = profileSentence(cleanProfile(PROFILE));
+    expect(sentence).toBe(
+      'man, late 40s, about 183 cm (6 ft) tall, lean, athletic build; oval face, strong jaw; short dark-brown hair, receding at the temples; short salt-and-pepper beard',
+    );
+    const [p1] = await approvedActivePhotos(1);
+    const { shot } = await galleryWithShot();
+    await api('PATCH', `/api/shots/${shot.id}`, { primary_photo_id: p1 });
+    const plan = await api('POST', `/api/shots/${shot.id}/plan`, { engineIds: ['stub'] });
+    const prompt: string = plan.json.plans[0].finalPrompt;
+    expect(prompt).toContain(`About this person: ${sentence}.`);
+    // Order: labels, likeness instruction, profile, gallery, shot.
+    expect(prompt.indexOf('Image 1 is the primary reference')).toBeLessThan(prompt.indexOf('About this person'));
+    expect(prompt.indexOf('About this person')).toBeLessThan(prompt.indexOf('Gallery prompt.'));
+    // A no-person shot never mentions the person.
+    const np = await api('POST', `/api/galleries/${shot.gallery_id}/shots`, { name: 'Mat', prompt: 'A mat.', kind: 'no_person', engine_id: 'stub' });
+    const plan2 = await api('POST', `/api/shots/${np.json.shot.id}/plan`, { engineIds: ['stub'] });
+    expect(plan2.json.plans[0].finalPrompt).not.toContain('About this person');
+  });
+
+  it('keeps each person to their own photos (shots, references, active limit)', async () => {
+    const anna = (await api('POST', '/api/people', { name: 'Anna' })).json.person;
+    expect(anna.trigger_word).toMatch(/^zx[a-z]{6}$/);
+    const mine = await approvedActivePhotos(2);
+    const hers = await taggedPhotos(2, anna.id);
+    const { shot } = await galleryWithShot();
+    // My shot can't use Anna's photo, even by a direct database update.
+    expect((await api('PATCH', `/api/shots/${shot.id}`, { primary_photo_id: hers[0] })).status).toBe(400);
+    await expect(db().query('update studio.shots set supporting_photo_ids = $2 where id = $1', [shot.id, [hers[1]]])).rejects.toThrow(/REFERENCE_NOT_REAL_PHOTO/);
+    // Switching the shot to Anna picks her photos automatically.
+    const switched = await api('PATCH', `/api/shots/${shot.id}`, { person_id: anna.id });
+    expect(switched.status).toBe(200);
+    expect([switched.json.shot.primary_photo_id, ...switched.json.shot.supporting_photo_ids].sort()).toEqual([...hers].sort());
+    expect(mine).not.toContain(switched.json.shot.primary_photo_id);
+    // People with photos or shots can't be removed.
+    expect((await api('DELETE', `/api/people/${anna.id}`)).json.code).toBe('IN_USE');
+  });
+});
+
+describe('automatic reference photos (framing)', () => {
+  it('works out framing from the prompt', () => {
+    expect(inferFraming('Clear head-and-shoulders portrait, facing the camera')).toBe('close-up');
+    expect(inferFraming('Candid walk along a coastal path, mid-stride')).toBe('full-body');
+    expect(inferFraming('Listening during a call at a laptop on a wooden table')).toBe('half-body');
+    expect(inferFraming('Candid walk along a coastal path', 'close-up')).toBe('close-up');
+  });
+
+  it('chooses face photos for close-ups and adds body photos for full-body shots', () => {
+    const photos = [
+      { id: 'front-close', tags: ['front', 'close-up', 'neutral'], created_at: '2026-01-01' },
+      { id: 'tq-close', tags: ['three-quarter', 'close-up'], created_at: '2026-01-02' },
+      { id: 'profile-close', tags: ['profile', 'close-up'], created_at: '2026-01-03' },
+      { id: 'front-full', tags: ['front', 'full-body'], created_at: '2026-01-04' },
+      { id: 'tq-half', tags: ['three-quarter', 'half-body'], created_at: '2026-01-05' },
+      { id: 'blurry', tags: ['front', 'close-up'], created_at: '2026-01-06', low_resolution: true },
+    ];
+    const close = chooseReferences(photos, 'close-up', 3);
+    expect(close.primary).toBe('front-close');
+    expect(close.supporting).toHaveLength(2);
+    expect(close.supporting).toEqual(expect.arrayContaining(['tq-close']));
+    const full = chooseReferences(photos, 'full-body', 4);
+    expect([full.primary, ...full.supporting]).toEqual(expect.arrayContaining(['front-full', 'tq-half']));
+    expect(full.reasons[0]).toMatch(/^Main photo:/);
+    expect(chooseReferences(photos, 'close-up', 1).supporting).toEqual([]);
+    expect(chooseReferences([], 'close-up', 4).primary).toBeNull();
+  });
+
+  it('new shots start with suitable photos, within the engine limit, and "Choose photos for me" re-picks', async () => {
+    await taggedPhotos(6);
+    const { gallery } = await galleryWithShot();
+    const walk = await api('POST', `/api/galleries/${gallery.id}/shots`, { name: 'Walk', prompt: 'Candid coastal walk, mid-stride.', engine_id: 'stub' });
+    const refs = [walk.json.shot.primary_photo_id, ...walk.json.shot.supporting_photo_ids];
+    const tags = (await db().query('select id, tags from studio.photos where id = any($1)', [refs])).rows.flatMap((r) => r.tags);
+    expect(tags).toContain('full-body');
+    expect(refs.length).toBeLessThanOrEqual(6);
+    // stub-compact accepts at most 4 photos of a person.
+    await api('PATCH', `/api/shots/${walk.json.shot.id}`, { engine_id: 'stub-compact' });
+    const again = await api('POST', `/api/shots/${walk.json.shot.id}/choose-photos`);
+    expect(again.status).toBe(200);
+    expect(1 + again.json.shot.supporting_photo_ids.length).toBeLessThanOrEqual(4);
+    expect(again.json.framing).toBe('full-body');
+    expect(again.json.reasons.join(' ')).toMatch(/Main photo/);
+  });
+});
+
+describe('free image AI on this PC (simulated)', () => {
+  async function install() {
+    const r = await api('POST', '/api/local-ai/install');
+    expect(r.status).toBe(200);
+    await drainLocal();
+    const s = await api('GET', '/api/local-ai');
+    expect(s.json.status).toBe('ready');
+    return s.json;
+  }
+
+  it('checks the graphics card before setting up', async () => {
+    fakeControl.gpu = { name: 'NVIDIA RTX PRO 2000 Blackwell Laptop', memoryMb: 8188, driver: null };
+    const r = await api('POST', '/api/local-ai/install');
+    expect(r.status).toBe(409);
+    expect(r.json.message).toMatch(/needs 16 GB/);
+    fakeControl.gpu = null;
+    expect((await api('POST', '/api/local-ai/install')).json.message).toMatch(/No NVIDIA graphics card/);
+  });
+
+  it('sets up, reports failures plainly, and can be retried', async () => {
+    fakeControl.failInstall = true;
+    await api('POST', '/api/local-ai/install');
+    await drainLocal();
+    const failed = await api('GET', '/api/local-ai');
+    expect(failed.json).toMatchObject({ status: 'failed', available: true, simulated: true });
+    expect(failed.json.error_message).toMatch(/Simulated install failure/);
+    expect(failed.json.log_tail).toContain('[simulated]');
+    fakeControl.failInstall = false;
+    const ok = await install();
+    expect(ok.gpuCheck.ok).toBe(true);
+  });
+
+  it('learns a face and body only from approved real photos, then makes free images with it', async () => {
+    await api('PATCH', `/api/people/${SELF_PERSON_ID}`, { profile: PROFILE });
+    const ids = await taggedPhotos(9);
+    // Not set up yet.
+    expect((await api('POST', `/api/people/${SELF_PERSON_ID}/learn`)).json.code).toBe('LOCAL_NOT_READY');
+    await install();
+    // An unapproved photo is never learned from.
+    const extra = await upload(await testPhoto(999), 'unapproved.jpg');
+    const plan = await api('GET', `/api/people/${SELF_PERSON_ID}/learn`);
+    expect(plan.json).toMatchObject({ photos: 9, canStart: true });
+    const started = await api('POST', `/api/people/${SELF_PERSON_ID}/learn`, { steps: 800 });
+    expect(started.status).toBe(200);
+    expect(started.json.model.photo_ids).not.toContain(extra.json.photo.id);
+    expect(started.json.model).not.toHaveProperty('lora_file');
+    // One at a time.
+    expect((await api('POST', `/api/people/${SELF_PERSON_ID}/learn`)).json.code).toBe('ALREADY_LEARNING');
+    await expect(
+      db().query(`insert into studio.person_models (person_id, base_model, trigger_word, photo_ids, steps) values ($1,'x','zxabcdef',$2,100)`, [
+        SELF_PERSON_ID,
+        [extra.json.photo.id],
+      ]),
+    ).rejects.toThrow(/TRAINING_NOT_REAL_PHOTO/);
+
+    await drainLocal();
+    const model = (await db().query('select * from studio.person_models')).rows[0];
+    expect(model).toMatchObject({ status: 'ready', in_use: true, progress_step: 800 });
+    expect(fakeControl.trained[0]).toMatchObject({ photos: 9, steps: 800 });
+    expect(await readFile(model.lora_file, 'utf8')).toContain(model.trigger_word);
+    expect((await api('GET', '/api/notifications')).json.notifications.some((n: any) => /learned your face and body/.test(n.message))).toBe(true);
+
+    // Make an image with it: free, no photos sent, the person named by the trigger word plus the profile.
+    const { shot } = await galleryWithShot({ engine_id: 'local', prompt: 'Walking on a coastal path.' });
+    const planned = await api('POST', `/api/shots/${shot.id}/plan`, { engineIds: ['local'] });
+    expect(planned.json.plans[0].errors).toEqual([]);
+    expect(planned.json.plans[0].estimateUsd).toBe(0);
+    expect(planned.json.plans[0].references).toEqual([]);
+    const gen = await api('POST', `/api/shots/${shot.id}/generate`, { engineIds: ['local'], clientKey: key() });
+    expect(gen.status).toBe(200);
+    expect(gen.json.jobs[0].paid).toBe(false);
+    await drain();
+    const cand = (await db().query('select * from studio.candidates')).rows[0];
+    expect(cand).toMatchObject({ engine_id: 'local', reference_photo_ids: [] });
+    expect(Number(cand.cost_usd)).toBe(0);
+    expect(cand.final_prompt.startsWith(`A real, unretouched photograph of ${model.trigger_word}, man, late 40s`)).toBe(true);
+    expect(cand.final_prompt).toContain('Walking on a coastal path.');
+    expect(fakeControl.generated[0]).toMatchObject({ loraFile: model.lora_file, width: 832, height: 1216 });
+    expect(ids).toHaveLength(9);
+  });
+
+  it('refuses the personal-model engine until a model is learned, and never marks it "status unknown"', async () => {
+    await install();
+    const { shot } = await galleryWithShot({ engine_id: 'local' });
+    const plan = await api('POST', `/api/shots/${shot.id}/plan`, { engineIds: ['local'] });
+    expect(plan.json.plans[0].errors[0].code).toBe('NO_PERSONAL_MODEL');
+    expect(plan.json.plans[0].errors[0].message).toMatch(/learned your face and body/);
+    // A free job interrupted mid-generation is simply failed (nothing could have been charged).
+    const { recoverInterrupted } = await import('../server/generation/runner');
+    await db().query(`insert into studio.jobs (shot_id, engine_id, model_id, client_key, request_hash, request_snapshot, status, paid)
+      values ($1, 'local', 'z-image-turbo', $2, 'h1', '{}', 'generating', false)`, [shot.id, key()]);
+    await recoverInterrupted();
+    expect((await db().query(`select status from studio.jobs where engine_id = 'local'`)).rows[0].status).toBe('failed');
+  });
+
+  it('stops, continues and removes personal models', async () => {
+    await install();
+    await taggedPhotos(8);
+    const m = (await api('POST', `/api/people/${SELF_PERSON_ID}/learn`)).json.model;
+    expect((await api('POST', `/api/models/${m.id}/cancel`)).json.model.status).toBe('cancelled');
+    await drainLocal();
+    expect(fakeControl.trained).toHaveLength(0);
+    // Interrupted (Photo Studio closed): continue picks it up again.
+    const m2 = (await api('POST', `/api/people/${SELF_PERSON_ID}/learn`)).json.model;
+    await db().query(`update studio.person_models set status = 'interrupted' where id = $1`, [m2.id]);
+    expect((await api('POST', `/api/models/${m2.id}/resume`)).json.model.status).toBe('queued');
+    await drainLocal();
+    expect((await db().query('select status from studio.person_models where id = $1', [m2.id])).rows[0].status).toBe('ready');
+    fakeControl.failTrain = true;
+    const m3 = (await api('POST', `/api/people/${SELF_PERSON_ID}/learn`)).json.model;
+    await drainLocal();
+    const failed = (await db().query('select * from studio.person_models where id = $1', [m3.id])).rows[0];
+    expect(failed.status).toBe('failed');
+    expect(failed.error_message).toMatch(/Simulated training failure/);
+    expect((await api('DELETE', `/api/models/${m2.id}`)).status).toBe(200);
+  });
+
+  it('drafts a face-and-body profile from photos, for the person to check', async () => {
+    await install();
+    await taggedPhotos(6);
+    expect((await api('POST', `/api/people/${SELF_PERSON_ID}/describe`)).status).toBe(200);
+    await drainLocal();
+    const s = await api('GET', '/api/local-ai');
+    expect(s.json.describe_result.personId).toBe(SELF_PERSON_ID);
+    expect(s.json.describe_result.draft).toMatchObject({ gender: 'man', age: 'late 40s', build: 'lean, athletic build', facialHair: 'short salt-and-pepper beard' });
+    expect(s.json.describe_result.draft).not.toHaveProperty('features'); // "unknown" is dropped
+    // Nothing is saved until the person applies it.
+    expect((await api('GET', '/api/people')).json.people[0].profile).toEqual({});
+  });
+});

@@ -10,6 +10,7 @@ export const EXPORT_TABLES = [
   'app_settings',
   'engine_configs',
   'likeness_instructions',
+  'people',
   'photos',
   'galleries',
   'drafts',

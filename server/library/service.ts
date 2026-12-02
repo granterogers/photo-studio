@@ -187,7 +187,7 @@ export async function setActive(id: string, active: boolean) {
   if (!p) throw notFound();
   if (active && p.status !== 'approved') throw badRequest('NOT_APPROVED', 'Approve this photo before making it active.');
   if (active && !p.active) {
-    const { n } = await one(db(), `select count(*)::int as n from studio.photos where active and deleted_at is null`);
+    const { n } = await one(db(), `select count(*)::int as n from studio.photos where active and deleted_at is null and person_id = $1`, [p.person_id]);
     if (n >= MAX_ACTIVE_PHOTOS)
       throw conflict('ACTIVE_LIMIT', `${MAX_ACTIVE_PHOTOS} of ${MAX_ACTIVE_PHOTOS} photos are active. Deactivate one to make room.`);
   }

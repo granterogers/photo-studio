@@ -6,9 +6,11 @@ import { parseKeyText } from '../../../shared/keyfile';
 import { Button, Confirm, ErrorText, Field, Segmented, Status, Toggle, errMsg, useToast } from '../components/ui';
 import { ago, bytes, del, downloadTicket, get, money, patch, post, put } from '../lib/api';
 import { useBootstrap, useEngines, useInvalidate, type EngineInfo } from '../lib/queries';
+import { LocalAiSettings } from './LocalAi';
 
 const TABS = [
   { id: 'engines', label: 'Engines' },
+  { id: 'local', label: 'Free on this PC' },
   { id: 'keys', label: 'API keys' },
   { id: 'likeness', label: 'Likeness instruction' },
   { id: 'spending', label: 'Spending' },
@@ -29,6 +31,7 @@ export function SettingsPage() {
         </nav>
         <div className="settings-body">
           {tab === 'engines' && <Engines />}
+          {tab === 'local' && <LocalAiSettings />}
           {tab === 'keys' && <Keys />}
           {tab === 'likeness' && <Likeness />}
           {tab === 'spending' && <Spending />}
@@ -116,7 +119,8 @@ function EngineCard({ e }: { e: EngineInfo }) {
       <div className="card-head">
         <h3 id={id}>{e.label}</h3>
         <div className="btn-row">
-          {e.provider !== 'stub' && <span className="small">{e.keyConfigured ? <Status kind="approved">Key configured</Status> : <Link to="/settings/keys">Add an API key</Link>}</span>}
+          {e.provider === 'local' && <span className="small"><Link to="/settings/local">Free on this PC: set up</Link></span>}
+          {e.provider !== 'stub' && e.provider !== 'local' && <span className="small">{e.keyConfigured ? <Status kind="approved">Key configured</Status> : <Link to="/settings/keys">Add an API key</Link>}</span>}
           <Toggle checked={c.enabled} label={c.enabled ? 'On' : 'Off'} onChange={(enabled) => { const n = { ...c, enabled }; setC(n); save(n); }} />
         </div>
       </div>

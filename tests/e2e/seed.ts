@@ -1,5 +1,7 @@
 // Seeds the e2e workspace through the real API (and SQL only for states the API can't produce on
 // demand, such as a job caught mid-flight). Every image is a generated placeholder, never a real photo.
+import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import pg from 'pg';
 import sharp from 'sharp';
 import { E2E } from './env';
@@ -31,7 +33,24 @@ export async function resetData() {
     studio.shots, studio.drafts, studio.galleries, studio.photos, studio.api_keys restart identity cascade`);
   await sql(`update studio.app_settings set monthly_cap_usd = null, default_engine = 'stub', ui_state = '{}', guidance_dismissed = false`);
   await sql(`delete from studio.likeness_instructions where version > 1`);
-  await sql(`update studio.engine_configs set enabled = (engine_id like 'stub%')`);
+  await sql(`update studio.engine_configs set enabled = (engine_id like 'stub%' or engine_id = 'local')`);
+  await sql(`delete from studio.person_models`);
+  await sql(`delete from studio.people where id <> '00000000-0000-4000-8000-000000000001'`);
+  await sql(`update studio.people set name = 'Me', profile = '{}', deleted_at = null`);
+  await sql(`update studio.local_ai set status = 'not_installed', stage = null, error_message = null, log_tail = '', installed_version = null,
+    describe_person_id = null, describe_status = null, describe_result = null, describe_error = null`);
+  await rm(join(E2E.dataDir, 'local-ai'), { recursive: true, force: true });
+}
+
+/** Wait until `check` returns something truthy (polling the API). */
+export async function until<T>(check: () => Promise<T>, timeoutMs = 30_000): Promise<T> {
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    const v = await check();
+    if (v) return v;
+    if (Date.now() > end) throw new Error('Timed out waiting.');
+    await new Promise((r) => setTimeout(r, 250));
+  }
 }
 
 const TONES = [

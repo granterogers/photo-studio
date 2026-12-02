@@ -109,7 +109,8 @@ export async function enqueue(input: EnqueueInput, plans?: PlannedRequest[]): Pr
           plan.requestHash,
           JSON.stringify(plan.snapshot),
           plan.estimate.usd,
-          plan.engine.provider !== 'stub' || plan.estimate.usd > 0,
+          // Stub and on-this-PC engines cost nothing.
+          !['stub', 'local'].includes(plan.engine.provider) || plan.estimate.usd > 0,
           groupId,
           input.batchId ?? null,
         ],

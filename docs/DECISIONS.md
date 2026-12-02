@@ -62,7 +62,7 @@ earlier decision was reversed, the entry says so.
 14. **Likeness comes from your real photos, sent with each request** (in-context references). No model is
     trained and no face data is extracted; generated images can never become references (upload of an
     identical file is refused, shot references must be approved real photos, and a database trigger
-    rejects it). A trained personal model (LoRA) is the planned next step; see the README's roadmap.
+    rejects it). Since 1.2.0 a personal model can also be learned from them (decision 33).
 15. **fal.ai references** are uploaded to fal's own storage first (fal's documented two-step upload),
     because Photo Studio has no public address and data URIs aren't confirmed for Seedream.
 16. **Gemini** uses `generateContent` (documented, labelled legacy) rather than the newer Interactions API,
@@ -99,3 +99,24 @@ earlier decision was reversed, the entry says so.
 32. **Verified on Windows by GitHub Actions** on every push: the folder is built, started twice from the
     folder (database, server, worker and page checked, then a clean quit), and the run fails if any process
     is left running or anything was written into the app folder.
+
+## Learning a face and body (1.2.0)
+
+33. **Personal models are learned on the user's own PC, free**, with AI Toolkit (MIT) and Z-Image Turbo
+    (Apache 2.0) as a LoRA, instead of paying a cloud trainer. Chosen for: no charge per image, photos
+    never leave the PC, and a 16 GB card is enough (8-bit quantization, low-VRAM mode, the Turbo training
+    adapter). AI Toolkit is pinned to one commit and run from Photo Studio's own folder; nothing is
+    installed into Windows. The app checks the card with `nvidia-smi` and explains when it's too small.
+34. **Only approved real photos of that person** can be learned from (a database trigger enforces it, as for
+    references), and they're checked again when learning starts.
+35. **A face-and-body profile per person** goes into every prompt, for every engine, because reference
+    photos alone don't reliably carry height and build. It can be drafted from the photos by Qwen3-VL on
+    the PC; the user checks it. No paid vision API is used.
+36. **People**: photos, shots and personal models belong to a person; "Me" always exists. A shot's
+    references must be of the shot's person.
+37. **Reference photos are chosen by framing** (head and shoulders, waist up, full body; from the shot or
+    worked out from its prompt) and spread across angles, within the engine's limit. The user can still
+    change them, and nothing is trimmed later.
+38. **Learning and making images share the graphics card**, so local image jobs wait while a model learns.
+    An interrupted local job is marked failed (it was free) rather than "status unknown".
+

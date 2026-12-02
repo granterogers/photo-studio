@@ -11,6 +11,7 @@ export interface UploadItem {
   warnings?: string[];
   uploadId?: string;
   photoId?: string;
+  personId?: string;
 }
 
 const ACCEPT = /\.(jpe?g|png|webp|heic|heif)$/i;
@@ -46,5 +47,5 @@ export async function uploadFile(item: UploadItem, onProgress: (p: number, state
     onProgress(done / chunks, 'uploading');
   }
   onProgress(1, 'processing');
-  return post(`/api/uploads/${item.uploadId}/complete`);
+  return post(`/api/uploads/${item.uploadId}/complete`, item.personId ? { personId: item.personId } : {});
 }
