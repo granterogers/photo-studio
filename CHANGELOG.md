@@ -45,6 +45,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
   **Open log folder**. Every start writes `logs\startup.log` with how long each step took. The database
   connection now gives up after 30 seconds instead of waiting forever.
 
+### Fixed
+- **Starting is about 90 seconds quicker.** Photo Studio waited for the database launcher's output to
+  close, which on Windows only happened when a 90-second timeout ran out, so every start sat on "Starting
+  the database". It now carries on as soon as the database is up.
+
 ## [1.4.0] - 2026-12-02
 
 From this version on, every change merged into `main` is published automatically as v1.4.*N*, and Photo

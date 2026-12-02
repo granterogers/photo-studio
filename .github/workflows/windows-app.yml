@@ -105,7 +105,10 @@ jobs:
           Start-Test 'first start (unpacks the app, creates the database)'
           if (-not (Test-Path (Join-Path $data "program\$env:VERSION\Photo Studio.exe"))) { throw 'The app was not unpacked into Photo Studio Data\program' }
           if (-not (Test-Path (Join-Path $data 'database\PG_VERSION'))) { throw 'The database is not in Photo Studio Data' }
+          $t = [Diagnostics.Stopwatch]::StartNew()
           Start-Test 'second start (already unpacked: starts straight away)'
+          Write-Host "Second start and self-test took $([math]::Round($t.Elapsed.TotalSeconds))s"
+          if ($t.Elapsed.TotalSeconds -gt 75) { Dump; throw 'Starting took far too long' }
           $leftovers = Get-ChildItem $root -Force | Where-Object { $_.Name -notin 'Photo Studio.exe', 'Photo Studio Data' }
           if ($leftovers) { $leftovers | Format-Table Name; throw 'Something other than Photo Studio Data was put next to the exe' }
 
@@ -123,11 +126,12 @@ jobs:
           $download = Join-Path $env:RUNNER_TEMP 'downloaded-update.exe'
           Copy-Item "$env:WINDIR\System32\notepad.exe" $download
           $want = (Get-FileHash $download).Hash
-          Start-Test 'update' $exe @("--smoke-update=$download")
+          # Run the app itself, as Photo Studio.exe leaves it (Photo Studio.exe has exited by then; in a self-test
+          # started through it, it would still be waiting and couldn't be replaced).
+          Start-Test 'update' (Join-Path $data "program\$env:VERSION\Photo Studio.exe") @("--launcher=`"$exe`"", "--smoke-update=$download")
+          Get-Content (Join-Path $data 'logs\update.log') -Tail 3 -ErrorAction SilentlyContinue
           if ((Get-FileHash $exe).Hash -ne $want) { throw 'Photo Studio.exe was not replaced by the update' }
           if (Test-Path $download) { throw 'The downloaded update was not cleaned up' }
-          # (Photo Studio.exe.old stays here only because the self-test keeps the old exe open; the next start removes it.)
-          Start-Test 'start after the update tidies up' (Join-Path $data "program\$env:VERSION\Photo Studio.exe") @("--launcher=`"$exe`"")
           if (Test-Path "$exe.old") { throw 'The old exe was left behind' }
 
           $left = Get-Process | Where-Object { ($_.Path -and $_.Path.StartsWith($root)) -or $_.ProcessName -eq 'postgres' }
