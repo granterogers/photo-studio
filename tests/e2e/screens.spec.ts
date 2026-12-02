@@ -202,13 +202,22 @@ test('people and the free image AI on this PC', async ({ page }) => {
   for (const [i, id] of photos.entries()) await api('PATCH', `/api/photos/${id}`, { tags: [i < 5 ? 'close-up' : i < 9 ? 'half-body' : 'full-body'] });
   await shoot(page, '21-settings-local', '/settings/local', undefined, [390, 1440]);
   await shoot(page, '22-people-start', '/people', undefined, [390, 1440]);
+  // With an OpenAI key the profile writes itself from the photos (simulated here: nothing is sent).
+  await api('POST', '/api/keys/openai', { key: 'sk-placeholder-for-screenshots' });
+  await api('POST', '/api/people/00000000-0000-4000-8000-000000000001/auto-profile');
+  await shoot(page, '22b-people-auto-profile', '/people', undefined, [390, 1440]);
+  await api('DELETE', '/api/keys/openai');
+  await api('PATCH', '/api/people/00000000-0000-4000-8000-000000000001', { profile: {} });
+  await sql(`update studio.people set profile_auto = '{}'`);
 
   await api('POST', '/api/local-ai/install');
   await until(async () => (await api('GET', '/api/local-ai')).status === 'ready');
   await shoot(page, '21b-settings-local-ready', '/settings/local', undefined, [1440]);
   await api('POST', '/api/people/00000000-0000-4000-8000-000000000001/describe');
   await until(async () => (await api('GET', '/api/local-ai')).describe_status === 'done');
-  await shoot(page, '23-people-draft', '/people', undefined, [390, 1440]);
+  await shoot(page, '23-people-draft', '/people', async (p) => {
+    await p.getByRole('button', { name: 'Change it yourself (optional)' }).click();
+  }, [390, 1440]);
 
   await api('POST', '/api/people/00000000-0000-4000-8000-000000000001/learn');
   await until(async () => (await api('GET', '/api/people')).people[0].models.some((m: any) => m.in_use), 60_000);

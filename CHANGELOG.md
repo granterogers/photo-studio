@@ -6,6 +6,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **The face-and-body profile writes itself.** A few seconds after you've said yes to 3 or more photos,
+  Photo Studio describes you from them (hair, build, age and so on) with your OpenAI or Google key, once,
+  for about 1¢ (shown in Spend, within your monthly cap). It fills in only empty fields, so anything you
+  typed stays. The form is tucked away under **Change it yourself (optional)**; **Write it again from the
+  photos** redoes it.
 - **Its own window.** Photo Studio.exe now opens the studio in an app window instead of your browser. It
   remembers its size and place, has a dark title bar, and opening Photo Studio again brings it to the
   front. Closing it keeps Photo Studio running in the tray (as closing the browser tab did); quit from the

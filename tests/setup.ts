@@ -18,4 +18,6 @@ Object.assign(process.env, {
   // The free on-this-PC image AI, simulated: no downloads, no graphics card.
   LOCAL_AI_RUNTIME: 'fake',
   LOCAL_AI_DIR: join(dir, 'local-ai'),
+  // Filling in profiles from photos: off (tests that need it turn on the simulated one).
+  PROFILE_DESCRIBER: 'off',
 });

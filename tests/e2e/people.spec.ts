@@ -14,6 +14,9 @@ test('set up the free AI, learn a face and body, and make a free image with it',
   await expect(page.getByText('Ready', { exact: true })).toBeVisible({ timeout: 30_000 });
 
   await page.goto(`/people/${ME}`);
+  // The profile writes itself (with an online key); typing it is optional and tucked away.
+  await expect(page.getByText(/Writes itself once there's an OpenAI or Google key/)).toBeVisible();
+  await page.getByRole('button', { name: 'Change it yourself (optional)' }).click();
   await page.getByLabel('Height', { exact: true }).fill('about 183 cm');
   await page.getByLabel('Build', { exact: true }).fill('lean, athletic build');
   await page.getByRole('button', { name: 'Save profile' }).click();

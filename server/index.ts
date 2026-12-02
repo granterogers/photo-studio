@@ -2,6 +2,7 @@ import { loadConfig } from './config';
 import { buildApp } from './app';
 import { migrate } from './db/migrate';
 import { closeDb } from './db/pool';
+import { autoProfileEveryone } from './library/autoProfile';
 import { relinkModelFiles } from './localai/service';
 import { blobs } from './storage';
 import { startUpdateChecks } from './updates';
@@ -13,6 +14,8 @@ await relinkModelFiles().catch((e) => console.warn(`couldn't relink learned mode
 const app = await buildApp();
 await app.listen({ port: c.PORT, host: c.HOST });
 startUpdateChecks();
+// Anyone with approved photos but no profile yet (photos approved before this existed, for instance).
+setTimeout(() => void autoProfileEveryone().catch(() => {}), 20_000).unref();
 
 let stopping = false;
 async function shutdown() {
