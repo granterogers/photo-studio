@@ -74,13 +74,15 @@ export const FRAMINGS: { id: Framing | 'auto'; label: string }[] = [
   { id: 'full-body', label: 'Full body' },
 ];
 
-const FULL = /\b(full[- ]?(body|length)|head to toe|standing|walk(ing|s)?|stride|mid-stride|running|jog|hik(e|ing)|yoga|stretch|movement|mobility|pose|dance|squat|lunge|whole body|on (a|the) (beach|path|trail)|coastal walk)\b/i;
+const FULL = /\b(full[- ]?(body|length)|head to toe|standing|lying|from (directly )?above|overhead|swim(ming)?|climb(ing)?|carry(ing)?|walk(ing|s)?|stride|mid-stride|running|jog|hik(e|ing)|yoga|stretch|movement|mobility|pose|dance|squat|lunge|whole body|on (a|the) (beach|path|trail)|coastal walk)\b/i;
 const CLOSE = /\b(head[- ]and[- ]shoulders|headshot|close[- ]?up|chest up|from the chest up|portrait of (the|his|her|their) face|face fills)\b/i;
+const TORSO = /\b(torso|ribs|belly|abdomen|over[- ]the[- ]shoulder)\b/i;
 const HALF = /\b(waist[- ]up|half[- ]body|seated|sitting|at (a|the) (desk|table|laptop)|laptop|desk|table|cushion|meditat)/i;
 
 /** A shot's framing: the chosen one, or worked out from its prompt. */
 export function inferFraming(prompt: string, chosen: string | null | undefined = 'auto'): Framing {
   if (chosen === 'close-up' || chosen === 'half-body' || chosen === 'full-body') return chosen;
+  if (TORSO.test(prompt)) return 'half-body';
   if (CLOSE.test(prompt)) return 'close-up';
   if (FULL.test(prompt)) return 'full-body';
   if (HALF.test(prompt)) return 'half-body';

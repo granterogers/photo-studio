@@ -1,7 +1,7 @@
 // Screenshot review (§3.7): every screen in its key states at phone, laptop and 4K sizes.
 // Output: docs/screenshots/<state>-<width>.png. Placeholder images only.
 import { expect, test, type Page } from '@playwright/test';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { E2E } from './env';
 import { api, clientKey, generate, resetData, seedGallery, seedPhotos, sql, until, waitForJobs } from './seed';
 
@@ -54,6 +54,7 @@ test('empty workspace', async ({ page }) => {
     }
     await p.getByRole('button', { name: 'New gallery' }).first().click();
     const d = p.getByRole('dialog', { name: 'New gallery' });
+    await d.getByRole('button', { name: 'Shot by shot' }).click();
     await d.getByLabel('Name').fill('Website — Spring');
     await d.getByRole('button', { name: /^Cool coastal daylight/ }).click();
     await expect(d.getByText('Draft saved')).toBeVisible();
@@ -194,4 +195,28 @@ test('people and the free image AI on this PC', async ({ page }) => {
     await p.getByRole('button', { name: 'Choose photos for me' }).click();
     await expect(p.getByText(/Main photo:/)).toBeVisible();
   }, [1440]);
+});
+
+test('a gallery from one prompt', async ({ page }) => {
+  test.setTimeout(180_000);
+  await resetData();
+  await seedPhotos(8, { approve: 8, active: 6 });
+  const text = readFileSync('tests/fixtures/coaching-prompt.txt', 'utf8');
+  await shoot(page, '28-new-gallery-prompt', '/library', async (p, w) => {
+    if (w < 1024) await p.getByRole('button', { name: 'Open menu' }).click();
+    await p.getByRole('button', { name: 'New gallery' }).first().click();
+    const d = p.getByRole('dialog', { name: 'New gallery' });
+    await d.getByLabel('Prompt', { exact: true }).fill(text);
+    await d.getByLabel('Engine').selectOption('stub');
+    await expect(d.getByRole('region', { name: 'Photos in this gallery' }).getByRole('listitem')).toHaveCount(8);
+  });
+  await api('PUT', '/api/drafts/new-gallery-prompt', { data: null });
+  const { gallery } = await api('POST', '/api/galleries/from-prompt', { text, engineId: 'stub' });
+  await api('POST', `/api/galleries/${gallery.id}/generate-missing`, { clientKey: clientKey(), confirm: true });
+  await waitForJobs();
+  await until(async () => (await api('GET', `/api/galleries/${gallery.id}`)).shots.every((s: any) => s.candidates.length > 0));
+  const { shots } = await api('GET', `/api/galleries/${gallery.id}`);
+  await shoot(page, '29-prompt-gallery', `/galleries/${gallery.id}`);
+  await shoot(page, '30-photo-viewer', `/galleries/${gallery.id}/photos/${shots[0].candidates[0].id}`);
+  await shoot(page, '30b-photo-viewer-wide', `/galleries/${gallery.id}/photos/${shots[2].candidates[0].id}`, undefined, [1440]);
 });

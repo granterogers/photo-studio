@@ -57,6 +57,7 @@
 | --- | --- |
 | **Core photos** | Upload real photos (JPEG, PNG, HEIC), tag angle, expression and light, approve the ones that look like you, and choose up to 16 to use as references. |
 | **People & likeness** | A face-and-body profile (build, height, hair, features) that goes into every prompt, drafted from your photos if you like. **Learn** turns your approved photos into a personal model on this PC (free, a few hours). Add other people, each with their own photos and model. |
+| **Gallery from a prompt** | Paste one prompt and get a gallery. A numbered list makes one photo per item (name, tall/wide/square and "no people" are read from each); otherwise choose how many. The photos are made straight away (free engine) or after you see the cost (paid), and you browse them one at a time. |
 | **Galleries and shots** | A gallery is a shoot: one overall prompt (light, wardrobe, mood) and a list of shots, each with its own scene, framing, engine, quality and aspect ratio. Start from a template with eight ready-made shots. |
 | **Three kinds of shot** | *New scene* (you, somewhere new), *Edit a real photo* (change part of a real photo; the rest is copied back pixel for pixel and verified) and *No person* (backgrounds, details). |
 | **Choose photos for me** | Each shot gets reference photos matched to its framing (head and shoulders, waist up, full body) and covering different angles, within the engine's limit. |
@@ -83,16 +84,23 @@ Every screen in every state, at 390, 1440 and 2560 pixels wide: [docs/screenshot
 
 ## Get started
 
-You need Windows 10 or 11 (64-bit) and a browser (Edge is fine). Nothing gets installed.
+You need Windows 10 or 11 (64-bit) and a browser (Edge is fine). Nothing is registered with Windows.
 
-1. **Download** the latest **Photo-Studio-Windows** ZIP: from [Releases](https://github.com/granterogers/photo-studio/releases/latest)
-   when there is one, otherwise from [Actions → Windows app](https://github.com/granterogers/photo-studio/actions/workflows/windows-app.yml)
-   → the newest run with a green tick → **Artifacts** (sign in to GitHub to download). About 220 MB.
-2. **Unblock and unzip.** Right-click the ZIP → **Properties** → tick **Unblock** → **OK**, then
-   **Extract All…** to somewhere permanent, such as Documents. You get a folder called **Photo Studio**.
-3. **Double-click `Photo Studio.exe`.** A small "Starting…" box appears and the studio opens in your
-   browser at `http://localhost:8080`. If Windows says *"Windows protected your PC"*, click
-   **More info → Run anyway** (it isn't code-signed; certificates cost money every year).
+1. **Download and start it** with one line. Open **PowerShell** (Start → type *PowerShell* → Enter), paste
+   this and press Enter:
+
+   ```powershell
+   irm https://raw.githubusercontent.com/granterogers/photo-studio/main/install.ps1 | iex
+   ```
+
+   It downloads the latest release (about 220 MB) to `%LOCALAPPDATA%\Programs\Photo Studio`, adds Photo
+   Studio to the Start menu and the desktop, and starts it. No administrator rights; nothing is registered
+   with Windows. **Run the same line again to update.** ([What the script does](install.ps1).)
+2. The studio opens in your browser at `http://localhost:8080`. If Windows says *"Windows protected your
+   PC"*, click **More info → Run anyway** (it isn't code-signed; certificates cost money every year).
+3. Prefer doing it by hand? Download the **Photo-Studio-Windows** ZIP from
+   [Releases](https://github.com/granterogers/photo-studio/releases/latest), right-click it → **Properties** →
+   tick **Unblock**, **Extract All…**, and double-click `Photo Studio.exe`.
 4. **Upload 15–30 real photos** under **Core photos**, approve the ones that look like you, and tag a few
    as head-and-shoulders, waist-up or full-body.
 5. **Choose how images are made** (or both):
@@ -100,8 +108,7 @@ You need Windows 10 or 11 (64-bit) and a browser (Edge is fine). Nothing gets in
      [Learn your face and body](#learn-your-face-and-body).
    - **Online engines**: add API keys in **Settings → API keys**. You pay the provider per image.
 
-Tip: right-click Photo Studio.exe → **Send to → Desktop (create shortcut)**, and bookmark
-`http://localhost:8080`. In Edge you can also choose **… → Apps → Install this site as an app** for a window
+Tip: bookmark `http://localhost:8080`. In Edge you can also choose **… → Apps → Install this site as an app** for a window
 and taskbar icon of its own.
 
 ### Day to day
@@ -264,10 +271,10 @@ The Photo Studio folder you unzipped holds only the program; it's never written 
 
 ## Update or remove
 
-- **Update**: quit Photo Studio from the tray, download the newer ZIP and replace the Photo Studio folder.
-  Your photos and settings are elsewhere and are kept.
-- **Remove**: quit it and delete the folder. Your data stays in `%LOCALAPPDATA%\Photo Studio` until you
-  delete that too.
+- **Update**: quit Photo Studio from the tray, then run the same PowerShell line again. (By hand: replace
+  the Photo Studio folder with the newer ZIP's.) Your photos and settings are elsewhere and are kept.
+- **Remove**: quit it, delete `%LOCALAPPDATA%\Programs\Photo Studio` and the two Photo Studio shortcuts
+  (Start menu and desktop). Your data stays in `%LOCALAPPDATA%\Photo Studio` until you delete that too.
 
 ## FAQ
 

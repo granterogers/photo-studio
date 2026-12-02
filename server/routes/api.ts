@@ -129,6 +129,11 @@ export async function apiRoutes(app: FastifyInstance) {
     await settings.saveDraft('new-gallery', null);
     return { gallery: g };
   });
+  app.post('/api/galleries/from-prompt', async (req) => {
+    const b = body(req);
+    const s = await settings.appSettings();
+    return { gallery: await galleries.createFromPrompt({ text: b.text, count: b.count, name: b.name, engineId: b.engineId || s.default_engine }) };
+  });
   app.get('/api/galleries/:id', async (req) => galleries.getGallery(params(req).id));
   app.patch('/api/galleries/:id', async (req) => ({ gallery: await galleries.updateGallery(params(req).id, body(req)) }));
   app.delete('/api/galleries/:id', async (req) => galleries.removeGallery(params(req).id, query(req).deleteFinished === '1'));
