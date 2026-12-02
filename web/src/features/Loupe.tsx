@@ -90,8 +90,12 @@ export function Loupe() {
   const idx = queue.findIndex((p) => p.id === candidateId);
   const nextId = (dir: 1 | -1) => {
     if (!queue.length) return null;
-    if (idx === -1) return queue[0]?.id ?? null;
-    const n = queue[idx + dir];
+    // Read the id from the address bar, not this render: a quick second key press can arrive before
+    // React has re-rendered for the first one.
+    const current = window.location.pathname.split('/').pop() ?? candidateId;
+    const at = queue.findIndex((p) => p.id === current);
+    if (at === -1) return queue[0]?.id ?? null;
+    const n = queue[at + dir];
     return n ? n.id : null;
   };
   const go = (id: string | null) => id && nav(`/review/${id}`, { replace: true });
@@ -144,9 +148,12 @@ export function Loupe() {
   };
 
   // Keyboard: A approve, T try again, R reject, 1–7 reasons, ←/→ pending, Space hold = flip, + - 0 zoom, 1:1 with "1".
-  useEffect(() => {
-    const down = (e: KeyboardEvent) => {
-      if (tryAgain || (e.target as HTMLElement).closest('input, textarea, select, [role=dialog]')) return;
+  // The handler is swapped in a layout effect (before paint) and the listener only ever calls the latest
+  // one, so a key pressed the instant a new image appears can never act on the previous image.
+  const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {});
+  useLayoutEffect(() => {
+    keyHandler.current = (e: KeyboardEvent) => {
+      if (tryAgain || (e.target as HTMLElement).closest('input, textarea, select, [role=dialog]:not(.loupe)')) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key;
       if (k === ' ') {
@@ -165,12 +172,17 @@ export function Loupe() {
       if (k === '0') return setView({ s: 1, x: 0, y: 0 });
       if (k === '1' && e.shiftKey) return oneToOne.current();
       if (!c || c.status !== 'pending') return;
+      // Decide only on the image whose address is showing.
+      if (window.location.pathname.split('/').pop() !== c.id) return;
       if (k === 'a' || k === 'A') return void decide('approve');
       if (k === 'r' || k === 'R') return void decide('reject');
       if (k === 't' || k === 'T') return void openTryAgain();
       const n = Number(k);
       if (n >= 1 && n <= REJECT_REASONS.length) return void decide('reject', [REJECT_REASONS[n - 1].id]);
     };
+  });
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => keyHandler.current(e);
     const up = (e: KeyboardEvent) => e.key === ' ' && setFlip(false);
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
@@ -178,7 +190,7 @@ export function Loupe() {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
     };
-  });
+  }, []);
 
   if (detail.isError)
     return (
@@ -191,7 +203,7 @@ export function Loupe() {
 
   const position = idx >= 0 ? `${idx + 1} of ${queue.length} to review` : queue.length ? `${queue.length} to review` : 'Nothing else to review';
   return (
-    <div className="loupe" role="dialog" aria-modal="true" aria-label="Likeness loupe">
+    <div className="loupe" role="dialog" aria-modal="true" aria-label="Likeness loupe" data-candidate={c?.id ?? ''}>
       <div className="loupe-top">
         <IconButton icon="close" label="Close loupe (Esc)" onClick={close} />
         <div className="crumb">
@@ -497,18 +509,17 @@ function Stage({
 }
 
 function CompareGrid({ d, reference, onOpen, onDecide, busy }: { d: Detail; reference?: Photo; onOpen: (id: string) => void; onDecide: (id: string, k: 'approve' | 'reject') => void; busy: boolean }) {
-  const ratio = d.candidate.width / d.candidate.height || 1;
   return (
     <div className="compare-grid" style={{ minHeight: 0 }}>
       {reference && (
         <div className="compare-tile reference">
-          <div className="img" style={{ aspectRatio: String(ratio), cursor: 'default' }}><img src={reference.preview_url} alt="Your primary photo" /></div>
+          <div className="img" style={{ cursor: 'default' }}><img src={reference.preview_url} alt="Your primary photo" /></div>
           <div className="tile-meta"><span className="tile-name">Your photo</span><span className="xs muted">Primary reference</span></div>
         </div>
       )}
       {d.siblings.map((s) => (
         <div key={s.id} className="compare-tile">
-          <button className="img" style={{ aspectRatio: String(ratio) }} onClick={() => onOpen(s.id)} aria-label={`Open ${s.engine_label} in the loupe`}>
+          <button className="img" onClick={() => onOpen(s.id)} aria-label={`Open ${s.engine_label} in the loupe`}>
             <img src={s.url} alt="" />
           </button>
           <div className="tile-meta">

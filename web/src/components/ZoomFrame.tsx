@@ -25,7 +25,7 @@ export function ZoomFrame({ src, alt, ratio }: { src: string; alt: string; ratio
     <div
       ref={ref}
       className="preview-frame"
-      style={{ aspectRatio: String(Math.max(0.5, Math.min(2, ratio))), cursor: z.s > 1 ? 'grab' : 'zoom-in' }}
+      style={{ aspectRatio: String(Math.max(0.5, Math.min(2, ratio))), ['--ratio' as string]: String(Math.max(0.5, Math.min(2, ratio))), cursor: z.s > 1 ? 'grab' : 'zoom-in' }}
       tabIndex={0}
       role="img"
       aria-label={`${alt}. Use plus and minus to zoom, 0 to reset.`}

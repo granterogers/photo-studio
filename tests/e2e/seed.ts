@@ -69,13 +69,14 @@ export async function upload(bytes: Buffer, filename: string) {
 const TAGS = [['front', 'recent', 'smiling'], ['three-quarter', 'recent'], ['profile'], ['front', 'neutral'], ['three-quarter', 'smiling'], ['full-body'], ['front'], ['three-quarter']];
 
 /** Upload n placeholders; approve the first `approve`, activate the first `active`. */
-export async function seedPhotos(n: number, opts: { approve?: number; active?: number; lowRes?: boolean } = {}) {
+export async function seedPhotos(n: number, opts: { approve?: number; active?: number; lowRes?: boolean; offset?: number } = {}) {
+  const offset = opts.offset ?? 0;
   const approve = opts.approve ?? n;
   const active = opts.active ?? approve;
   const lowRes = opts.lowRes ?? false;
   const ids: string[] = [];
   for (let i = 0; i < n; i++) {
-    const p = await upload(await placeholder(i, lowRes && i === n - 1 ? 800 : 1600, lowRes && i === n - 1 ? 1000 : 2000), `IMG_${4100 + i}.jpg`);
+    const p = await upload(await placeholder(i + offset, lowRes && i === n - 1 ? 800 : 1600, lowRes && i === n - 1 ? 1000 : 2000), `IMG_${4100 + i + offset}.jpg`);
     ids.push(p.id);
     if (i < approve) await api('PATCH', `/api/photos/${p.id}`, { status: 'approved' });
     if (i < active) await api('PATCH', `/api/photos/${p.id}`, { active: true, tags: TAGS[i % TAGS.length] });

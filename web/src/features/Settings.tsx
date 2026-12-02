@@ -142,7 +142,7 @@ function EngineCard({ e }: { e: EngineInfo }) {
         </Field>
       </div>
       <Field label="Prompt adapter" htmlFor={`${id}-adapter`} hint="Extra text added to the end of every prompt for this engine only.">
-        <textarea id={`${id}-adapter`} className="textarea" rows={2} value={c.prompt_adapter} onChange={(x) => setC({ ...c, prompt_adapter: x.target.value })} />
+        <textarea id={`${id}-adapter`} className="textarea compact" rows={2} value={c.prompt_adapter} onChange={(x) => setC({ ...c, prompt_adapter: x.target.value })} />
       </Field>
       <details>
         <summary className="small muted" style={{ cursor: 'pointer' }}>Pricing and advanced settings</summary>

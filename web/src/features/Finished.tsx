@@ -79,12 +79,11 @@ export function FinishedPage() {
             <option value="">All engines</option>
             {engines.data?.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}
           </select>
-          <label className="small muted" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            From <input type="date" className="input" value={filters.from} onChange={(e) => set('from', e.target.value)} style={{ width: 'auto' }} />
-          </label>
-          <label className="small muted" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            To <input type="date" className="input" value={filters.to} onChange={(e) => set('to', e.target.value)} style={{ width: 'auto' }} />
-          </label>
+          <span className="date-range">
+            <input type="date" className="input" aria-label="From date" value={filters.from} onChange={(e) => set('from', e.target.value)} />
+            <span className="small muted" aria-hidden="true">to</span>
+            <input type="date" className="input" aria-label="To date" value={filters.to} onChange={(e) => set('to', e.target.value)} />
+          </span>
           {filtered && <button className="link-btn small" onClick={() => setParams({}, { replace: true })}>Clear filters</button>}
         </div>
 
@@ -113,7 +112,7 @@ export function FinishedPage() {
             <div className="grid">
               {g.items.map((i) => (
                 <Link key={i.id} to={`/finished/${i.id}${qs ? `?${qs}` : ''}`} className="tile" style={{ color: 'inherit', textDecoration: 'none' }} aria-current={i.id === finishedId ? 'true' : undefined}>
-                  <ImgBox src={i.url} alt={`${i.shot_name}, version ${i.version}`} ratio={i.width / i.height} className={i.id === finishedId ? 'selected' : ''}>
+                  <ImgBox src={i.url} alt={`${i.shot_name}, version ${i.version}`} ratio={4 / 5} fit="contain" className={i.id === finishedId ? 'selected' : ''}>
                     {i.published_at && <span className="badge-public"><span aria-hidden>●</span> Public</span>}
                   </ImgBox>
                   <div className="tile-meta"><span className="tile-name">{i.shot_name}</span><span className="xs muted num">v{i.version}</span></div>

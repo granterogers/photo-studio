@@ -231,6 +231,9 @@ export function heroCandidate(s: Shot) {
   return s.candidates.find((c) => c.status === 'approved') ?? s.candidates.find((c) => c.status === 'pending') ?? s.candidates[0] ?? null;
 }
 
+/** Every tile shares one frame so rows line up; landscape and square shots sit inside it, uncropped. */
+const TILE_RATIO = 4 / 5;
+
 function ShotTile({ s, selected, onSelect }: { s: Shot; selected: boolean; onSelect: () => void }) {
   const engines = useEngines();
   const label = (id: string) => engines.data?.find((e) => e.id === id)?.label ?? id;
@@ -241,7 +244,7 @@ function ShotTile({ s, selected, onSelect }: { s: Shot; selected: boolean; onSel
   return (
     <div className="tile">
       <button className={`tile-img ${selected ? 'selected' : ''}`} onClick={onSelect} aria-pressed={selected} aria-label={`${s.name}: ${s.status}`}>
-        <ImgBox src={hero?.url} alt="" ratio={ratioOf(s.aspect)}>
+        <ImgBox src={hero?.url} alt="" ratio={TILE_RATIO} fit="contain">
           {!hero && (
             <div className="placeholder">
               {inflight.length ? '' : s.kind === 'no_person' ? 'No person · not generated yet' : 'Not generated yet'}

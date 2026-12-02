@@ -31,7 +31,9 @@ test('acceptance 16a: the loupe works entirely by keyboard on desktop', async ({
   const { candidates } = await pendingCandidates(3);
   await page.goto(`/review/${candidates[0].id}`);
   const loupe = page.getByRole('dialog', { name: 'Likeness loupe' });
-  await expect(loupe).toBeVisible();
+  // a person presses keys once they can see the image; wait for the loupe to show the expected one
+  const showing = (i: number) => expect(loupe).toHaveAttribute('data-candidate', candidates[i].id);
+  await showing(0);
   await expect(page.locator('.loupe-pane').first().locator('img')).toBeVisible();
 
   // Hold Space: the candidate pane flips to your photo
@@ -43,18 +45,22 @@ test('acceptance 16a: the loupe works entirely by keyboard on desktop', async ({
   // → moves to the next pending version, ← comes back
   await page.keyboard.press('ArrowRight');
   await expect(page).toHaveURL(new RegExp(candidates[1].id));
+  await showing(1);
   await page.keyboard.press('ArrowLeft');
   await expect(page).toHaveURL(new RegExp(candidates[0].id));
+  await showing(0);
 
   // A approves and moves on; the toast offers Undo
   await page.keyboard.press('a');
   await expect(page.getByText('Approved. Copied to Finished.')).toBeVisible();
   await expect(page).toHaveURL(new RegExp(candidates[1].id));
+  await showing(1);
 
   // 2 rejects with the "Hairline" reason
   await page.keyboard.press('2');
   await expect(page.getByText('Rejected: hairline.')).toBeVisible();
   await expect(page).toHaveURL(new RegExp(candidates[2].id));
+  await showing(2);
 
   // T asks before spending, then sends exactly one request
   await page.keyboard.press('t');

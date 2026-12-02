@@ -78,7 +78,7 @@ function Header({ onMenu, railOpen }: { onMenu: () => void; railOpen: boolean })
       <div className="header-stat">
         <Link to="/finished" style={{ color: 'inherit' }}>
           <span className="hide-narrow">Finished: </span>
-          <strong className="num">{b?.finishedCount ?? '–'}</strong> approved
+          <strong className="num">{b?.finishedCount ?? '–'}</strong> <span className="hide-phone">approved</span>
         </Link>
         <Button
           size="small"

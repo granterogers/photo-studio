@@ -124,7 +124,7 @@ export function LibraryPage() {
               {counts.approved} approved · {counts.active}/{MAX_ACTIVE_PHOTOS} active · {counts.uploaded} awaiting review
             </p>
           </div>
-          <UploadButtons onFiles={addFiles} />
+          {(all.length > 0 || uploads.length > 0) && <UploadButtons onFiles={addFiles} />}
         </div>
 
         {!boot.data?.settings.guidance_dismissed && <Guidance />}

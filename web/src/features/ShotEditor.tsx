@@ -106,7 +106,7 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
         <Field label="Name" htmlFor="shot-name">
           <input id="shot-name" className="input" value={s.name} onChange={(e) => update({ name: e.target.value })} />
         </Field>
-        <div className="row-2">
+        <div className="stack-fields">
           <div className="field">
             <span className="label">Type</span>
             <Segmented label="Shot type" value={s.kind} onChange={(kind) => update({ kind, ...(kind === 'no_person' ? { mode: 'new_scene' as const } : {}) })} options={[{ id: 'portrait', label: 'Portrait of me' }, { id: 'no_person', label: 'No person' }]} />

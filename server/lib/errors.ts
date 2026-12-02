@@ -18,7 +18,7 @@ export const conflict = (code: string, msg: string, extra?: Record<string, unkno
 export function fromDbError(e: any): AppError | null {
   const m = String(e?.message ?? '');
   if (m.startsWith('ACTIVE_LIMIT'))
-    return conflict('ACTIVE_LIMIT', '16 photos are already active. Deactivate one to make room, then try again.');
+    return conflict('ACTIVE_LIMIT', '16 of 16 photos are active. Deactivate one to make room.');
   if (m.startsWith('REFERENCE_NOT_REAL_PHOTO'))
     return badRequest('REFERENCE_NOT_REAL_PHOTO', 'Only approved real photos can be used as likeness references.');
   if (m.startsWith('GENERATED_IMAGE'))

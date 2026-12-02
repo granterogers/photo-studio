@@ -119,7 +119,7 @@ h1, h2, h3, p { margin: 0; }
 .btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
 /* ---------------------------------------------------------------- forms */
-.field { display: grid; gap: 6px; }
+.field { display: grid; gap: 6px; align-content: start; }
 .field > label, .label { font-size: var(--t-sm); color: var(--text-2); font-weight: 500; }
 .input, .textarea, .select {
   width: 100%; background: var(--raised); border: 1px solid var(--hairline); border-radius: var(--r-control);
@@ -219,8 +219,8 @@ h1, h2, h3, p { margin: 0; }
 .tile-img .placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-2); font-size: var(--t-sm); text-align: center; padding: 12px; }
 .tile-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; }
 .tile-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-.tile-sub { color: var(--text-2); font-size: var(--t-sm); display: flex; gap: 8px; align-items: center; min-width: 0; }
-.tile-sub > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-sub { color: var(--text-2); font-size: var(--t-sm); display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; min-width: 0; }
+.tile-sub > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .progress-line { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: color-mix(in srgb, var(--text) 12%, transparent); }
 .progress-line > i { display: block; height: 100%; background: var(--accent); transition: width var(--d-fast) linear; }
 .progress-line.indeterminate > i { width: 30%; animation: slide 1.4s var(--ease) infinite; }
@@ -309,9 +309,9 @@ h1, h2, h3, p { margin: 0; }
 @keyframes slidein { from { transform: translateX(24px); opacity: 0; } }
 .prompt-block { white-space: pre-wrap; font-size: var(--t-sm); line-height: 19px; background: var(--surround); padding: 10px 12px; border-radius: var(--r-control); color: var(--text-2); max-height: 220px; overflow: auto; }
 
-.compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; padding: 16px; overflow: auto; align-content: start; }
-.compare-tile { display: grid; gap: 8px; align-content: start; }
-.compare-tile .img { background: var(--surround); position: relative; overflow: hidden; border: 0; padding: 0; cursor: zoom-in; }
+.compare-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: 16px; padding: 16px; overflow: auto; min-height: 0; }
+.compare-tile { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: 8px; min-height: 0; }
+.compare-tile .img { background: var(--surround); position: relative; overflow: hidden; border: 0; padding: 0; cursor: zoom-in; min-height: 0; }
 .compare-tile .img img { width: 100%; height: 100%; object-fit: contain; }
 .compare-tile.reference .img { outline: 1px solid var(--hairline); }
 
@@ -400,3 +400,24 @@ h1, h2, h3, p { margin: 0; }
 .key-row { display: grid; grid-template-columns: minmax(140px, 200px) 1fr; gap: 10px 20px; align-items: start; padding: 14px 0; border-bottom: 1px solid var(--hairline); }
 .key-row:last-child { border-bottom: 0; }
 @media (max-width: 720px) { .key-row { grid-template-columns: 1fr; } }
+
+/* ---------------------------------------------------------------- review fixes (screenshot pass 1) */
+.date-range { display: inline-flex; align-items: center; gap: 8px; }
+.date-range .input { width: auto; }
+@media (max-width: 720px) {
+  .hide-phone { display: none; }
+  .header { gap: 6px; }
+  .header-stat { gap: 4px; }
+  .loupe-top { gap: 8px; padding: 8px 10px; }
+  .loupe-top .hide-narrow { display: none; }
+  .compare-grid { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; }
+  .compare-tile { grid-template-rows: auto auto auto; }
+  .compare-tile .img { aspect-ratio: 4 / 5; }
+}
+.stack-fields { display: flex; flex-wrap: wrap; gap: 14px 20px; }
+.stack-fields .segmented { flex-wrap: nowrap; }
+.textarea.compact { min-height: 64px; }
+/* Side-panel previews stay within ~55% of the viewport height so actions remain in view. */
+.side-body .preview-frame { width: min(100%, calc(55vh * var(--ratio, 1))); margin-inline: auto; }
+.toolbar .segmented { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+.toolbar .segmented button { white-space: nowrap; }
