@@ -41,7 +41,7 @@ ask me at every **ASK ME**.
 1. Open https://github.com/granterogers/photo-studio/actions/workflows/windows-app.yml in the browser.
    **ASK ME** to sign in to GitHub if needed (the repository is private).
 2. Open the newest run with a **green tick** (on branch `claude/photo-studio-29jxxw`, or `main` if I say it's
-   been merged). Scroll to **Artifacts** and download **Photo-Studio-Windows** (a ZIP, about 150 MB).
+   been merged). Scroll to **Artifacts** and download **Photo-Studio-Windows** (a ZIP, about 220 MB).
 
 ## Step 2: Unzip and start it
 

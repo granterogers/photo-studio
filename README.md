@@ -50,7 +50,7 @@ You need Windows 10 or 11 (64-bit), Edge or another browser, and an **authentica
 (Google Authenticator, Microsoft Authenticator, 1Password…).
 
 1. **Download it.** On GitHub, open this repository → **Actions** → **Windows app** → the newest run with a
-   green tick → **Artifacts** → **Photo-Studio-Windows** (a ZIP of about 150 MB). Every download there has
+   green tick → **Artifacts** → **Photo-Studio-Windows** (a ZIP of about 220 MB; about 510 MB unzipped). Every download there has
    been started and checked automatically on a clean Windows machine before it's offered.
 2. **Unblock and unzip.** Right-click the ZIP → **Properties** → tick **Unblock** → **OK** (this stops
    Windows asking about every file). Then right-click → **Extract All…** and pick a permanent place, e.g.
