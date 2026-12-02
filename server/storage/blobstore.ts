@@ -22,7 +22,7 @@ export interface BlobStore {
   delete(bucket: Bucket, key: string): Promise<void>;
   copy(from: { bucket: Bucket; key: string }, to: { bucket: Bucket; key: string }, contentType: string): Promise<void>;
   /** Time-limited URL for a private object. */
-  signedUrl(bucket: Bucket, key: string, expiresInSeconds: number, opts?: { download?: string }): Promise<string>;
+  signedUrl(bucket: Bucket, key: string, expiresInSeconds: number, opts?: { download?: string; absolute?: boolean }): Promise<string>;
   signedUrls(bucket: Bucket, keys: string[], expiresInSeconds: number): Promise<Record<string, string>>;
   /** Permanent URL; only valid for the public-website bucket. */
   publicUrl(bucket: 'public-website', key: string): string;

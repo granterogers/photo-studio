@@ -46,12 +46,13 @@ test.describe('signed out', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
   test('sign in', async ({ page }) => {
     await shoot(page, '01-sign-in', '/', async (p) => {
-      await expect(p.getByRole('button', { name: 'Send sign-in link' })).toBeVisible();
+      await expect(p.getByRole('button', { name: 'Continue' })).toBeVisible();
     });
-    await shoot(page, '01b-sign-in-sent', '/', async (p) => {
+    await shoot(page, '01b-sign-in-wrong-password', '/', async (p) => {
       await p.getByLabel('Email').fill(E2E.email);
-      await p.getByRole('button', { name: 'Send sign-in link' }).click();
-      await expect(p.getByRole('button', { name: 'Send sign-in link' })).toHaveCount(0);
+      await p.getByLabel('Password').fill('not the password');
+      await p.getByRole('button', { name: 'Continue' }).click();
+      await expect(p.getByText(/don't match/)).toBeVisible();
     }, [390, 1440]);
   });
 });

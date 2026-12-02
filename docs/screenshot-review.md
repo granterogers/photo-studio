@@ -1,7 +1,7 @@
 # Screenshot review
 
 How the screens were checked against [design-plan.md](design-plan.md) (§3.7 of the brief). Screenshots are
-made by `npm run screenshots` (Playwright, real sign-in against local Supabase, stub engines, placeholder
+made by `npm run screenshots` (Playwright, real password + authenticator sign-in, stub engines, placeholder
 images only) and saved in [`screenshots/`](screenshots/) as `<state>-<width>.png` at 390 × 844, 1440 × 900
 and 2560 × 1440.
 
@@ -9,7 +9,7 @@ and 2560 × 1440.
 
 | Screen | States |
 | --- | --- |
-| Sign-in | email form, link sent, two-step code |
+| Sign-in | email + password, wrong password, two-step code |
 | Core photos | empty, populated with guidance, photo panel, low-resolution photo, **16 of 16 active limit reached**, phone menu drawer |
 | New gallery | template, edited prompt, style suggestion chosen, draft saved |
 | Gallery | approved / pending / generating / missing shots, generate all missing (estimate + confirm), **spending cap reached** |

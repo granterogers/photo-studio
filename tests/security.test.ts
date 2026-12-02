@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../server/db/pool';
 import { blobs } from '../server/storage';
-import { api, approvedActivePhotos, drain, galleryWithShot, key, reset, setup, token, upload } from './helpers';
+import { api, approvedActivePhotos, drain, ensureAccount, galleryWithShot, key, OWNER_PASSWORD, reset, setup, token, upload } from './helpers';
 
 beforeAll(setup);
 beforeEach(reset);
@@ -69,7 +69,7 @@ describe('keys and secrets (acceptance 11)', () => {
 });
 
 describe('access control (acceptance 12)', () => {
-  it('rejects unauthenticated requests, other emails, wrong signatures, expired tokens and aal1 on every API route', async () => {
+  it('rejects no session, unknown or forged tokens, expired sessions and aal1 on every API route', async () => {
     const routes = [
       ['GET', '/api/photos'],
       ['GET', '/api/galleries'],
@@ -82,8 +82,7 @@ describe('access control (acceptance 12)', () => {
     ];
     const tokens = {
       none: null,
-      other: await token({ email: 'someone@else.test' }),
-      forged: await token({ secret: 'not-the-real-secret-not-the-real-secret' }),
+      forged: 'x'.repeat(43),
       expired: await token({ expSec: -60 }),
       noMfa: await token({ aal: 'aal1' }),
     };
@@ -95,33 +94,6 @@ describe('access control (acceptance 12)', () => {
     }
     expect((await api('GET', '/api/photos', undefined, tokens.noMfa)).json.code).toBe('MFA_REQUIRED');
     expect((await api('GET', '/api/photos')).status).toBe(200);
-  });
-
-  it('accepts asymmetric (ES256) Supabase tokens via the project JWKS, and rejects a token signed by another key', async () => {
-    const { createServer } = await import('node:http');
-    const { SignJWT, exportJWK, generateKeyPair } = await import('jose');
-    const { config } = await import('../server/config');
-    const good = await generateKeyPair('ES256');
-    const bad = await generateKeyPair('ES256');
-    const jwk = { ...(await exportJWK(good.publicKey)), kid: 'k1', alg: 'ES256', use: 'sig' };
-    const srv = createServer((_req, res) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ keys: [jwk] })));
-    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
-    const prev = config().SUPABASE_URL;
-    (config() as any).SUPABASE_URL = `http://127.0.0.1:${(srv.address() as any).port}`;
-    const sign = (k: CryptoKey) =>
-      new SignJWT({ email: 'owner@example.test', role: 'authenticated', aal: 'aal2' })
-        .setProtectedHeader({ alg: 'ES256', kid: 'k1' })
-        .setSubject('00000000-0000-0000-0000-000000000001')
-        .setIssuedAt()
-        .setExpirationTime('5m')
-        .sign(k);
-    try {
-      expect((await api('GET', '/api/me', undefined, await sign(good.privateKey))).status).toBe(200);
-      expect((await api('GET', '/api/me', undefined, await sign(bad.privateKey))).status).toBe(401);
-    } finally {
-      (config() as any).SUPABASE_URL = prev;
-      srv.close();
-    }
   });
 
   it('storage objects are only reachable through signed URLs that expire', async () => {
@@ -163,6 +135,103 @@ describe('access control (acceptance 12)', () => {
       `select relname from pg_class where relnamespace = 'studio'::regnamespace and relkind = 'r' and not relrowsecurity`,
     );
     expect(noRls.rows).toEqual([]);
+  });
+});
+
+describe('built-in sign-in (password + authenticator app)', () => {
+  const login = (email: string, password: string, headers: Record<string, string> = {}) =>
+    app().inject({ method: 'POST', url: '/api/auth/sign-in', payload: { email, password }, headers });
+  const cookieOf = (res: any) => String(res.headers['set-cookie'] ?? '').split(';')[0];
+  const app = () => (globalThis as any).__app;
+
+  beforeAll(async () => {
+    (globalThis as any).__app = await setup();
+  });
+  beforeEach(async () => {
+    await db().query('delete from studio.auth_account');
+    await db().query('delete from studio.auth_sessions');
+    await ensureAccount();
+  });
+
+  it('password, then authenticator enrolment, then a full session; codes cannot be replayed', async () => {
+    const { codeAt, currentStep } = await import('../server/auth/totp');
+    expect((await app().inject({ url: '/api/auth/state' })).json()).toMatchObject({ stage: 'signed-out', setupNeeded: false });
+
+    const r = await login('OWNER@example.test', OWNER_PASSWORD);
+    expect(r.statusCode).toBe(200);
+    expect(r.json().stage).toBe('mfa-enroll');
+    const setCookie = String(r.headers['set-cookie']);
+    expect(setCookie).toMatch(/HttpOnly/);
+    expect(setCookie).toMatch(/SameSite=Strict/);
+    const aal1 = cookieOf(r);
+    // An aal1 session can't use the API.
+    expect((await app().inject({ url: '/api/photos', headers: { cookie: aal1 } })).json().code).toBe('MFA_REQUIRED');
+
+    const enr = await app().inject({ method: 'POST', url: '/api/auth/authenticator', payload: {}, headers: { cookie: aal1 } });
+    expect(enr.json().qr).toMatch(/^data:image\/png;base64,/);
+    const secret = enr.json().secret as string;
+    expect((await app().inject({ method: 'POST', url: '/api/auth/verify', payload: { code: '000000' }, headers: { cookie: aal1 } })).statusCode).toBe(401);
+    const code = codeAt(secret, currentStep());
+    const ok = await app().inject({ method: 'POST', url: '/api/auth/verify', payload: { code }, headers: { cookie: aal1 } });
+    expect(ok.statusCode).toBe(200);
+    const full = cookieOf(ok);
+    expect(full).not.toBe(aal1);
+    expect((await app().inject({ url: '/api/photos', headers: { cookie: full } })).statusCode).toBe(200);
+    // The aal1 session was replaced.
+    expect((await app().inject({ url: '/api/auth/state', headers: { cookie: aal1 } })).json().stage).toBe('signed-out');
+
+    // Next sign-in: verify, not enrol; the same code can't be used twice; enrolment can't be restarted.
+    const r2 = await login('owner@example.test', OWNER_PASSWORD);
+    expect(r2.json().stage).toBe('mfa-verify');
+    const second = cookieOf(r2);
+    expect((await app().inject({ method: 'POST', url: '/api/auth/authenticator', payload: {}, headers: { cookie: second } })).statusCode).toBe(409);
+    expect((await app().inject({ method: 'POST', url: '/api/auth/verify', payload: { code }, headers: { cookie: second } })).statusCode).toBe(401);
+
+    // Sign out ends just this session.
+    await app().inject({ method: 'POST', url: '/api/auth/sign-out', payload: {}, headers: { cookie: full } });
+    expect((await app().inject({ url: '/api/photos', headers: { cookie: full } })).statusCode).toBe(401);
+  });
+
+  it('wrong passwords and other emails are refused the same way, and five failures lock sign-in', async () => {
+    const a = await login('someone@else.test', OWNER_PASSWORD);
+    const b = await login('owner@example.test', 'wrong password!!');
+    expect(a.statusCode).toBe(401);
+    expect(b.statusCode).toBe(401);
+    expect(a.json().message).toBe(b.json().message);
+    for (let i = 0; i < 4; i++) await login('owner@example.test', 'wrong password!!');
+    const locked = await login('owner@example.test', OWNER_PASSWORD);
+    expect(locked.statusCode).toBe(429);
+    expect(locked.json().code).toBe('LOCKED');
+  });
+
+  it('sign out everywhere ends every session; changing ALLOWED_EMAIL locks the old account out', async () => {
+    const t1 = await token();
+    const t2 = await token();
+    expect((await api('POST', '/api/security/sign-out-everywhere', {}, t1)).status).toBe(200);
+    expect((await api('GET', '/api/photos', undefined, t2)).status).toBe(401);
+    const t3 = await token();
+    const { config } = await import('../server/config');
+    const prev = config().ALLOWED_EMAIL;
+    (config() as any).ALLOWED_EMAIL = 'new@example.test';
+    try {
+      expect((await api('GET', '/api/photos', undefined, t3)).status).toBe(403);
+    } finally {
+      (config() as any).ALLOWED_EMAIL = prev;
+    }
+  });
+
+  it('refuses state-changing requests from another origin', async () => {
+    const t = await token();
+    const r = await app().inject({ method: 'POST', url: '/api/galleries', payload: { name: 'x' }, headers: { authorization: `Bearer ${t}`, origin: 'https://evil.example', host: 'localhost:8080' } });
+    expect(r.statusCode).toBe(403);
+    expect(r.json().code).toBe('BAD_ORIGIN');
+  });
+
+  it('TOTP matches the RFC 6238 test vector', async () => {
+    const { codeAt, base32Encode } = await import('../server/auth/totp');
+    const secret = base32Encode(Buffer.from('12345678901234567890'));
+    expect(codeAt(secret, Math.floor(59 / 30))).toBe('287082');
+    expect(codeAt(secret, Math.floor(1111111109 / 30))).toBe('081804');
   });
 });
 

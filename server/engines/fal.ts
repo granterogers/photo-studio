@@ -1,6 +1,6 @@
 import type { EngineCapabilities, GenerationRequest, ImageEngine } from './types';
 import { EngineError, validateReferences } from './types';
-import { detectMime, httpError, send, sleep, toDataUri } from './http';
+import { detectMime, httpError, send, sleep } from './http';
 
 /**
  * fal.ai queue API (verified 2026-12-01, see docs/engine-research.md).
@@ -93,7 +93,7 @@ export const falSeedreamEngine: ImageEngine = {
   },
   async generate(req: GenerationRequest, opts) {
     const urls: string[] = [];
-    for (const img of req.images) urls.push(opts.tempUrl ? await opts.tempUrl(img.bytes, img.mime) : toDataUri(img.bytes, img.mime));
+    for (const img of req.images) urls.push(await uploadToFal(img.bytes, img.mime, opts.apiKey, opts.signal));
     const q = (req.quality === 'high' ? 'high' : 'standard') as keyof typeof SEEDREAM_SIZES;
     const [width, height] = SEEDREAM_SIZES[q][req.aspect];
     const { requestId, json } = await runQueue(
@@ -165,3 +165,32 @@ export const falLoraEngine: ImageEngine = {
   },
   testKey: falSeedreamEngine.testKey,
 };
+
+/**
+ * Uploads one reference photo to fal's own storage and returns its URL (the same two-step REST flow
+ * fal's official client uses: initiate, then PUT the exact bytes). Free; fal then reads the photo
+ * from its CDN, so Photo Studio doesn't need a public address.
+ */
+export async function uploadToFal(bytes: Buffer, mime: string, apiKey: string, signal?: AbortSignal): Promise<string> {
+  const ext = mime.split('/')[1] ?? 'bin';
+  let lastStatus = 0;
+  for (const host of ['https://rest.fal.ai', 'https://rest.alpha.fal.ai']) {
+    const init = await fetch(`${host}/storage/upload/initiate?storage_type=fal-cdn-v3`, {
+      method: 'POST',
+      headers: { Authorization: `Key ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content_type: mime, file_name: `reference-${Date.now()}.${ext}` }),
+      signal,
+    }).catch(() => null);
+    if (!init) continue;
+    lastStatus = init.status;
+    if (init.status === 404) continue;
+    if (init.status === 401 || init.status === 403) throw new EngineError('AUTH', 'fal.ai refused the API key while uploading a reference photo. Check it in Settings → API keys.');
+    if (!init.ok) throw new EngineError('PROVIDER_ERROR', `fal.ai couldn't accept a reference photo (HTTP ${init.status}). Nothing was generated or charged; try again.`);
+    const { upload_url, file_url } = (await init.json()) as { upload_url?: string; file_url?: string };
+    if (!upload_url || !file_url) throw new EngineError('PROVIDER_ERROR', 'fal.ai gave no upload address for a reference photo. Nothing was generated or charged.');
+    const put = await fetch(upload_url, { method: 'PUT', body: new Uint8Array(bytes), headers: { 'Content-Type': mime }, signal });
+    if (!put.ok) throw new EngineError('PROVIDER_ERROR', `Uploading a reference photo to fal.ai failed (HTTP ${put.status}). Nothing was generated or charged; try again.`);
+    return file_url;
+  }
+  throw new EngineError('PROVIDER_ERROR', `Couldn't reach fal.ai storage${lastStatus ? ` (HTTP ${lastStatus})` : ''}. Nothing was generated or charged; try again.`);
+}

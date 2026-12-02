@@ -125,9 +125,21 @@ describe('BFL adapter', () => {
 });
 
 describe('fal.ai Seedream adapter', () => {
-  it('submits to the queue with image URLs and collects the result', async () => {
+  it('uploads the exact reference bytes to fal storage, submits their URLs in order, and collects the result', async () => {
     let submitted: any;
+    const uploads: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (u: string, init: any) => {
+      if (u === 'https://rest.fal.ai/storage/upload/initiate?storage_type=fal-cdn-v3') {
+        expect(init.headers.Authorization).toBe('Key KEY');
+        expect(JSON.parse(init.body).content_type).toBe('image/jpeg');
+        const n = uploads.length + 1;
+        return new Response(JSON.stringify({ upload_url: `https://upload.fal/${n}`, file_url: `https://v3.fal.media/files/${n}.jpeg` }));
+      }
+      if (u.startsWith('https://upload.fal/')) {
+        expect(init.method).toBe('PUT');
+        uploads.push(Buffer.from(init.body).toString());
+        return new Response(null, { status: 200 });
+      }
       if (u === 'https://queue.fal.run/bytedance/seedream/v5/pro/edit') {
         submitted = JSON.parse(init.body);
         expect(init.headers.Authorization).toBe('Key KEY');
@@ -138,17 +150,10 @@ describe('fal.ai Seedream adapter', () => {
       return new Response(PNG);
     }));
     vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 500 });
-    const urls: string[] = [];
-    const r = await falSeedreamEngine.generate(req({ modelId: 'bytedance/seedream/v5/pro/edit', quality: 'high' }), {
-      ...opts(falSeedreamEngine),
-      tempUrl: async (b) => {
-        urls.push(b.toString());
-        return `https://signed/${urls.length}`;
-      },
-    });
+    const r = await falSeedreamEngine.generate(req({ modelId: 'bytedance/seedream/v5/pro/edit', quality: 'high' }), opts(falSeedreamEngine));
     vi.useRealTimers();
-    expect(urls).toEqual(['jpeg-bytes-1', 'jpeg-bytes-2', 'jpeg-bytes-3']);
-    expect(submitted.image_urls).toEqual(['https://signed/1', 'https://signed/2', 'https://signed/3']);
+    expect(uploads).toEqual(['jpeg-bytes-1', 'jpeg-bytes-2', 'jpeg-bytes-3']);
+    expect(submitted.image_urls).toEqual(['https://v3.fal.media/files/1.jpeg', 'https://v3.fal.media/files/2.jpeg', 'https://v3.fal.media/files/3.jpeg']);
     expect(submitted.image_size).toEqual({ width: 1360, height: 2048 });
     expect(r.costUsd).toBeCloseTo(0.135 + 2 * 0.0045);
     expect(r.costIsEstimate).toBe(true);

@@ -76,12 +76,13 @@ export class LocalBlobStore implements BlobStore {
     return want.length === got.length && timingSafeEqual(want, got);
   }
 
-  async signedUrl(bucket: Bucket, key: string, expiresIn: number, opts?: { download?: string }) {
+  /** Relative by default, so links work at whatever address the app is opened (PC, phone over Tailscale). */
+  async signedUrl(bucket: Bucket, key: string, expiresIn: number, opts?: { download?: string; absolute?: boolean }) {
     const exp = Math.floor(Date.now() / 1000) + expiresIn;
     const dl = opts?.download ?? '';
     const q = new URLSearchParams({ exp: String(exp), sig: this.sign(bucket, key, exp, dl) });
     if (dl) q.set('download', dl);
-    return `${this.baseUrl}/blob/${bucket}/${key.split('/').map(encodeURIComponent).join('/')}?${q}`;
+    return `${opts?.absolute ? this.baseUrl : ''}/blob/${bucket}/${key.split('/').map(encodeURIComponent).join('/')}?${q}`;
   }
 
   async signedUrls(bucket: Bucket, keys: string[], expiresIn: number) {

@@ -3,12 +3,13 @@ import { join, resolve } from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { APP_VERSION } from '../shared/constants';
-import { AuthError, verifyAccessToken, type Principal } from './auth/verify';
+import { AuthError, authenticate, type Principal } from './auth/account';
 import { config } from './config';
 import { db } from './db/pool';
 import { AppError } from './lib/errors';
 import { loggerOptions, scrub } from './lib/log';
 import { apiRoutes, downloadRoutes } from './routes/api';
+import { authRoutes, readToken } from './routes/auth';
 import { blobs } from './storage';
 import { LocalBlobStore } from './storage/local';
 
@@ -29,7 +30,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
 
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 8 * 1024 * 1024 }, (_req, b, done) => done(null, b));
 
-  // Security headers. The SPA talks only to this origin and the Supabase auth endpoint.
+  // Security headers. The SPA talks only to this origin.
   app.addHook('onSend', async (_req, reply) => {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'no-referrer');
@@ -37,12 +38,19 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   });
 
-  // Every /api route except health and public config requires the owner's MFA session.
+  // Every /api route except health, public config and the sign-in steps requires the owner's full session.
+  // Requests that change something must come from this origin (the session cookie is also SameSite=Strict).
   app.addHook('onRequest', async (req) => {
-    if (!req.url.startsWith('/api/') || req.url.startsWith('/api/health') || req.url.startsWith('/api/public-config')) return;
-    const h = req.headers.authorization;
-    const token = h?.startsWith('Bearer ') ? h.slice(7) : undefined;
-    req.principal = await verifyAccessToken(token);
+    if (!req.url.startsWith('/api/')) return;
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers.origin) {
+      // This origin: the Host header, a proxy's forwarded host (e.g. Tailscale), or the configured APP_URL.
+      const allowed = new Set([req.headers.host, req.headers['x-forwarded-host'], new URL(c.APP_URL).host].filter(Boolean).map(String));
+      let originHost = '';
+      try { originHost = new URL(req.headers.origin).host; } catch { /* malformed */ }
+      if (!allowed.has(originHost)) throw new AuthError('BAD_ORIGIN', 'This request came from another site and was refused.', 403);
+    }
+    if (req.url.startsWith('/api/health') || req.url.startsWith('/api/public-config') || req.url.startsWith('/api/auth/')) return;
+    req.principal = await authenticate(readToken(req));
   });
 
   app.setErrorHandler((err: any, req, reply) => {
@@ -64,17 +72,16 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
 
   app.get('/api/public-config', async () => ({
     version: APP_VERSION,
-    supabaseUrl: c.SUPABASE_URL,
-    supabaseAnonKey: c.SUPABASE_ANON_KEY,
     requireMfa: c.REQUIRE_MFA,
   }));
 
+  await app.register(authRoutes);
   await app.register(apiRoutes);
   await app.register(downloadRoutes);
 
-  // Local blob store: serve HMAC-signed, expiring URLs. (Supabase serves its own signed URLs.)
-  const store = blobs();
-  if (store instanceof LocalBlobStore) {
+  // Files: served only through HMAC-signed, expiring URLs (and published images at /public/).
+  const store = blobs() as LocalBlobStore;
+  {
     app.get('/blob/:bucket/*', async (req, reply) => {
       const { bucket } = req.params as { bucket: string };
       const key = decodeURIComponent((req.params as any)['*']);

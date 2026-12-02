@@ -7,7 +7,7 @@ import { seed } from './seed';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-/** Creates the bits of Supabase's auth schema the RLS policies need, on plain Postgres only. */
+/** Creates the small auth.jwt() shim the row-level security policies use (defence in depth). */
 const SHIM = `
 do $$ begin
   if not exists (select 1 from pg_namespace where nspname = 'auth') then

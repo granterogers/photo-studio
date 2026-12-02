@@ -84,11 +84,6 @@ export interface GenerateOptions {
   signal: AbortSignal;
   apiKey: string;
   config: EngineConfig;
-  /**
-   * Returns a short-lived URL for an image, for engines that only accept URLs (fal.ai). Falls back to
-   * a data URI when the blob store has no public reach (local development).
-   */
-  tempUrl?: (bytes: Buffer, mime: string) => Promise<string>;
 }
 
 export interface ImageEngine {

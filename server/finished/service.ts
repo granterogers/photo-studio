@@ -135,7 +135,7 @@ export async function shareLink(finishedId: string, days = 7) {
   const f = await maybe(db(), 'select * from studio.finished_images where id = $1 and deleted_at is null', [finishedId]);
   if (!f) throw notFound();
   const secs = Math.min(Math.max(1, days), 7) * 24 * 3600;
-  return { url: await blobs().signedUrl('finished', f.blob_key, secs), expiresAt: new Date(Date.now() + secs * 1000).toISOString() };
+  return { url: await blobs().signedUrl('finished', f.blob_key, secs, { absolute: true }), expiresAt: new Date(Date.now() + secs * 1000).toISOString() };
 }
 
 /** Stream a ZIP (store, no recompression) of finished images, byte-identical to the stored files. */

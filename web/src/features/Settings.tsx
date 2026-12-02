@@ -5,7 +5,7 @@ import { PROVIDERS, type ProviderId } from '../../../shared/constants';
 import { parseKeyText } from '../../../shared/keyfile';
 import { Button, Confirm, ErrorText, Field, Segmented, Status, Toggle, errMsg, useToast } from '../components/ui';
 import { ago, bytes, del, downloadTicket, get, money, patch, post, put } from '../lib/api';
-import { supabase } from '../lib/auth';
+import { signOut } from '../lib/auth';
 import { useBootstrap, useEngines, useInvalidate, type EngineInfo } from '../lib/queries';
 
 const TABS = [
@@ -512,7 +512,7 @@ function Security() {
         <div className="card-head"><h3>Account</h3></div>
         <dl className="kv">
           <dt>Signed in as</dt><dd>{s?.allowedEmail}</dd>
-          <dt>Who can sign in</dt><dd>Only this email address. It's set by the ALLOWED_EMAIL setting on the server, and new sign-ups are turned off.</dd>
+          <dt>Who can sign in</dt><dd>Only this email address, with its password and authenticator app. It's set by the ALLOWED_EMAIL setting on the server; there is no sign-up page.</dd>
           <dt>Two-step sign-in</dt>
           <dd>{verified.length ? <Status kind="approved">Authenticator app set up {ago(verified[0].created_at)}</Status> : <Status kind="rejected">Not set up</Status>}{s?.mfaRequired ? ' · required' : ' · not required (development only)'}</dd>
         </dl>
@@ -541,7 +541,7 @@ function Security() {
       {confirm && (
         <Confirm title="Sign out everywhere?" confirmLabel="Sign out everywhere" danger onClose={() => setConfirm(false)} onConfirm={async () => {
           await post('/api/security/sign-out-everywhere');
-          await supabase().auth.signOut({ scope: 'local' }).catch(() => {});
+          await signOut();
           location.href = '/';
         }}>
           <p className="muted">Every device, including this one, is signed out. Generation jobs keep running on the server.</p>

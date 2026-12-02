@@ -15,3 +15,4 @@ supabase/signing_keys.json
 *.HEIC
 /uploads/
 /exports/
+/data/

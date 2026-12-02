@@ -3,43 +3,33 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { APP_VERSION } from '../../../shared/constants';
 import { Button, ErrorText, Field, errMsg } from '../components/ui';
 import { onAuthFailure } from '../lib/api';
-import { initAuth, resolveStage, supabase, type AuthStage } from '../lib/auth';
+import { authState, signIn, signOut, startAuthenticator, verifyCode, type AuthStage } from '../lib/auth';
 
 export function AuthGate({ children }: { children: ReactNode }) {
   const [stage, setStage] = useState<AuthStage>('loading');
   const [requireMfa, setRequireMfa] = useState(true);
+  const [setupNeeded, setSetupNeeded] = useState(false);
   const [fatal, setFatal] = useState<string | null>(null);
   const qc = useQueryClient();
 
   useEffect(() => {
-    let unsub: (() => void) | undefined;
-    initAuth()
-      .then(async ({ client, config }) => {
-        setRequireMfa(config.requireMfa);
-        const { data } = await client.auth.getSession();
-        setStage(await resolveStage(data.session, config.requireMfa));
-        const sub = client.auth.onAuthStateChange(async (_e, session) => {
-          // Defer: supabase-js forbids awaiting auth calls inside this callback.
-          setTimeout(async () => setStage(await resolveStage(session, config.requireMfa)), 0);
-        });
-        unsub = () => sub.data.subscription.unsubscribe();
+    authState()
+      .then((s) => {
+        setRequireMfa(s.requireMfa);
+        setSetupNeeded(s.setupNeeded);
+        setStage(s.stage);
       })
       .catch((e) => {
         setFatal(errMsg(e));
         setStage('error');
       });
-    const off = onAuthFailure(async (e) => {
+    return onAuthFailure((e) => {
       if (e.code === 'MFA_REQUIRED') setStage('mfa-verify');
       else {
-        await supabase().auth.signOut({ scope: 'local' }).catch(() => {});
         qc.clear();
         setStage('signed-out');
       }
     });
-    return () => {
-      unsub?.();
-      off();
-    };
   }, [qc]);
 
   useEffect(() => {
@@ -55,12 +45,18 @@ export function AuthGate({ children }: { children: ReactNode }) {
         </div>
         {stage === 'loading' && <p className="muted">Checking your session…</p>}
         {stage === 'error' && <ErrorText>{fatal ?? "Couldn't check your session. Reload the page to try again."}</ErrorText>}
-        {stage === 'signed-out' && <EmailStep />}
+        {stage === 'signed-out' && (setupNeeded ? <SetupNeeded /> : <PasswordStep onNext={setStage} />)}
         {stage === 'mfa-enroll' && <EnrollStep onDone={() => setStage('ready')} />}
         {stage === 'mfa-verify' && <VerifyStep onDone={() => setStage('ready')} />}
-        {stage !== 'signed-out' && stage !== 'loading' && requireMfa && (
-          <button className="link-btn muted" onClick={() => supabase().auth.signOut()}>
-            Use a different account
+        {(stage === 'mfa-enroll' || stage === 'mfa-verify') && requireMfa && (
+          <button
+            className="link-btn muted"
+            onClick={async () => {
+              await signOut();
+              setStage('signed-out');
+            }}
+          >
+            Start over
           </button>
         )}
       </div>
@@ -68,23 +64,24 @@ export function AuthGate({ children }: { children: ReactNode }) {
   );
 }
 
-function EmailStep() {
+function SetupNeeded() {
+  return (
+    <>
+      <h1>Create your account first</h1>
+      <p className="muted">
+        Photo Studio has no sign-up page. On the computer running it, open a terminal in the Photo Studio folder and run{' '}
+        <code>docker compose exec -it app node dist/create-user.js</code> (or <code>npm run create-user</code> in development), choose a password,
+        then reload this page.
+      </p>
+    </>
+  );
+}
+
+function PasswordStep({ onNext }: { onNext: (s: AuthStage) => void }) {
   const [email, setEmail] = useState('');
-  const [sent, setSent] = useState(false);
+  const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (sent)
-    return (
-      <>
-        <h1>Check your email</h1>
-        <p className="muted">
-          We sent a sign-in link to <strong style={{ color: 'var(--text)' }}>{email}</strong>. Open it on this device. The link works once and expires in an hour.
-        </p>
-        <button className="link-btn" onClick={() => setSent(false)}>
-          Use a different email
-        </button>
-      </>
-    );
   return (
     <form
       style={{ display: 'grid', gap: 18 }}
@@ -92,24 +89,28 @@ function EmailStep() {
         e.preventDefault();
         setBusy(true);
         setError(null);
-        const { error } = await supabase().auth.signInWithOtp({
-          email: email.trim(),
-          options: { shouldCreateUser: false, emailRedirectTo: window.location.origin },
-        });
-        setBusy(false);
-        // Supabase answers the same way for unknown emails, so this never reveals who may sign in.
-        if (error && !/signups not allowed|user not found/i.test(error.message)) setError(error.message);
-        else setSent(true);
+        try {
+          const r = await signIn(email.trim(), password);
+          setPassword('');
+          onNext(r.stage);
+        } catch (err) {
+          setError(errMsg(err));
+        } finally {
+          setBusy(false);
+        }
       }}
     >
       <h1>Sign in</h1>
-      <p className="muted">Enter your email and we'll send you a sign-in link.</p>
-      <Field label="Email" htmlFor="email" error={error}>
-        <input id="email" className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+      <Field label="Email" htmlFor="email">
+        <input id="email" className="input" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+      </Field>
+      <Field label="Password" htmlFor="password" error={error}>
+        <input id="password" className="input" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
       </Field>
       <Button variant="primary" size="large" type="submit" busy={busy}>
-        Send sign-in link
+        Continue
       </Button>
+      <p className="xs muted">Forgot it? Run the account command again on the computer running Photo Studio to set a new password.</p>
     </form>
   );
 }
@@ -128,7 +129,7 @@ function CodeForm({ onSubmit, label }: { onSubmit: (code: string) => Promise<voi
         try {
           await onSubmit(code.replace(/\s/g, ''));
         } catch (err) {
-          setError(/invalid/i.test(errMsg(err)) ? "That code didn't match. Check your authenticator app and try the newest code." : errMsg(err));
+          setError(errMsg(err));
           setBusy(false);
         }
       }}
@@ -144,18 +145,12 @@ function CodeForm({ onSubmit, label }: { onSubmit: (code: string) => Promise<voi
 }
 
 function EnrollStep({ onDone }: { onDone: () => void }) {
-  const [factor, setFactor] = useState<{ id: string; qr: string; secret: string } | null>(null);
+  const [factor, setFactor] = useState<{ qr: string; secret: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    (async () => {
-      const sb = supabase();
-      // Clean up an unfinished enrolment from an earlier attempt.
-      const { data: list } = await sb.auth.mfa.listFactors();
-      for (const f of list?.all ?? []) if (f.status === 'unverified') await sb.auth.mfa.unenroll({ factorId: f.id });
-      const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: `Photo Studio ${new Date().toISOString().slice(0, 10)}` });
-      if (error || !data) return setError(error?.message ?? 'Could not start set-up.');
-      setFactor({ id: data.id, qr: data.totp.qr_code, secret: data.totp.secret });
-    })();
+    startAuthenticator()
+      .then(setFactor)
+      .catch((e) => setError(errMsg(e)));
   }, []);
   return (
     <>
@@ -172,8 +167,7 @@ function EnrollStep({ onDone }: { onDone: () => void }) {
           <CodeForm
             label="Turn on two-step sign-in"
             onSubmit={async (code) => {
-              const { error } = await supabase().auth.mfa.challengeAndVerify({ factorId: factor.id, code });
-              if (error) throw error;
+              await verifyCode(code);
               onDone();
             }}
           />
@@ -191,12 +185,7 @@ function VerifyStep({ onDone }: { onDone: () => void }) {
       <CodeForm
         label="Continue"
         onSubmit={async (code) => {
-          const sb = supabase();
-          const { data } = await sb.auth.mfa.listFactors();
-          const totp = data?.totp?.[0];
-          if (!totp) throw new Error('No authenticator is set up for this account.');
-          const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: totp.id, code });
-          if (error) throw error;
+          await verifyCode(code);
           onDone();
         }}
       />

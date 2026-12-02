@@ -15,6 +15,7 @@ import * as galleries from '../library/galleries';
 import * as library from '../library/service';
 import * as settings from '../settings/service';
 import { scorecard, spendingSummary } from '../settings/spending';
+import { endAllSessions, listSessions, mfaFactors } from '../auth/account';
 import { blobs } from '../storage';
 import { issueTicket, readTicket } from './tickets';
 
@@ -329,31 +330,15 @@ export async function apiRoutes(app: FastifyInstance) {
   app.get('/api/spending', async () => spendingSummary());
   app.get('/api/scorecard', async () => ({ engines: (await scorecard()).map((r) => ({ ...r, engine_label: jobs.engineLabel(r.engine_id) })) }));
 
-  app.get('/api/security', async (req) => {
-    const hasAuth = (await one(db(), `select to_regclass('auth.sessions') is not null as ok`)).ok;
-    const sessions = hasAuth
-      ? await many(
-          db(),
-          `select id, created_at, updated_at, user_agent, ip::text as ip, aal from auth.sessions where user_id = $1 order by updated_at desc nulls last`,
-          [req.principal!.userId],
-        ).catch(() => [])
-      : [];
-    const factors = hasAuth
-      ? await many(db(), `select factor_type, status, created_at from auth.mfa_factors where user_id = $1`, [req.principal!.userId]).catch(() => [])
-      : [];
-    return {
-      allowedEmail: config().ALLOWED_EMAIL,
-      mfaRequired: config().REQUIRE_MFA,
-      mfa: factors,
-      currentSessionId: req.principal!.sessionId,
-      sessions,
-    };
-  });
-  app.post('/api/security/sign-out-everywhere', async (req) => {
-    const hasAuth = (await one(db(), `select to_regclass('auth.sessions') is not null as ok`)).ok;
-    if (hasAuth) await db().query('delete from auth.sessions where user_id = $1', [req.principal!.userId]);
-    const { forgetSessions } = await import('../auth/verify');
-    forgetSessions();
+  app.get('/api/security', async (req) => ({
+    allowedEmail: config().ALLOWED_EMAIL,
+    mfaRequired: config().REQUIRE_MFA,
+    mfa: await mfaFactors(),
+    currentSessionId: req.principal!.sessionId,
+    sessions: await listSessions(),
+  }));
+  app.post('/api/security/sign-out-everywhere', async () => {
+    await endAllSessions();
     return { ok: true };
   });
 

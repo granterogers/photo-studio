@@ -1,5 +1,3 @@
-import { accessToken } from './auth';
-
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public extra: Record<string, any> = {}) {
     super(message);
@@ -16,9 +14,7 @@ export const onAuthFailure = (l: Listener) => {
 };
 
 export async function api<T = any>(method: string, path: string, body?: unknown, init: RequestInit = {}): Promise<T> {
-  const token = await accessToken();
   const headers: Record<string, string> = { ...(init.headers as Record<string, string>) };
-  if (token) headers.Authorization = `Bearer ${token}`;
   let payload: BodyInit | undefined;
   if (body instanceof Blob || body instanceof ArrayBuffer || body instanceof Uint8Array) {
     headers['Content-Type'] = 'application/octet-stream';
@@ -29,7 +25,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
   }
   let res: Response;
   try {
-    res = await fetch(path, { ...init, method, headers, body: payload });
+    res = await fetch(path, { credentials: 'same-origin', ...init, method, headers, body: payload });
   } catch {
     throw new ApiError(0, 'OFFLINE', "Couldn't reach Photo Studio. Check your connection and try again.");
   }

@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
-import { SignJWT } from 'jose';
 import sharp from 'sharp';
 import { buildApp } from '../server/app';
 import { loadConfig } from '../server/config';
@@ -30,13 +29,25 @@ export async function reset() {
   Object.assign(stubControl, { delayMs: 0, failNext: null, hang: false });
 }
 
-export async function token(opts: { email?: string; aal?: string; expSec?: number; secret?: string } = {}) {
-  return new SignJWT({ email: opts.email ?? 'owner@example.test', role: 'authenticated', aal: opts.aal ?? 'aal2', session_id: randomUUID() })
-    .setProtectedHeader({ alg: 'HS256' })
-    .setSubject('00000000-0000-0000-0000-000000000001')
-    .setIssuedAt()
-    .setExpirationTime(Math.floor(Date.now() / 1000) + (opts.expSec ?? 3600))
-    .sign(new TextEncoder().encode(opts.secret ?? process.env.SUPABASE_JWT_SECRET!));
+/** A session token for the owner account (created on first use), at the given assurance level. */
+export async function token(opts: { aal?: 'aal1' | 'aal2'; expSec?: number } = {}) {
+  const { createHash, randomBytes } = await import('node:crypto');
+  await ensureAccount();
+  const t = randomBytes(32).toString('base64url');
+  await db().query(
+    `insert into studio.auth_sessions (token_hash, aal, expires_at) values ($1, $2, now() + make_interval(secs => $3))`,
+    [createHash('sha256').update(t).digest('hex'), opts.aal ?? 'aal2', opts.expSec ?? 3600],
+  );
+  return t;
+}
+
+export const OWNER_PASSWORD = 'correct horse battery staple';
+let accountReady = false;
+export async function ensureAccount() {
+  if (accountReady && (await db().query('select 1 from studio.auth_account')).rowCount) return;
+  const { setPassword } = await import('../server/auth/account');
+  await setPassword(OWNER_PASSWORD);
+  accountReady = true;
 }
 
 export async function api(method: string, url: string, payload?: unknown, tok?: string | null) {

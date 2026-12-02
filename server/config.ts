@@ -15,12 +15,6 @@ const schema = z.object({
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   DATABASE_SSL: bool,
 
-  SUPABASE_URL: z.string().default(''),
-  SUPABASE_SERVICE_ROLE_KEY: z.string().default(''),
-  /** Public (anon / publishable) key, handed to the browser for sign-in only. */
-  SUPABASE_ANON_KEY: z.string().default(''),
-  /** Legacy HS256 secret. When empty, tokens are verified against the project's JWKS. */
-  SUPABASE_JWT_SECRET: z.string().default(''),
 
   /** The only email address that may use the app. */
   ALLOWED_EMAIL: z.string().email(),
@@ -33,10 +27,9 @@ const schema = z.object({
   /** 32-byte key, base64 encoded. Encrypts provider API keys at rest. */
   MASTER_KEY: z.string().refine((v) => Buffer.from(v, 'base64').length === 32, 'MASTER_KEY must be 32 bytes, base64 encoded'),
 
-  /** 'supabase' in production; 'local' stores files on disk (tests and offline dev). */
-  BLOB_STORE: z.enum(['supabase', 'local']).default('supabase'),
+  /** Where every image is stored, one folder per bucket. Back this folder up. */
   LOCAL_BLOB_DIR: z.string().default('.data/blobs'),
-  /** Secret used to sign local blob URLs (local store only). */
+  /** Signs expiring file links (local store). Derived from MASTER_KEY when empty. */
   BLOB_URL_SECRET: z.string().default(''),
   UPLOAD_TMP_DIR: z.string().default('.data/uploads'),
 

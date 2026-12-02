@@ -113,7 +113,6 @@ export async function processJob(job: any, log?: Log): Promise<void> {
   const snap = job.request_snapshot as RequestSnapshot;
   const engine = getEngine(job.engine_id);
   const cfg = await engineConfig(job.engine_id);
-  const tempKeys: string[] = [];
   try {
     // 1. Prepare: load the real photo bytes in order and fit engine size limits (recorded if resized).
     const refs: (ReferenceImage & { sourcePng?: () => Promise<Buffer> })[] = [];
@@ -162,12 +161,6 @@ export async function processJob(job: any, log?: Log): Promise<void> {
       signal: AbortSignal.timeout(config().ENGINE_TIMEOUT_MS),
       apiKey,
       config: cfg,
-      tempUrl: async (bytes, mime) => {
-        const key = `tmp/${job.id}/${sha256(bytes).slice(0, 16)}.${mime.split('/')[1]}`;
-        await blobs().put('working', key, bytes, { contentType: mime });
-        tempKeys.push(key);
-        return blobs().signedUrl('working', key, 900);
-      },
     });
 
     // 3. Store the exact output bytes (never re-encoded). Edit mode also stores the composite.
@@ -235,6 +228,5 @@ export async function processJob(job: any, log?: Log): Promise<void> {
     }
   } finally {
     await notifyBatch(job).catch(() => {});
-    for (const k of tempKeys) await blobs().delete('working', k).catch(() => {});
   }
 }

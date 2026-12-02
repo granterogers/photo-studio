@@ -5,218 +5,198 @@ You upload real photos, approve the ones that look like you, and generate new im
 engines, side by side. Nothing is approved by software: you decide in the **Likeness Loupe**, and every
 approved image is kept byte for byte in your finished library.
 
-Version 1.0.0 · TypeScript · React (Vite) + Fastify · Supabase (Postgres, Auth, Storage) · one Docker image.
+**It runs on your own computer, for free.** No hosting bill and no cloud database: Docker runs the app and
+its database, your photos stay in a folder on your disk, and Tailscale (free) lets you open it from your
+phone. The only thing that costs money is each image you choose to generate, paid to the image provider.
+
+Version 1.0.0 · TypeScript · React (Vite) + Fastify · Postgres · Docker Compose.
 
 ![Gallery](docs/screenshots/07-gallery-1440.png)
 
-- [Local setup on Windows](#local-setup-on-windows)
-- [Deployment](#deployment)
-- [Environment variables](#environment-variables)
-- [Monthly running cost](#monthly-running-cost)
+- [Run it on your Windows PC](#run-it-on-your-windows-pc)
+- [Open it from your phone (Tailscale)](#open-it-from-your-phone-tailscale)
+- [Keep it running, update it](#keep-it-running-update-it)
+- [Optional: an always-on free server](#optional-an-always-on-free-server)
+- [Settings (.env)](#settings-env)
+- [What it costs](#what-it-costs)
 - [Where images are stored](#where-images-are-stored)
 - [Download, export, back up and restore](#download-export-back-up-and-restore)
 - [Engines: adding one, updating a retired model ID](#engines)
 - [Cost model per engine](#cost-model-per-engine)
-- [Privacy](#privacy)
-- [Tests](#tests)
+- [Privacy and sign-in](#privacy-and-sign-in)
+- [Development and tests](#development-and-tests)
 - [Decisions](#decisions)
 - [Screenshots](#screenshots)
 
 ---
 
-## Local setup on Windows
+## Run it on your Windows PC
 
-You need:
+You need, all free:
 
-1. **Node.js 22 LTS** (or newer) from nodejs.org. Check with `node -v`.
-2. **Docker Desktop** (the Supabase CLI runs the local database, auth and storage in containers). Start it
-   before step 5.
-3. **Git**.
+1. **Docker Desktop** (docker.com; free for personal use). Install, start it, and let it finish starting.
+2. **Git** (git-scm.com), to download the code.
+3. **An authenticator app** on your phone (Google Authenticator, Microsoft Authenticator, 1Password…).
 
-Then, in PowerShell:
+Then in **PowerShell**:
 
 ```powershell
-git clone https://github.com/<you>/photo-studio.git
+git clone https://github.com/granterogers/photo-studio.git
 cd photo-studio
-npm install
 copy .env.example .env
-npx supabase start          # first run downloads the images; takes a few minutes
-npx supabase status -o env  # shows the local URL and keys
+notepad .env
 ```
 
-Fill in `.env`:
-
-| Variable | Local value |
-| --- | --- |
-| `ALLOWED_EMAIL` | any address, e.g. `me@example.test` (local email is caught by Mailpit, nothing is sent) |
-| `MASTER_KEY` | run `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
-| `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | `ANON_KEY` and `SERVICE_ROLE_KEY` from `supabase status` |
-| `SUPABASE_JWT_SECRET` | `JWT_SECRET` from `supabase status` (only used for older HS256 tokens; safe to leave empty) |
-| `ENABLE_STUB_ENGINES` | `1` (free test engines; never enable in production) |
+Make two random keys (the first line is `MASTER_KEY`, the second `POSTGRES_PASSWORD`):
 
 ```powershell
-npm run create-user   # creates the one allowed account in local Supabase Auth
-npm run dev           # API on :8080, worker, and the web app on http://localhost:5173
+docker run --rm node:22-alpine node -e "const c=require('crypto');console.log(c.randomBytes(32).toString('base64'));console.log(c.randomBytes(24).toString('hex'))"
 ```
 
-Open http://localhost:5173, enter your email, then open **Mailpit** at http://127.0.0.1:54324 to click the
-sign-in link. Scan the QR code with an authenticator app (1Password, Google Authenticator, Authy…) and
-enter the 6-digit code. From then on every sign-in asks for the link and a code.
+In `.env`, set:
 
-Stop with `Ctrl+C`; `npx supabase stop` stops the local Supabase containers (your data is kept).
+| Setting | Value |
+| --- | --- |
+| `ALLOWED_EMAIL` | your email address (it's your username; no email is ever sent) |
+| `MASTER_KEY` | the first line. **Save a copy in your password manager.** |
+| `POSTGRES_PASSWORD` | the second line |
 
-> If you have `SUPABASE_*` variables set globally in Windows, they take precedence over `.env`
-> (Node's `--env-file` doesn't override existing variables). Remove them, or set them per session.
+Leave everything else as it is. Then:
 
-## Deployment
+```powershell
+docker compose up -d --build                          # first time: builds the app (a few minutes)
+docker compose exec -it app node dist/create-user.js  # choose your password (12+ characters)
+```
 
-The default deployment is **Supabase** (database, sign-in, file storage) plus **one container** on
-**Railway** running the API and the generation worker together. Any container host works (Fly.io, Render…):
-the image is a plain Dockerfile.
+Open **http://localhost:8080**, sign in with your email and password, scan the QR code with your
+authenticator app and type the 6-digit code. You're in. Add your API keys in **Settings → API keys**.
 
-### 1. Supabase project
+Forgot your password? Run the `create-user` command again. It sets a new password, removes the
+authenticator (you scan a new QR code at the next sign-in) and signs out every device.
 
-1. Create a project at supabase.com. Pick a region near you. Save the database password.
-2. **Authentication → Sign In / Providers → Email**: keep Email enabled; turn **off** "Allow new users to
-   sign up". (The app also rejects any email other than `ALLOWED_EMAIL`, so this is a second lock.)
-3. **Authentication → Multi-Factor**: make sure **TOTP (App Authenticator)** is enabled.
-4. **Authentication → URL Configuration**: set **Site URL** to your app address (e.g.
-   `https://photo-studio.up.railway.app`) and add the same address to **Redirect URLs**.
-5. **Project Settings → API Keys**: copy the project URL, the `anon` (publishable) key and the
-   `service_role` (secret) key.
-6. **Connect → Session pooler**: copy the connection string (port **5432**, not the 6543 transaction
-   pooler: the worker uses a session-level lock). You'll set it as `DATABASE_URL` with `DATABASE_SSL=1`.
+## Open it from your phone (Tailscale)
 
-You don't create tables or buckets by hand: the app runs its migrations and creates its private buckets
-on start.
+Photo Studio only listens on your PC; nothing on the internet can reach it. To use it from your phone or
+laptop, use **Tailscale**, a free private network between your own devices (the free Personal plan is
+enough).
 
-### 2. Railway service
+1. Install Tailscale on your PC (tailscale.com/download) and sign in.
+2. Install the Tailscale app on your phone and sign in with the **same account**.
+3. On the PC, in PowerShell: `tailscale serve --bg 8080`. The first time, it asks you to turn on HTTPS for
+   your tailnet; follow the link it prints. It then shows your address, like
+   `https://my-pc.tail1234.ts.net`. (If your Tailscale version's command differs, see `tailscale serve --help`.)
+4. Put that address in `.env` as `APP_URL`, then run `docker compose up -d` so the app picks it up.
+5. On your phone (with Tailscale switched on), open that address and sign in. Add it to your home screen.
 
-1. Create a project at railway.com → **Deploy from GitHub repo** → choose this repository. Railway finds
-   the `Dockerfile` and `railway.json`.
-2. Add the variables from [Environment variables](#environment-variables) under **Variables**.
-3. **Settings → Networking → Generate domain**. Put that address in `APP_URL`, and in Supabase's Site URL
-   and Redirect URLs (step 1.4).
-4. Deploy. The health check is `/api/health`.
-5. Create your account once, from your computer, pointing at the hosted project:
-   ```powershell
-   $env:SUPABASE_URL="https://<ref>.supabase.co"; $env:SUPABASE_SERVICE_ROLE_KEY="<service role key>"; $env:ALLOWED_EMAIL="you@yourdomain.com"; $env:MASTER_KEY="<same as Railway>"; $env:DATABASE_URL="<session pooler URL>"
-   npm run create-user
-   ```
-   (Or in the Railway shell: `node dist/create-user.js`.)
-6. Open the app, sign in with the emailed link, set up your authenticator app, then add API keys in
-   **Settings → API keys**.
+Only devices signed in to your Tailscale account can open it. Don't use **Tailscale Funnel** for this: that
+would put the app on the public internet.
 
-### 3. Deploy on push to main (optional)
+## Keep it running, update it
 
-`.github/workflows/ci.yml` runs type checks, the test suite (against a Postgres service) and the build on
-every push. `.github/workflows/deploy.yml` deploys `main` to Railway after CI passes. To enable it:
+- Photo Studio is available whenever your PC is on and awake. In Docker Desktop → Settings → General, turn
+  on **Start Docker Desktop when you sign in**; the app containers restart by themselves after that. If
+  you want to use it from your phone while away, set Windows not to sleep while plugged in.
+- Generation jobs survive restarts: anything queued continues when the PC comes back; a request that was
+  mid-flight is marked **Status unknown** and is never resent automatically.
+- **Stop**: `docker compose down` (your data stays). **Start**: `docker compose up -d`.
+- **Update** to a newer version: `git pull`, then `docker compose up -d --build`.
 
-- In Railway: **Project Settings → Tokens** → create a project token.
-- In GitHub: **Settings → Secrets and variables → Actions** → secret `RAILWAY_TOKEN`, variable
-  `RAILWAY_SERVICE` (the service name).
+## Optional: an always-on free server
 
-Or simply leave Railway's own GitHub integration on (it redeploys on every push to the connected branch)
-and don't add the secret; the deploy job then fails harmlessly. One command from your computer also works:
-`npx @railway/cli up`.
+If you want it reachable while your PC is off, the same setup runs on a free Linux server. The most
+generous option is **Oracle Cloud's Always Free** tier (an Arm VM; Oracle reportedly reduced it to
+2 cores / 12 GB RAM in June 2026, which is still plenty, plus 200 GB of disk). Caveats: sign-up asks for a
+card to verify identity (Always Free resources aren't charged), Oracle may reclaim VMs it considers idle,
+and you look after the server's updates yourself. Steps, once you have an Ubuntu VM:
 
-### Splitting the worker (optional)
+```bash
+curl -fsSL https://get.docker.com | sh                # Docker
+curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up   # same Tailscale account as your phone
+git clone https://github.com/granterogers/photo-studio.git && cd photo-studio
+cp .env.example .env && nano .env                      # same settings; keys: openssl rand -base64 32 / openssl rand -hex 24
+mkdir -p data && sudo chown 10001:10001 data           # the app runs as user 10001
+sudo docker compose up -d --build
+sudo docker compose exec -it app node dist/create-user.js
+sudo tailscale serve --bg 8080                         # then set APP_URL and `sudo docker compose up -d`
+```
 
-The container runs `node start-all.mjs`, which starts `dist/server.js` and `dist/worker.js`. To run them as
-two services, create a second Railway service from the same repository and set the start commands to
-`node dist/server.js` and `node dist/worker.js`. Only one worker is ever active (a database lock); a second
-copy waits as a standby.
+Don't open port 8080 in the cloud firewall; Tailscale is the only way in.
 
-## Environment variables
+## Settings (.env)
 
-| Variable | Required | Meaning |
+| Setting | Required | Meaning |
 | --- | --- | --- |
-| `ALLOWED_EMAIL` | yes | The only address that may sign in. Changing it is the only way to change who can sign in. |
-| `REQUIRE_MFA` | yes (`1`) | Authenticator-app code required at every sign-in. |
-| `MASTER_KEY` | yes | 32 random bytes, base64. Encrypts API keys at rest (AES-256-GCM). Losing it means re-entering keys; nothing else depends on it. |
-| `DATABASE_URL` | yes | Supabase session pooler connection string (port 5432). |
-| `DATABASE_SSL` | yes (`1` hosted) | TLS to Postgres. |
-| `SUPABASE_URL` | yes | `https://<ref>.supabase.co`. |
-| `SUPABASE_ANON_KEY` | yes | Public key the browser uses for sign-in only. |
-| `SUPABASE_SERVICE_ROLE_KEY` | yes | Server-only; used for file storage and account admin. Never sent to the browser. |
-| `SUPABASE_JWT_SECRET` | no | Only for projects still on the legacy HS256 secret. Current projects use signing keys (JWKS), which need nothing here. |
-| `APP_URL` | yes | Public address of the app. |
-| `PORT` / `HOST` | no | Default `8080` / `0.0.0.0` in the container. |
-| `BLOB_STORE` | no | `supabase` (default). `local` stores files on disk; development and tests only. |
-| `ENABLE_STUB_ENGINES` | no | `0` in production. `1` adds free test engines. |
-| `ENGINE_TIMEOUT_MS` | no | Default 240000. After this, a request is marked **Status unknown** (never resent automatically). |
-| `STORAGE_LIMIT_BYTES` | no | Your plan's storage, for the usage bar in Settings. |
-| `LOG_LEVEL` | no | `info` by default. Logs never contain keys, auth headers, signed URLs or image bytes. |
+| `ALLOWED_EMAIL` | yes | The only account. It's the sign-in username; nothing is emailed. |
+| `REQUIRE_MFA` | yes (`1`) | Authenticator-app code at every sign-in. |
+| `MASTER_KEY` | yes | 32 random bytes, base64. Encrypts API keys at rest (AES-256-GCM) and signs file links. Losing it means re-entering API keys. |
+| `POSTGRES_PASSWORD` | yes | Password for the bundled database (only reachable from this computer). |
+| `APP_URL` | yes | The address you open the app at (`http://localhost:8080`, or your Tailscale `https://…ts.net` address). Used for **Copy link** and published-image addresses. |
+| `DATA_DIR` | no | Folder for every image. Default `./data` inside the photo-studio folder. |
+| `DATABASE_URL`, `LOCAL_BLOB_DIR`, `UPLOAD_TMP_DIR` | dev only | Used by `npm run dev`; Docker sets its own. |
+| `ENGINE_TIMEOUT_MS` | no | Default 240000. After this a request is marked **Status unknown** (never resent automatically). |
+| `STORAGE_LIMIT_BYTES` | no | Disk space you're willing to use, for the usage bar in Settings. |
+| `ENABLE_STUB_ENGINES` | no | `0`. `1` adds free test engines (development only). |
+| `LOG_LEVEL` | no | `info`. Logs never contain keys, passwords, session tokens, signed links or image bytes. |
 
-## Monthly running cost
+## What it costs
 
-Prices as published at the time of writing (December 2026); check the providers' pricing pages before
-relying on them.
+| Item | Cost |
+| --- | --- |
+| Running the app (Docker Desktop, Postgres, Tailscale Personal) | **$0** |
+| Disk space | Your own. Generated PNGs at 2K are about 3–8 MB each; 1,000 images ≈ 5 GB. |
+| Image engines | Pay per image, from your own provider accounts (table below). 100 generations a month at the default engines is roughly **$5–15**. |
 
-| Item | Free tier | What it costs |
-| --- | --- | --- |
-| Supabase | 500 MB database, 1 GB file storage, 5 GB egress; free projects **pause after a week without activity** (you unpause in the dashboard) | **Pro $25/month**: 8 GB database, 100 GB storage, 250 GB egress, no pausing |
-| Railway | none for always-on services | **Hobby $5/month**, which includes $5 of usage. One small container (API + worker, ~200–300 MB RAM) usually fits inside it |
-| Image engines | none | Pay per image, from your own provider accounts (see below) |
-
-Typical month for this app:
-
-- **Lean**: Supabase Free + Railway Hobby = **about $5/month** plus images. Fine to start; watch the 1 GB
-  storage limit (generated PNGs at 2K are 3–8 MB each, so roughly 150–250 candidates) and the weekly pause.
-- **Comfortable**: Supabase Pro + Railway Hobby = **about $30/month** plus images.
-- **Images**: 100 generations a month at the default engines is roughly **$5–15** (e.g. 50 × Nano Banana
-  Pro at $0.134 + 50 × gpt-image-2.6 high at ~$0.10–0.20 depending on size and references).
-
-To keep storage down, delete rejected versions (**Gallery → Delete rejected** or **Settings → Trash**):
-they go to the trash and are removed for good after 30 days.
+Every paid button shows an estimate before anything is sent, and an optional monthly cap in
+**Settings → Spending** is enforced on the server.
 
 ## Where images are stored
 
-All buckets are **private** Supabase Storage buckets, except `public-website`.
+Everything is on the computer running Photo Studio, in `DATA_DIR` (default `photo-studio\data`):
 
-| Kind | Bucket | Notes |
+| Kind | Folder | Notes |
 | --- | --- | --- |
-| Your uploaded photos (originals) | `originals` | Exact uploaded bytes, never overwritten or re-encoded. Named by SHA-256. |
-| HEIC working copies, thumbnails, previews | `working` | Made with sharp for display (and a JPEG copy of HEIC for engines that need it). |
-| Generated candidates (every version) | `candidates` | Exact engine output. In **Edit a real photo** mode the raw output is kept too. |
-| Approved images | `finished` | Byte-identical copy of the approved candidate, hash-verified. |
-| Published for website | `public-website` | Only images you explicitly publish. Unpublish deletes the public copy. |
-| Workspace exports | streamed to you | Not stored on the server. |
+| Your uploaded photos (originals) | `data/blobs/originals` | Exact uploaded bytes, never overwritten or re-encoded. |
+| HEIC working copies, thumbnails, previews | `data/blobs/working` | Made with sharp for display. |
+| Generated candidates (every version) | `data/blobs/candidates` | Exact engine output. |
+| Approved images | `data/blobs/finished` | Byte-identical copy of the approved candidate, hash-verified. |
+| "Published" images | `data/blobs/public-website` | See note below. |
+| Settings, prompts, history, encrypted API keys | Docker volume `photo-studio_db` (Postgres) | Included in **Export workspace**. |
 
-Generated images live in their own tables and buckets and can never be added as likeness references:
-upload of an identical file is refused, shot references must be approved real photos, and the database
-itself rejects it (a trigger), all covered by tests.
+Files are only ever served through links that are signed and expire. Generated images live in their own
+folders and tables and can never be added as likeness references (upload of an identical file is
+refused, shot references must be approved real photos, and a database trigger rejects it).
 
-The database (Supabase Postgres, schema `studio`) holds settings, prompts, every job and candidate record,
-the spending ledger and encrypted API keys. Row-level security is on for every table.
+**Publishing for your website:** because Photo Studio is private to your devices, a "published" address
+only opens on devices in your Tailscale network. To put an image on your website, **Download** it and
+upload the file to your website builder. The file is byte-identical to the approved image.
 
 ## Download, export, back up and restore
 
-- **One image**: Finished → select → **Download** (original file) or **Copy link** (a private link that
-  expires after 7 days).
-- **A gallery**: Gallery → **Download gallery**, or the button beside each gallery in Finished.
-- **Everything**: header → **Download all**. ZIPs are built on the server as you download them, stored
-  without recompression, so every file is byte-identical to the finished image.
-- File names: `<gallery>_<shot>_v<version>_<engine>_<shortId>.<ext>`, stable and unique.
-- **Export workspace** (Settings → Storage & backup): one ZIP with `db.json` (settings, prompts, history),
-  every original photo and every finished image, optionally the unapproved candidates too. API keys are
-  never included.
+- **One image**: Finished → select → **Download** (original file), or **Copy link** (works for 7 days, on
+  your devices).
+- **A gallery**: Gallery → **Download gallery**. **Everything**: header → **Download all**. ZIPs are stored
+  without recompression; every file is byte-identical. File names:
+  `<gallery>_<shot>_v<version>_<engine>_<shortId>.<ext>`.
+- **Export workspace** (Settings → Storage & backup): one ZIP with the database (`db.json`), every original
+  photo and every finished image, optionally the unapproved candidates. API keys, your password and the
+  authenticator are never included.
 
-**Backups.** Supabase Pro takes daily database backups. Files in Storage aren't covered by those, so make
-a habit of **Export workspace** (e.g. monthly, or after a big session) and keep the ZIP somewhere safe.
+**Back up** by keeping recent exports somewhere safe, e.g. a free OneDrive (5 GB) or Google Drive (15 GB)
+folder or an external drive. Copying the whole `data` folder as well is a good extra; files in it are
+never modified after they're written.
 
-**Restore into a fresh deployment.** Deploy as above (new Supabase project, same or new Railway service),
-then from your computer with `.env` pointing at the new project:
+**Restore** onto a fresh install (new PC or server): set up as above, copy the export ZIP into the `data`
+folder, then:
 
 ```powershell
-npm run restore -- C:\path\to\photo-studio-export.zip
+docker compose exec -it app node dist/restore.js /data/photo-studio-export.zip
+docker compose exec -it app node dist/create-user.js
 ```
 
-(In the container: `node dist/restore.js /path/to/export.zip`.) The restore checks every file against its
-recorded SHA-256, regenerates thumbnails and previews from the originals, re-publishes images that were
-public (at the new address), and brings back any job that was still queued or running as **cancelled**, so a
-restore can never send a paid request. Then sign in and add your API keys again. It refuses to run on a
-deployment that already has photos unless you add `--force`.
+The restore checks every file against its recorded SHA-256, regenerates thumbnails and previews, and
+brings back any job that was still queued or running as **cancelled**, so a restore can never send a paid
+request. Then sign in, set up the authenticator, and add your API keys again. It refuses to run where
+photos already exist unless you add `--force`.
 
 ## Engines
 
@@ -267,7 +247,9 @@ Full notes with sources: [docs/engine-research.md](docs/engine-research.md).
 - **BFL**: FLUX 3 takes one `images` array (up to 10), not `input_image_N`; those fields are FLUX.2, which
   caps at 8 and bills references ($0.03/MP). FLUX 3 doesn't bill references.
 - **fal / Seedream**: IDs have no `fal-ai/` prefix; latest Pro is v5 Pro, 5.5 is the newest non-Pro.
-  Data URIs for `image_urls` are unconfirmed, so references go as short-lived signed URLs.
+  Data URIs for `image_urls` are unconfirmed, so reference photos are uploaded to fal's own storage
+  first (the same two-step upload fal's official client uses), which also means Photo Studio needs no
+  public address.
 - **LoRA**: the FLUX.2 equivalents are `fal-ai/flux-2-trainer-v2` (training) and `fal-ai/flux-2/lora`
   (inference). Hooks are in place; training is phase 10, only when you ask.
 
@@ -287,33 +269,47 @@ the server.
 | Seedream 5 Pro | Per image; first reference free, $0.0045 per extra | $0.0675 (≤1536²), $0.135 (≤2048²) |
 | LoRA (later) | Training $6.40 per 1000 steps once; inference $0.021/MP | ~$0.02–0.05 |
 
-## Privacy
 
-- **What leaves the app**: only when you press a paid button, the selected reference photos (exact bytes)
-  and the prompt text go to the one engine you chose. For fal.ai, the engine fetches the photos from signed
-  links that expire within minutes. Nothing else is sent anywhere: no analytics, no third-party scripts,
-  fonts are bundled.
-- **What is public**: only images you explicitly **Publish for website**. They're labelled Public and
-  **Unpublish** deletes the public copy. Everything else, including copy links, is private and expires.
-- **Who can get in**: one email address (set on the server), a sign-in link plus an authenticator code,
-  sign-ups disabled, and a server check of every request (email, MFA level, session not signed out).
-  **Settings → Security** lists sessions and has **Sign out everywhere**.
-- **API keys**: encrypted with AES-256-GCM before they're stored, decrypted only on the server at the moment
-  of a request, never sent to the browser, logged, exported or put in prompts.
-- The providers' own data policies apply to what you send them (OpenAI, Google, BFL and fal each offer
-  API terms where inputs aren't used for training by default; check each account's settings).
+## Privacy and sign-in
 
-## Tests
+- **What leaves your computer**: only when you press a paid button, the selected reference photos (exact
+  bytes) and the prompt text go to the one engine you chose. For fal.ai the photos are first uploaded to
+  fal's own file storage (that's how fal receives files), under fal's retention policy. Nothing else is
+  sent anywhere: no analytics, no third-party scripts, fonts are bundled, and no email is ever sent.
+- **Who can get in**: one account (`ALLOWED_EMAIL`), its password and an authenticator-app code. There's
+  no sign-up page; the account exists only because you created it on the computer itself. Five wrong
+  passwords or codes lock sign-in for 15 minutes; a code can't be used twice. The app is only reachable
+  from this computer and, through Tailscale, your own devices.
+- **Sessions**: an HttpOnly, SameSite=Strict cookie; 30 days, ended after 7 days unused. Requests that
+  change anything must come from the app's own address. **Settings → Security** lists sessions and has
+  **Sign out everywhere**.
+- **Passwords** are stored as scrypt hashes; the authenticator secret and API keys are encrypted with
+  AES-256-GCM using `MASTER_KEY`. API keys are decrypted only on the server at the moment of a request and
+  are never sent to the browser, logged, exported or put in prompts.
+- The providers' own data policies apply to what you send them; check each account's settings.
+
+## Development and tests
+
+For working on the code (not needed to use the app): install **Node.js 22**, then
 
 ```powershell
-npm test                # 48 unit and integration tests (needs local Supabase running, uses a separate test database)
-npm run test:e2e        # browser tests: sign-in, loupe keyboard and swipe, synchronized zoom, style suggestions
-npm run screenshots     # screenshot review at 390, 1440 and 2560 wide → docs/screenshots/
+npm install
+docker compose up -d db        # just the database, on 127.0.0.1:5432
+# in .env: put POSTGRES_PASSWORD into DATABASE_URL, and ENABLE_STUB_ENGINES=1 for free test engines
+npm run create-user
+npm run dev                    # API :8080, worker, web app with hot reload on http://localhost:5173
 ```
 
-Acceptance tests from the brief: 1, 2, 4–15 in `tests/*.test.ts`; 3 and 16 in `tests/e2e/review.spec.ts`
-(3's server half is also in `tests/prompts.test.ts`). Browser tests sign in for real against local Supabase
-Auth (magic link and TOTP) and use stub engines; nothing is ever sent to a paid engine.
+```powershell
+npm test               # 52 unit and integration tests (needs Postgres; uses a separate photo_studio_test database)
+npm run test:e2e       # browser tests: real sign-in, loupe keyboard and swipe, synchronized zoom, style suggestions
+npm run screenshots    # screenshot review at 390, 1440 and 2560 wide → docs/screenshots/
+```
+
+Tests expect Postgres at `127.0.0.1:5432` with user/password `postgres`/`postgres` (or set
+`TEST_DATABASE_URL`, `E2E_DATABASE_URL`, `E2E_ADMIN_DATABASE_URL`). Acceptance tests from the brief: 1, 2,
+4–15 in `tests/*.test.ts`; 3 and 16 in `tests/e2e/review.spec.ts`. Browser tests sign in through the real
+password + authenticator path and use stub engines; nothing is ever sent to a paid engine.
 
 The **real likeness trial** (three demanding shots compared across the default engines, about 2 candidates
 each, scored in the loupe) needs your photos and your authorisation to spend; it hasn't been run.
@@ -322,48 +318,46 @@ each, scored in the loupe) needs your photos and your authorisation to spend; it
 
 Choices the brief left open, and why.
 
-1. **Stack**: Vite + React SPA and a Fastify API in one TypeScript package, served from one container.
-   Simplest to run locally on Windows and to deploy.
-2. **Job queue**: a Postgres table claimed with `FOR UPDATE SKIP LOCKED`, not a queue library. Jobs survive
-   restarts; a job row with the request hash is written before any engine call; an identical request in
-   flight is reused instead of sent twice (double clicks, second tabs).
-3. **One active worker** via a session advisory lock; others wait as standbys. After a crash, jobs that were
-   mid-request become **Status unknown** (never resent automatically) and jobs not yet sent go back to the
-   queue.
-4. **API and worker in one container** by default (cheapest); splitting them is one setting.
-5. **Database access**: the server connects to Postgres directly with a privileged role, and the `studio`
-   schema isn't exposed through Supabase's REST API. RLS is still enabled and forced on every table, with an
-   owner-only policy (allow-listed email at MFA level aal2) as defence in depth; a test proves other users
-   and aal1 sessions see nothing.
-6. **Token checks**: the server verifies Supabase tokens by their algorithm: asymmetric (ES256/RS256)
-   against the project's published keys, HS256 against the legacy secret only if one is configured. It also
-   checks the email, `aal2`, and that the session hasn't been signed out.
-7. **Gemini**: uses `generateContent` (documented and supported, labelled legacy) rather than the new
-   Interactions API, because its request and usage fields are stable and fully documented; switching is one
-   adapter.
-8. **fal references** go as signed URLs that expire in minutes, because data URIs aren't confirmed.
-9. **Seedream needs at least one image**, so **No person** shots can't use it; the app says so before sending.
-10. **Matched face scale** in the loupe: both images are fitted to the same height. Portraits framed alike then
-    show the face at about the same size; no face detection runs (it would be another model touching your
-    photos). Zoom and pan are synchronized.
-11. **Uniform 4:5 tile frames** in grids so mixed aspect ratios line up; images are never cropped.
-12. **ZIP downloads** use short-lived download tickets (2 minutes) and are streamed without recompression.
-13. **Copy link** creates a signed URL valid for 7 days (the maximum offered).
-14. **Trash**: 30 days, then files are deleted and a tombstone row is kept so history stays consistent.
+1. **Runs on your own computer, free.** Docker Compose with two containers (Postgres, and the app: API +
+   worker). The earlier Supabase + Railway deployment was replaced because both cost money beyond their
+   free tiers, which are too small for a photo library (Supabase Free: 1 GB of files, pauses when idle).
+   Free app hosts that sleep or lack a persistent disk can't run a background worker or keep images.
+2. **Tailscale for remote access**: private to your own devices, free, automatic HTTPS, no ports opened,
+   nothing exposed to the internet. Oracle Cloud Always Free is documented as the always-on alternative.
+3. **Built-in sign-in** (password + authenticator app) instead of emailed magic links: no email service to
+   set up or pay for, works offline. scrypt password hashes, TOTP (RFC 6238, ±30 s, no code reuse), lockout
+   after 5 failures, HttpOnly SameSite=Strict session cookie, origin check on every change. The password
+   can only be set or reset on the computer itself.
+4. **Files on disk** behind a storage interface (`server/storage`); links are HMAC-signed, expire, and are
+   relative so they work at any address (localhost or Tailscale).
+5. **Job queue**: a Postgres table claimed with `FOR UPDATE SKIP LOCKED`. Jobs survive restarts; a job row
+   with the request hash is written before any engine call; an identical request in flight is reused.
+6. **One active worker** via a session advisory lock. After a crash, mid-request jobs become **Status
+   unknown** (never resent automatically) and unsent jobs go back to the queue.
+7. **Row-level security** is enabled and forced on every table with an owner-only policy, as defence in
+   depth; the server itself connects as the database owner after checking the session.
+8. **fal.ai references** are uploaded to fal's storage, because the app has no public address and data URIs
+   aren't confirmed for Seedream.
+9. **Gemini** uses `generateContent` (documented, labelled legacy) rather than the newer Interactions API,
+   because its request and usage fields are stable and fully documented.
+10. **Seedream needs at least one image**, so **No person** shots can't use it; the app says so before sending.
+11. **Matched face scale** in the loupe: both images fitted to the same height; no face detection (it would
+    be another model touching your photos). Zoom and pan are synchronized.
+12. **Uniform 4:5 tile frames** in grids; images are never cropped.
+13. **ZIP downloads** use 2-minute download tickets and are streamed without recompression.
+14. **Copy link** is valid for 7 days. **Trash** keeps items 30 days.
 15. **Spending cap** is checked on the server at enqueue time, including **Send again**.
-16. **Theme** is stored per device (browser storage); everything else, including panel collapse state and
-    drafts, is stored on the server so it follows you between devices.
+16. **Theme** is stored per device; everything else (panel state, drafts) on the server.
 17. **Restore** brings in-flight jobs back as cancelled, so restoring can never trigger spending.
-18. **HEIC** uploads keep the original; a JPEG working copy is made for display and for engines that can't
-    read HEIC.
-19. **Edit a real photo**: the protected area is copied back from your original pixels on the server and
-    checked byte for byte ("Protected area verified"); engine masks are only labelled as guidance.
-20. **Draft models** are a per-request toggle in the shot editor, recorded on each candidate.
-21. **Stub engines** (three, with different reference limits) exist only when `ENABLE_STUB_ENGINES=1`, for
-    development and tests.
+18. **HEIC** uploads keep the original; a JPEG working copy is made for display and for engines.
+19. **Edit a real photo**: the protected area is copied back from your original pixels and checked byte for
+    byte ("Protected area verified"); engine masks are only guidance.
+20. **Draft models** are a per-request toggle, recorded on each candidate.
+21. **Stub engines** exist only with `ENABLE_STUB_ENGINES=1`, for development and tests.
 22. **Screenshots** use generated placeholder portraits, never real photos.
-23. **Docker image not built in the development container** (Docker Hub rate-limited it); the production
-    bundle was verified by running the built `dist/` server and worker in the browser tests.
+23. **Verified in the development container**: the Docker image was built and the Compose stack run end to
+    end (account created inside the container, sign-in with an authenticator code, upload, files written to
+    the data folder).
 
 ## Screenshots
 
@@ -376,5 +370,5 @@ Every screen in its key states at phone (390), laptop (1440) and 4K (2560) width
 | --- | --- |
 | ![Likeness Loupe](docs/screenshots/11-loupe-1440.png) Likeness Loupe | ![Engine comparison](docs/screenshots/13-loupe-comparison-1440.png) Engine comparison |
 | ![Shot editor](docs/screenshots/08-shot-editor-1440.png) Shot editor | ![Finished](docs/screenshots/15-finished-panel-1440.png) Finished library |
-| ![Core photos](docs/screenshots/05-library-1440.png) Core photos | ![Spending](docs/screenshots/19-settings-spending-1440.png) Spending cap reached |
+| ![Core photos](docs/screenshots/05-library-1440.png) Core photos | ![Sign in](docs/screenshots/01-sign-in-1440.png) Sign in |
 | ![Loupe on a phone](docs/screenshots/11-loupe-390.png) Loupe on a phone | ![New gallery](docs/screenshots/04-new-gallery-1440.png) New gallery |
