@@ -33,7 +33,8 @@ where this prompt is less specific. Stop and ask me at every **ASK ME**.
 - Which **email address** is my Photo Studio username? (Nothing is ever emailed to it.)
 - Where should the photo-studio folder go? Suggest `C:\Users\<me>\photo-studio`. Its `data` subfolder will
   hold every image, so it should be on a drive with plenty of space (tens of GB).
-- Do I already have Docker Desktop, Git and Tailscale installed?
+- Do I already have Docker Desktop and Git installed?
+- Do I want to open Photo Studio from my phone too (needs Tailscale, free), or only on this PC?
 
 ## Step 1: Install the free tools (skip what's installed)
 
@@ -42,7 +43,8 @@ where this prompt is less specific. Stop and ask me at every **ASK ME**.
    if Windows needs a restart. Start Docker Desktop and wait until it says it's running. In Settings →
    General, turn on **Start Docker Desktop when you sign in**. If it asks me to sign in to a Docker
    account, that's optional; skip it.
-3. **Tailscale** from tailscale.com/download (free Personal plan). Sign in; ASK ME which account to use.
+3. **Only if I want phone access:** **Tailscale** from tailscale.com/download (free Personal plan). Sign in;
+   ASK ME which account to use.
 
 ## Step 2: Get the code and settings
 
@@ -94,7 +96,13 @@ It should end with "Account created."
 3. Confirm the "Core photos" page appears. Open **Settings → Security**: it should show the authenticator as
    set up and one session.
 
-## Step 6: Phone access with Tailscale
+## Step 6: Desktop shortcut, and phone access (only if I asked for it)
+
+Right-click `windows\Start Photo Studio.cmd` in the photo-studio folder → **Send to → Desktop (create
+shortcut)**, and rename the shortcut "Photo Studio". Double-click it once to check it opens the app.
+
+Skip the rest of this step if I only want to use the PC.
+
 
 1. **ASK ME** to install the Tailscale app on my phone and sign in with the same Tailscale account.
 2. On the PC, in PowerShell: `tailscale serve --bg 8080`. If it says HTTPS must be enabled, open the link it
@@ -131,7 +139,8 @@ ASK ME for a monthly cap (suggest $25) and set it.
 - **Settings → Storage & backup**: press **Export workspace** once and confirm a ZIP downloads (it will be
   small). **ASK ME** where I want backups kept (e.g. a OneDrive folder) and move it there.
 - Sign out (Settings → Security → Sign out everywhere) and sign back in, to prove the full sign-in works.
-- Restart test: `docker compose down` then `docker compose up -d`, and confirm the app comes back.
+- Restart test: double-click `windows\Stop Photo Studio.cmd`, then the desktop shortcut, and confirm the
+  app comes back.
 
 ## Final report (fill this in)
 
@@ -141,7 +150,8 @@ Photo Studio setup report
 - Docker Desktop starts at sign-in: yes/no
 - Health check: OK / failed (first error lines)
 - Account created; authenticator set up: yes/no
-- Tailscale address (APP_URL): https://…ts.net   - Opens on phone: yes/no
+- Desktop shortcut works: yes/no
+- Phone access: not wanted / Tailscale address (APP_URL) https://…ts.net, opens on phone yes/no
 - PC stays awake when plugged in: yes/no
 - API keys (Test key result): OpenAI __ | Google __ | BFL __ | fal __
 - Engines enabled:                    - Monthly cap: $__

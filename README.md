@@ -5,16 +5,28 @@ You upload real photos, approve the ones that look like you, and generate new im
 engines, side by side. Nothing is approved by software: you decide in the **Likeness Loupe**, and every
 approved image is kept byte for byte in your finished library.
 
-**It runs on your own computer, for free.** No hosting bill and no cloud database: Docker runs the app and
-its database, your photos stay in a folder on your disk, and Tailscale (free) lets you open it from your
-phone. The only thing that costs money is each image you choose to generate, paid to the image provider.
+**It runs on your own Windows PC, for free.** No hosting, no cloud database, no accounts with web services
+beyond the image providers you choose: Docker runs the app and its database on your PC, and every photo
+stays in a folder on your disk. The only thing that costs money is each image you choose to generate,
+paid to that image provider. Opening it from your phone is optional (Tailscale, free).
+
+### What connects to the internet
+
+| What | When | Why |
+| --- | --- | --- |
+| The image provider you choose (OpenAI, Google, Black Forest Labs, fal.ai) | Only when you press a paid button or **Test key** | Generation. Your selected photos and the prompt go to that one provider. |
+| Docker Hub, npm, GitHub | Installing and updating | Downloading the app's building blocks and code. Nothing of yours is sent. |
+| Tailscale (optional) | If you set up phone access | A private link between your own devices. |
+
+Nothing else: no hosting, no analytics, no email, no cloud storage. The app's own code contacts only the
+providers' API addresses (checked: `server/engines/*.ts` holds the only external addresses).
 
 Version 1.0.0 · TypeScript · React (Vite) + Fastify · Postgres · Docker Compose.
 
 ![Gallery](docs/screenshots/07-gallery-1440.png)
 
 - [Run it on your Windows PC](#run-it-on-your-windows-pc)
-- [Open it from your phone (Tailscale)](#open-it-from-your-phone-tailscale)
+- [Optional: open it from your phone (Tailscale)](#open-it-from-your-phone-tailscale)
 - [Keep it running, update it](#keep-it-running-update-it)
 - [Optional: an always-on free server](#optional-an-always-on-free-server)
 - [Settings (.env)](#settings-env)
@@ -71,10 +83,16 @@ docker compose exec -it app node dist/create-user.js  # choose your password (12
 Open **http://localhost:8080**, sign in with your email and password, scan the QR code with your
 authenticator app and type the 6-digit code. You're in. Add your API keys in **Settings → API keys**.
 
+**From then on**, double-click **`windows\Start Photo Studio.cmd`**: it starts Docker Desktop if needed,
+starts Photo Studio and opens it in your browser. Right-click it → **Send to → Desktop (create shortcut)**
+for a desktop icon. `Stop Photo Studio.cmd` stops it; `Update Photo Studio.cmd` installs a newer version.
+
 Forgot your password? Run the `create-user` command again. It sets a new password, removes the
 authenticator (you scan a new QR code at the next sign-in) and signs out every device.
 
 ## Open it from your phone (Tailscale)
+
+Optional. Skip this if you only use Photo Studio on the PC.
 
 Photo Studio only listens on your PC; nothing on the internet can reach it. To use it from your phone or
 laptop, use **Tailscale**, a free private network between your own devices (the free Personal plan is
@@ -98,10 +116,14 @@ would put the app on the public internet.
   you want to use it from your phone while away, set Windows not to sleep while plugged in.
 - Generation jobs survive restarts: anything queued continues when the PC comes back; a request that was
   mid-flight is marked **Status unknown** and is never resent automatically.
-- **Stop**: `docker compose down` (your data stays). **Start**: `docker compose up -d`.
-- **Update** to a newer version: `git pull`, then `docker compose up -d --build`.
+- **Start / Stop / Update**: the three files in the `windows` folder, or in PowerShell
+  `docker compose up -d`, `docker compose stop`, and `git pull` then `docker compose up -d --build`.
+  Your photos and settings are kept in every case.
 
 ## Optional: an always-on free server
+
+Not needed for normal use; this is only for using Photo Studio while your PC is off. It adds an external
+service (a cloud server), so skip it if you'd rather keep everything on your PC.
 
 If you want it reachable while your PC is off, the same setup runs on a free Linux server. The most
 generous option is **Oracle Cloud's Always Free** tier (an Arm VM; Oracle reportedly reduced it to
