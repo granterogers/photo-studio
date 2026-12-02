@@ -199,7 +199,7 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
         {s.kind === 'portrait' && s.mode === 'new_scene' && !personal && (
           <>
             <div className="btn-row">
-              <Button size="small" icon="image" busy={busy} disabled={!active.length} onClick={choosePhotos}>Choose photos for me</Button>
+              <Button size="small" icon="image" busy={busy} disabled={!active.length} onClick={choosePhotos}>{s.primary_photo_id ? 'Pick again' : 'Pick photos now'}</Button>
               <span className="xs muted">Picks the best match for the framing and covers different angles.</span>
             </div>
             {reasons && reasons.length > 0 && (
@@ -311,21 +311,44 @@ function PhotoPick({ photos, selected, onToggle, order, disabledIds = [] }: { ph
 }
 
 function ReferencePickers({ s, active, update, engine, who }: { s: Shot; active: Photo[]; update: (p: Partial<Shot>) => void; engine?: EngineInfo; who: string }) {
+  // Photo Studio picks the reference photos itself; choosing them by hand is optional.
+  const [manual, setManual] = useState(false);
   const [choosingPrimary, setChoosingPrimary] = useState(!s.primary_photo_id);
   const primary = active.find((p) => p.id === s.primary_photo_id);
   const total = (s.primary_photo_id ? 1 : 0) + s.supporting_photo_ids.length;
   if (!active.length)
     return (
       <div className="inline-confirm">
-        <span>No active photos {who === 'me' ? 'of you' : `of ${who}`} yet. Approve real photos and make them active to use them here.</span>
+        <span>No photos {who === 'me' ? 'of you' : `of ${who}`} to use yet. Add some in Core photos and say yes to the good ones.</span>
         <Link to="/library">Go to Core photos</Link>
       </div>
     );
+  if (!manual) {
+    const chosen = [s.primary_photo_id, ...s.supporting_photo_ids].map((id) => active.find((p) => p.id === id)).filter((p): p is Photo => !!p);
+    return (
+      <div className="field">
+        <div className="section-label">
+          <span>Photos {who === 'me' ? 'of you' : `of ${who}`}</span>
+          <button className="link-btn small" onClick={() => setManual(true)}>Choose them myself</button>
+        </div>
+        {chosen.length ? (
+          <>
+            <div className="auto-refs">
+              {chosen.map((p) => <img key={p.id} src={p.thumb_url} alt={p.original_filename} title={p.original_filename} loading="lazy" />)}
+            </div>
+            <p className="hint">Picked automatically from your approved photos to suit this shot. Nothing to do here.</p>
+          </>
+        ) : (
+          <p className="hint">Picked automatically from your {active.length} approved photo{active.length === 1 ? '' : 's'} when this shot is made. Nothing to do here.</p>
+        )}
+      </div>
+    );
+  }
   return (
     <>
       <div className="field">
         <div className="section-label">
-          <span>Primary photo</span>
+          <span>Main photo</span>
           {primary && <button className="link-btn small" onClick={() => setChoosingPrimary(!choosingPrimary)}>{choosingPrimary ? 'Done' : 'Change'}</button>}
         </div>
         {primary && !choosingPrimary ? (
@@ -354,7 +377,7 @@ function ReferencePickers({ s, active, update, engine, who }: { s: Shot; active:
           order={(id) => s.supporting_photo_ids.indexOf(id) + 2}
           onToggle={(id) => update({ supporting_photo_ids: s.supporting_photo_ids.includes(id) ? s.supporting_photo_ids.filter((x) => x !== id) : [...s.supporting_photo_ids, id] })}
         />
-        <p className="hint">2–4 supporting photos usually work best. The primary photo is sent once, as image 1.</p>
+        <p className="hint">2–4 supporting photos usually work best. The main photo is sent once, as image 1.</p>
       </div>
     </>
   );

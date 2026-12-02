@@ -3,6 +3,7 @@ import { EDIT_LABELS, REFERENCE_LABELS, cleanPrompt } from '../../shared/constan
 import { profileSentence, type PersonProfile } from '../../shared/people';
 import { db, many, maybe, one, type Queryable } from '../db/pool';
 import { getEngine, engineConfig } from '../engines/registry';
+import { pickReferences } from '../library/galleries';
 import type { CostEstimate, EngineConfig, GenerationRequest, ImageEngine, ValidationError } from '../engines/types';
 import { badRequest, notFound } from '../lib/errors';
 
@@ -101,10 +102,24 @@ export async function planRequest(
   opts: { draft?: boolean; q?: Queryable } = {},
 ): Promise<PlannedRequest> {
   const q = opts.q ?? db();
-  const shot = await maybe(q, 'select * from studio.shots where id = $1 and deleted_at is null', [shotId]);
+  let shot = await maybe(q, 'select * from studio.shots where id = $1 and deleted_at is null', [shotId]);
   if (!shot) throw notFound('That shot no longer exists.');
-  const gallery = await one(q, 'select * from studio.galleries where id = $1', [shot.gallery_id]);
   const engine = getEngine(engineId);
+  // No reference photos chosen yet (e.g. photos were approved after the gallery was made): choose them now,
+  // the same way a new shot does. The user never has to pick a primary photo.
+  if (shot.kind === 'portrait' && !shot.primary_photo_id && !shot.edit_source_photo_id && !engine.usesPersonalModel) {
+    const refs = await pickReferences(q, shot.person_id, engineId, shot.prompt, shot.framing);
+    if (refs.primary) {
+      // Picked from approved photos that weren't switched on (none were): switch these on.
+      await q.query(`update studio.photos set active = true where id = any($1) and not active`, [[refs.primary, ...refs.supporting]]);
+      shot = await one(
+        q,
+        `update studio.shots set primary_photo_id = $2, supporting_photo_ids = $3, updated_at = now() where id = $1 returning *`,
+        [shotId, refs.primary, refs.supporting],
+      );
+    }
+  }
+  const gallery = await one(q, 'select * from studio.galleries where id = $1', [shot.gallery_id]);
   const config = await engineConfig(engineId);
   const errors: ValidationError[] = [];
   if (!config.enabled) errors.push({ code: 'ENGINE_DISABLED', message: `${engine.label} is turned off in Settings → Engines.` });

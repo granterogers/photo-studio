@@ -12,7 +12,19 @@ and versions follow [Semantic Versioning](https://semver.org/).
   tray icon. The browser still works: tray icon → **Open in your browser**, or `http://localhost:8080`.
   It is the same page in both, so they never differ. Links to other sites open in your normal browser.
 
+- **Always says what to do next.** A card at the top of Core photos walks through getting started (add
+  photos, check them, choose how images are made, make a gallery) with one button for each step, and
+  afterwards appears whenever new photos need checking.
+- **Check your photos, one at a time.** A full-screen check asks one question per photo ("Is this a good,
+  recent photo of you?") with Yes and No (keys Y and N), optional framing tags, and a summary at the end.
+  "Awaiting review" is now "Not checked yet".
+
 ### Changed
+- **No more choosing a primary photo.** Saying yes to a photo now also makes it available for making
+  images (up to 16 per person), and every portrait shot picks its own reference photos when it's made, so
+  a gallery never stops to ask for one. Photos approved before this update are switched on automatically.
+  Choosing them by hand is still there (shot → **Choose them myself**). Saying no to a photo a shot uses
+  now takes it out of that shot instead of refusing.
 - **Starting up shows what it's doing.** The start-up window lists each step (database, Photo Studio,
   image worker, browser) with a tick when done, a spinner and timer on the current one, and a progress bar.
   After 40 seconds it explains that the first start after an update can be slow; after 2 minutes it offers

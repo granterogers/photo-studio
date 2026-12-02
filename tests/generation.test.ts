@@ -5,7 +5,7 @@ import { db } from '../server/db/pool';
 import { stubCalls, stubControl } from '../server/engines/stub';
 import { claimJob, processJob, recoverInterrupted } from '../server/generation/runner';
 import { blobs } from '../server/storage';
-import { api, approvedActivePhotos, drain, galleryWithShot, key, reset, setup } from './helpers';
+import { api, approvedActivePhotos, drain, galleryWithShot, key, reset, setup, testPhoto, upload } from './helpers';
 
 beforeAll(setup);
 beforeEach(reset);
@@ -18,6 +18,43 @@ async function photoHash(id: string) {
 }
 
 describe('generation with the stub engine', () => {
+  it('never asks for a primary photo: saying yes to photos is enough, and each shot picks its own', async () => {
+    // A gallery made before any photos were approved: its shot has no reference photos yet.
+    const { shot } = await galleryWithShot({ prompt: 'Head and shoulders, smiling at the camera.' });
+    expect(shot.primary_photo_id).toBeNull();
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const r = await upload(await testPhoto(40 + i), `yes${i}.jpg`);
+      const ok = await api('PATCH', `/api/photos/${r.json.photo.id}`, { status: 'approved' });
+      // Approving switches the photo on for making images.
+      expect(ok.json.photo.active).toBe(true);
+      ids.push(r.json.photo.id);
+    }
+    const g = await api('POST', `/api/shots/${shot.id}/generate`, { engineIds: ['stub'], clientKey: key() });
+    expect(g.status).toBe(200);
+    await drain();
+    expect(stubCalls).toHaveLength(1);
+    expect(stubCalls[0].images.length).toBeGreaterThan(0);
+    expect(ids).toContain(stubCalls[0].images[0].photoId);
+    const s = (await db().query('select primary_photo_id from studio.shots where id = $1', [shot.id])).rows[0];
+    expect(ids).toContain(s.primary_photo_id);
+
+    // Approved photos that were never switched on (before this change) are still used.
+    await db().query('update studio.photos set active = false');
+    await db().query('update studio.shots set primary_photo_id = null, supporting_photo_ids = $2 where id = $1', [shot.id, []]);
+    const plan = await api('POST', `/api/shots/${shot.id}/plan`, { engineIds: ['stub'] });
+    expect(plan.json.plans[0].errors ?? []).toEqual([]);
+    expect(plan.json.plans[0].references[0].role).toBe('primary');
+
+    // Saying no to a photo later takes it out of the shot instead of refusing.
+    const primary = (await db().query('select primary_photo_id from studio.shots where id = $1', [shot.id])).rows[0].primary_photo_id;
+    const no = await api('PATCH', `/api/photos/${primary}`, { status: 'rejected' });
+    expect(no.status).toBe(200);
+    const after = (await db().query('select primary_photo_id, supporting_photo_ids from studio.shots where id = $1', [shot.id])).rows[0];
+    expect(after.primary_photo_id).toBeNull();
+    expect(after.supporting_photo_ids).not.toContain(primary);
+  });
+
   it('acceptance 4: sends actual photo bytes, primary first and once, then supporting, with exact prompts', async () => {
     const [p1, p2, p3] = await approvedActivePhotos(3);
     const { shot } = await galleryWithShot({ prompt: 'Coaching at a laptop.' });

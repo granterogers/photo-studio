@@ -10,13 +10,16 @@ import { chooseReferences, type Choice } from './references';
 const MAX_AUTO_REFERENCES = 6;
 
 /** The best reference photos of `personId` for a shot, within the engine's limit. */
+// From the person's active photos; if none are switched on, from all their approved photos (saying yes
+// to a photo is what counts).
 export async function pickReferences(q: Queryable, personId: string, engineId: string, prompt: string, framing: string | null): Promise<Choice> {
-  const photos = await many(
+  const approved = await many(
     q,
-    `select id, tags, created_at, low_resolution, original_filename from studio.photos
-     where active and status = 'approved' and deleted_at is null and person_id = $1`,
+    `select id, tags, created_at, low_resolution, original_filename, active from studio.photos
+     where status = 'approved' and deleted_at is null and person_id = $1 order by created_at desc`,
     [personId],
   );
+  const photos = approved.some((p: any) => p.active) ? approved.filter((p: any) => p.active) : approved;
   let max = MAX_AUTO_REFERENCES;
   try {
     const e = getEngine(engineId);

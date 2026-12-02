@@ -47,8 +47,8 @@ export function App() {
           )}
           <Routes location={isSettings ? behind.current : loc}>
             <Route path="/" element={<Navigate to="/library" replace />} />
-            <Route path="/library" element={<LibraryPage />} />
-            <Route path="/library/:photoId" element={<LibraryPage />} />
+            <Route path="/library" element={<LibraryPage onNewGallery={() => setNewGallery(true)} />} />
+            <Route path="/library/:photoId" element={<LibraryPage onNewGallery={() => setNewGallery(true)} />} />
             <Route path="/galleries/:id" element={<GalleryPage onNewGallery={() => setNewGallery(true)} />} />
             <Route path="/galleries/:id/shots/:shotId" element={<GalleryPage onNewGallery={() => setNewGallery(true)} />} />
             <Route path="/galleries/:id/photos/:photoId" element={<GalleryPage onNewGallery={() => setNewGallery(true)} />} />
@@ -206,9 +206,9 @@ function Rail({ open, onNewGallery }: { open: boolean; onNewGallery: () => void 
             ))}
           </div>
         )}
-        <NavLink to="/library" className="rail-link" end>
-          <span>Review photos</span>
-          {(b?.photos.awaiting ?? 0) > 0 && <span className="n">{b?.photos.awaiting} new</span>}
+        <NavLink to={(b?.photos.awaiting ?? 0) > 0 ? '/library?check=1' : '/library'} className="rail-link" end>
+          <span>{(b?.photos.awaiting ?? 0) > 0 ? 'Check new photos' : 'My photos'}</span>
+          {(b?.photos.awaiting ?? 0) > 0 && <span className="n">{b?.photos.awaiting} to check</span>}
         </NavLink>
       </Section>
       <Section id="people" title="People & likeness" ui={ui} setUi={setUi}>
