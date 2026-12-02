@@ -5,6 +5,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Its own window.** Photo Studio.exe now opens the studio in an app window instead of your browser. It
+  remembers its size and place, has a dark title bar, and opening Photo Studio again brings it to the
+  front. Closing it keeps Photo Studio running in the tray (as closing the browser tab did); quit from the
+  tray icon. The browser still works: tray icon → **Open in your browser**, or `http://localhost:8080`.
+  It is the same page in both, so they never differ. Links to other sites open in your normal browser.
+
 ### Changed
 - **Starting up shows what it's doing.** The start-up window lists each step (database, Photo Studio,
   image worker, browser) with a tick when done, a spinner and timer on the current one, and a progress bar.

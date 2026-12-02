@@ -85,7 +85,7 @@ Every screen in every state, at 390, 1440 and 2560 pixels wide: [docs/screenshot
 
 ## Get started
 
-You need Windows 10 or 11 (64-bit) and a browser (Edge is fine). Nothing is registered with Windows.
+You need Windows 10 or 11 (64-bit). Nothing is registered with Windows.
 
 1. **Download and start it** with one line. Open **Command Prompt** or **PowerShell** (Start → type *cmd*
    or *PowerShell* → Enter), paste this and press Enter:
@@ -99,8 +99,8 @@ You need Windows 10 or 11 (64-bit) and a browser (Edge is fine). Nothing is regi
    shortcuts, no administrator rights, nothing registered with Windows. Next time, open that folder and
    double-click **Photo Studio.exe**. **It keeps itself up to date** (see [Updates](#update-or-remove)).
    ([What the script does](install.ps1).)
-2. The studio opens in your browser at `http://localhost:8080`. If Windows says *"Windows protected your
-   PC"*, click **More info → Run anyway** (it isn't code-signed; certificates cost money every year).
+2. Photo Studio opens **in its own window**, like any Windows program. If Windows says *"Windows protected
+   your PC"*, click **More info → Run anyway** (it isn't code-signed; certificates cost money every year).
 3. Prefer doing it by hand? Download the **Photo-Studio-Windows** ZIP from
    [Releases](https://github.com/granterogers/photo-studio/releases/latest), right-click it → **Properties** →
    tick **Unblock**, **Extract All…**, and double-click `Photo Studio.exe`.
@@ -111,17 +111,20 @@ You need Windows 10 or 11 (64-bit) and a browser (Edge is fine). Nothing is regi
      [Learn your face and body](#learn-your-face-and-body).
    - **Online engines**: add API keys in **Settings → API keys**. You pay the provider per image.
 
-Tip: bookmark `http://localhost:8080`. In Edge you can also choose **… → Apps → Install this site as an app** for a window
-and taskbar icon of its own.
+Prefer a browser? The same studio is at `http://localhost:8080` while Photo Studio is running (tray icon →
+**Open in your browser**). The window and the browser show exactly the same thing, and you can use both.
 
 ### Day to day
 
 - **Open it when you need it** by double-clicking Photo Studio.exe. Nothing runs when you haven't
-  started it. Starting it again while it's running just opens the page.
-- **Closing the browser tab doesn't stop it**, so generations can finish. A small icon by the clock (it
-  may be under the **^**) shows it's running. Click it to open the page again. Right-click it for
-  **Open the folder with your images**, **Restore from an export…**, **Open log folder** and **Quit Photo
-  Studio**. Quit asks first if images are still being generated.
+  started it. Starting it again while it's running brings its window to the front. It remembers the
+  window's size and place.
+- **Closing the window doesn't stop it**, so generations can finish. A small icon by the clock (it may be
+  under the **^**) shows it's running. Click it to open the window again. Right-click it for **Open in your
+  browser**, **Open the folder with your images**, **Restore from an export…**, **Open log folder**,
+  **Check for updates…** and **Quit Photo Studio**. Quit asks first if images are still being generated.
+- **Keys**: F5 reloads, Ctrl + / Ctrl − / Ctrl 0 zoom, F11 is full screen. Links to other websites open in
+  your normal browser.
 - **Queued work survives a restart.** It carries on the next time you open Photo Studio.
 
 ## Learn your face and body
@@ -154,7 +157,7 @@ The profile also goes to the online engines, which helps them with height and bu
 flowchart LR
   subgraph PC["Your PC"]
     direction LR
-    B["Your browser<br/>localhost:8080"] <--> S["Photo Studio<br/>server"]
+    B["Photo Studio window<br/>(or a browser at localhost:8080)"] <--> S["Photo Studio<br/>server"]
     S <--> DB[("Database<br/>prompts, history,<br/>encrypted keys")]
     S <--> F[("Image folders<br/>originals, results,<br/>approved")]
     W["Generation<br/>worker"] <--> DB
