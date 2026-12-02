@@ -153,6 +153,29 @@ test('populated workspace', async ({ page }) => {
   for (const tab of ['engines', 'keys', 'likeness', 'storage', 'trash']) {
     await shoot(page, `20-settings-${tab}`, `/settings/${tab}`, undefined, tab === 'engines' || tab === 'keys' ? undefined : [390, 1440]);
   }
+  // Settings opens over the page you were on.
+  await shoot(page, '20b-settings-over-gallery', g, async (p) => {
+    await p.getByRole('link', { name: 'Settings' }).click();
+    await expect(p.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+  }, [1440, 2560]);
+  await api('POST', '/api/updates/check');
+  await shoot(page, '20c-settings-updates', '/settings/updates', async (p) => {
+    await expect(p.getByText("What's new in v9.9.9")).toBeVisible();
+  }, [390, 1440]);
+  // How it looks in the Windows app once a new version has downloaded (that state is only reachable there).
+  await page.route('**/api/updates', (r) =>
+    r.fulfill({
+      json: {
+        current: '1.4.0', latest: 'v1.4.31', available: true, status: 'ready', downloadedBytes: 224_095_981, totalBytes: 224_095_981,
+        notes: 'Settings opens as a pop-up; check for updates in Settings → Updates (#8)', url: null, publishedAt: null,
+        checkedAt: new Date().toISOString(), error: null, canInstall: true,
+      },
+    }),
+  );
+  await shoot(page, '20d-settings-update-ready', '/settings/updates', async (p) => {
+    await expect(p.getByRole('button', { name: 'Update and restart' })).toBeVisible();
+  }, [390, 1440]);
+  await page.unroute('**/api/updates');
 });
 
 test('people and the free image AI on this PC', async ({ page }) => {

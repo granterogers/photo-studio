@@ -1,0 +1,43 @@
+// Settings is a pop-up over the page you were on; Updates checks for a new version (a pretend one here).
+import { expect, test } from '@playwright/test';
+import { resetData, seedPhotos } from './seed';
+
+test('settings opens as a pop-up and closes back to the same page', async ({ page }) => {
+  await resetData();
+  await seedPhotos(3, { approve: 3, active: 1 });
+  await page.goto('/finished');
+  await page.getByRole('link', { name: 'Settings' }).click();
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  await expect(settings).toBeVisible();
+  await expect(page).toHaveURL(/\/settings\/engines$/);
+  // The page behind is still there (blurred).
+  await expect(page.locator('.settings-overlay')).toHaveCSS('backdrop-filter', /blur/);
+  await expect(page.locator('main').getByRole('heading', { name: 'Finished' })).toBeAttached();
+
+  // Switching sections stays in the pop-up; Escape closes it, back to the same page.
+  await settings.getByRole('link', { name: 'Appearance' }).click();
+  await expect(settings.getByRole('heading', { name: 'Appearance' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeHidden();
+  await expect(page).toHaveURL(/\/finished$/);
+
+  // Clicking outside closes it too.
+  await page.goto('/settings/updates');
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+  await page.mouse.click(5, 5);
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeHidden();
+  await expect(page).toHaveURL(/\/library$/);
+});
+
+test('check for updates', async ({ page }) => {
+  await resetData();
+  await page.goto('/library');
+  await page.goto('/settings/updates');
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  await expect(settings.getByText(/You have Photo Studio v\d+\.\d+\.\d+/)).toBeVisible();
+  await settings.getByRole('button', { name: 'Check for updates' }).click();
+  await expect(settings.getByText("What's new in v9.9.9")).toBeVisible();
+  await expect(settings.getByText('Settings opens as a pop-up.', { exact: false })).toBeVisible();
+  // This isn't the Windows app, so it can't install itself (and says so plainly).
+  await expect(settings.getByRole('button', { name: 'Update and restart' })).toHaveCount(0);
+});

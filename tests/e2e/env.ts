@@ -19,6 +19,9 @@ export const E2E = {
       LOCAL_BLOB_DIR: join(this.dataDir, 'blobs'),
       LOCAL_AI_DIR: join(this.dataDir, 'local-ai'),
       LOCAL_AI_RUNTIME: 'fake',
+      // A pretend newer version, so the Updates screen has something to show (never downloads).
+      UPDATE_FEED: 'fake',
+      UPDATE_DIR: join(this.dataDir, 'updates'),
       BLOB_URL_SECRET: 'e2e-blob-secret-e2e-blob-secret',
       UPLOAD_TMP_DIR: join(this.dataDir, 'uploads'),
       ENABLE_STUB_ENGINES: '1',

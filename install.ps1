@@ -10,7 +10,9 @@
 # %LOCALAPPDATA%\Photo Studio and are never touched by this script.
 #
 # Options: $env:PHOTO_STUDIO_DIR = the folder to put "Photo Studio" in (default: the current folder);
-#          $env:PHOTO_STUDIO_ZIP = a local ZIP to use instead of downloading (testing);
+#          $env:PHOTO_STUDIO_TARGET = the app folder itself (used by in-app updates; overrides _DIR);
+#          $env:PHOTO_STUDIO_ZIP = a local ZIP to use instead of downloading (in-app updates, testing);
+#          $env:PHOTO_STUDIO_TAG = the version that ZIP holds (default: 'local');
 #          $env:PHOTO_STUDIO_NO_START = '1' to skip starting it.
 
 & {
@@ -23,6 +25,10 @@
   # PowerShell opened as administrator starts in C:\Windows\System32: use the user folder instead.
   if ($parent.StartsWith($env:SystemRoot, [StringComparison]::OrdinalIgnoreCase)) { $parent = $HOME }
   $dest = Join-Path $parent 'Photo Studio'
+  if ($env:PHOTO_STUDIO_TARGET) {
+    $dest = $env:PHOTO_STUDIO_TARGET.TrimEnd('\')
+    $parent = Split-Path $dest -Parent
+  }
   $exe = Join-Path $dest 'Photo Studio.exe'
   $versionFile = Join-Path $dest 'version.txt'
 
@@ -30,7 +36,7 @@
 
   # Which version, and where from
   if ($env:PHOTO_STUDIO_ZIP) {
-    $tag = 'local'
+    $tag = if ($env:PHOTO_STUDIO_TAG) { $env:PHOTO_STUDIO_TAG } else { 'local' }
     $zipSource = (Resolve-Path $env:PHOTO_STUDIO_ZIP).Path
   } else {
     Say 'Photo Studio: looking for the latest version...'

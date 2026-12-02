@@ -172,6 +172,29 @@ export const usePeople = () =>
     refetchInterval: (q) => (q.state.data?.some((p) => p.models.some((m) => m.status === 'queued' || m.status === 'training')) ? 3000 : false),
   });
 
+export interface UpdateState {
+  current: string;
+  latest: string | null;
+  available: boolean;
+  status: 'idle' | 'checking' | 'up-to-date' | 'downloading' | 'ready' | 'failed' | 'installing';
+  downloadedBytes: number;
+  totalBytes: number;
+  notes: string | null;
+  url: string | null;
+  publishedAt: string | null;
+  checkedAt: string | null;
+  error: string | null;
+  canInstall: boolean;
+}
+
+/** Is there a newer Photo Studio? Checked by the server hourly; this only reads what it found. */
+export const useUpdates = () =>
+  useQuery({
+    queryKey: ['updates'],
+    queryFn: () => get<UpdateState>('/api/updates'),
+    refetchInterval: (q) => (['checking', 'downloading'].includes(q.state.data?.status ?? '') ? 1000 : 60_000),
+  });
+
 export const useLocalAi = () =>
   useQuery({
     queryKey: ['local-ai'],

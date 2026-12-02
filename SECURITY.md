@@ -17,7 +17,10 @@ keep both on the owner's PC.
 - **The database** (embedded Postgres) listens only on `127.0.0.1`, on a random port, with a random
   password. Row-level security is enabled and forced on every table as defence in depth.
 - **What leaves the PC**: only the photos and prompt for a shot, to the one engine chosen, when a paid
-  button is pressed. No analytics, telemetry or update checks.
+  button is pressed. No analytics or telemetry. The update check asks GitHub's public releases API for the
+  newest version (hourly, and on **Check for updates**) and downloads the release ZIP from GitHub; it sends
+  nothing of yours. The download is checked to contain Photo Studio.exe and is installed only when the user
+  presses **Update and restart** or quits.
 - **Generated images can never become likeness references** (refused at upload, in the API and by a
   database trigger).
 

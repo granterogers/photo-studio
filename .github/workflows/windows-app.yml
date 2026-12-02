@@ -1,8 +1,12 @@
 name: Windows app
 # Builds Photo Studio for Windows as a folder you unzip and run (no installer), starts it from that folder
 # twice to check the database, server and worker all come up and shut down cleanly, and keeps the folder
-# as a download (Artifacts → Photo-Studio-Windows). A version tag (v1.2.3), pushed or made by publishing a
-# release on GitHub, also attaches the ZIP to that release, which is what install.ps1 downloads.
+# as a download (Artifacts → Photo-Studio-Windows).
+#
+# Every merge to main is published as a new version, numbered major.minor.<build number> (major.minor come
+# from package.json), with the ZIP attached. That is what install.ps1 downloads and what Photo Studio's own
+# update check (Settings → Updates, and hourly) finds and installs. A version tag (v1.2.3), pushed or made
+# by publishing a release on GitHub by hand, also attaches the ZIP to that release.
 on:
   push:
     branches: [main, 'claude/**']
@@ -21,12 +25,26 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     permissions:
-      contents: write # only used to publish a release for version tags
+      contents: write # only used to publish releases (merges to main, version tags)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
+
+      - name: Version
+        id: version
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -eq 'refs/heads/main') {
+            $p = $v.Split('.')
+            $v = "$($p[0]).$($p[1]).$env:GITHUB_RUN_NUMBER"
+          } elseif ($env:GITHUB_REF -like 'refs/tags/v*') {
+            $v = $env:GITHUB_REF_NAME.TrimStart('v')
+          }
+          if ($v -match '^\d+\.\d+\.\d+$') { node scripts/set-version.mjs $v }
+          "version=$v" >> $env:GITHUB_OUTPUT
 
       # Postgres for Windows needs Microsoft's Visual C++ runtime. Ship it next to Postgres (app-local
       # deployment of these redistributable files) so the app never depends on it being installed.
@@ -84,6 +102,29 @@ jobs:
           if ((Get-Content (Join-Path $app 'version.txt') -Raw).Trim() -ne 'local') { throw 'version.txt missing after update' }
           Remove-Item $app -Recurse -Force
 
+      - name: In-app update (apply-update.ps1 swaps the app folder in place)
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'update-test'
+          New-Item -ItemType Directory -Force $root | Out-Null
+          # Any folder name works, not just "Photo Studio".
+          $target = Join-Path $root 'My Photo Studio'
+          Copy-Item "upload/Photo Studio" $target -Recurse
+          Set-Content (Join-Path $target 'version.txt') 'v0.0.1'
+          $scripts = Join-Path $root 'scripts'
+          New-Item -ItemType Directory $scripts | Out-Null
+          Copy-Item install.ps1, desktop/apply-update.ps1 $scripts
+          $zip = Join-Path $root 'Photo-Studio-Windows-v9.9.9.zip'
+          Copy-Item install-test.zip $zip
+          $gone = Start-Process cmd -ArgumentList '/c', 'exit' -PassThru -Wait
+          & (Join-Path $scripts 'apply-update.ps1') -AppPid $gone.Id -Target $target -Zip $zip -Tag 'v9.9.9' -Restart '0' -Log (Join-Path $root 'update.log')
+          Get-Content (Join-Path $root 'update.log') -ErrorAction SilentlyContinue | Select-Object -Last 15
+          if ((Get-Content (Join-Path $target 'version.txt') -Raw).Trim() -ne 'v9.9.9') { throw 'The update did not replace the app folder' }
+          if (-not (Test-Path (Join-Path $target 'Photo Studio.exe'))) { throw 'Photo Studio.exe is missing after the update' }
+          if (Test-Path "$target.old") { throw 'The old folder was left behind' }
+          if (Test-Path $zip) { throw 'The downloaded update was not cleaned up' }
+          Remove-Item $root -Recurse -Force
+
       - name: One-line install, the way people run it (Command Prompt → Windows PowerShell 5.1)
         shell: cmd
         env:
@@ -103,16 +144,30 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish a GitHub release (version tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish a GitHub release (every merge to main, and version tags)
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          $tag = $env:GITHUB_REF_NAME
+          $auto = $env:GITHUB_REF -eq 'refs/heads/main'
+          $tag = if ($auto) { "v$env:VERSION" } else { $env:GITHUB_REF_NAME }
           $zip = "Photo-Studio-Windows-$tag.zip"
           Compress-Archive -Path "upload/Photo Studio" -DestinationPath $zip
+          # What changed: the merged pull request's title (and number), or the commit message.
+          $msg = @(@(git log -1 --format=%B) | Where-Object { $_.Trim() })
+          if ($msg.Count -gt 1 -and $msg[0] -match '^Merge pull request (#\d+)') { $changed = "$(($msg | Select-Object -Skip 1) -join "`n") ($($Matches[1]))" }
+          else { $changed = $msg -join "`n" }
+          $changed = ($changed -split "`n" | Where-Object { $_ -notmatch '^(Co-Authored-By|Claude-Session):' }) -join "`n"
           @"
+          ## What's changed
+
+          $changed
+
+          Photo Studio installs this itself: **Settings → Updates** (it also checks every hour).
+          Full history: [CHANGELOG.md](https://github.com/$env:GITHUB_REPOSITORY/blob/$tag/CHANGELOG.md).
+
           ## Download and run
 
           In Command Prompt or PowerShell (Start → type *cmd* → Enter), paste this and press Enter:
@@ -127,16 +182,16 @@ jobs:
           Or by hand: download **$zip** below, right-click it → **Properties** → tick **Unblock** → **OK**,
           **Extract All…** somewhere permanent, and double-click **Photo Studio.exe** in the folder.
 
-          Nothing is installed. Your photos and settings are kept in ``%LOCALAPPDATA%\Photo Studio``, so to update,
-          quit Photo Studio from the tray icon and replace the folder.
-
-          What's new: see [CHANGELOG.md](https://github.com/$env:GITHUB_REPOSITORY/blob/$tag/CHANGELOG.md).
+          Nothing is installed. Your photos and settings are kept in ``%LOCALAPPDATA%\Photo Studio``, never in
+          the app folder, so updates don't touch them.
           "@ | Set-Content release-notes.md
           # Published on GitHub already (the usual way): attach the ZIP. Otherwise create the release.
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag $zip --clobber
             if (-not (gh release view $tag --json body --jq .body)) { gh release edit $tag --notes-file release-notes.md }
+          } elseif ($auto) {
+            gh release create $tag $zip --title "Photo Studio $tag" --notes-file release-notes.md --target $env:GITHUB_SHA --latest
           } else {
             gh release create $tag $zip --title "Photo Studio $tag" --notes-file release-notes.md --verify-tag
           }

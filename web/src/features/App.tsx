@@ -1,23 +1,29 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { APP_VERSION, MAX_ACTIVE_PHOTOS } from '../../../shared/constants';
 import { Button, Icon, IconButton, errMsg, useOnline, useToast } from '../components/ui';
 import { downloadTicket, get, money, post } from '../lib/api';
-import { useBootstrap, useGalleries, useInvalidate, usePending, usePeople, usePhotos, useUiState } from '../lib/queries';
+import { useBootstrap, useGalleries, useInvalidate, usePending, usePeople, usePhotos, useUiState, useUpdates } from '../lib/queries';
 import { FinishedPage } from './Finished';
 import { GalleryPage } from './Gallery';
 import { LibraryPage } from './Library';
 import { Loupe } from './Loupe';
 import { NewGalleryDialog } from './NewGallery';
 import { PeoplePage } from './People';
-import { SettingsPage } from './Settings';
+import { SettingsModal } from './Settings';
 
 export function App() {
   const [railOpen, setRailOpen] = useState(false);
   const [newGallery, setNewGallery] = useState(false);
   const loc = useLocation();
+  const nav = useNavigate();
   const boot = useBootstrap();
+  // Settings opens as a pop-up over the page you were on; that page stays (blurred) behind it.
+  const isSettings = loc.pathname === '/settings' || loc.pathname.startsWith('/settings/');
+  const behind = useRef('/library');
+  if (!isSettings) behind.current = loc.pathname + loc.search;
+  const closeSettings = useCallback(() => nav(behind.current), [nav]);
   const online = useOnline();
   useEffect(() => setRailOpen(false), [loc.pathname]);
   useEffect(() => {
@@ -39,7 +45,7 @@ export function App() {
               This month's spending cap is reached, so new paid requests are blocked. <Link to="/settings/spending">Change the cap</Link>
             </div>
           )}
-          <Routes>
+          <Routes location={isSettings ? behind.current : loc}>
             <Route path="/" element={<Navigate to="/library" replace />} />
             <Route path="/library" element={<LibraryPage />} />
             <Route path="/library/:photoId" element={<LibraryPage />} />
@@ -50,13 +56,17 @@ export function App() {
             <Route path="/people/:personId" element={<PeoplePage />} />
             <Route path="/finished" element={<FinishedPage />} />
             <Route path="/finished/:finishedId" element={<FinishedPage />} />
-            <Route path="/settings" element={<Navigate to="/settings/engines" replace />} />
-            <Route path="/settings/:tab" element={<SettingsPage />} />
             <Route path="/review/:candidateId" element={<><LibraryOrBlank /><Loupe /></>} />
             <Route path="*" element={<Navigate to="/library" replace />} />
           </Routes>
         </main>
       </div>
+      {isSettings && (
+        <Routes>
+          <Route path="/settings" element={<Navigate to="/settings/engines" replace />} />
+          <Route path="/settings/:tab" element={<SettingsModal onClose={closeSettings} />} />
+        </Routes>
+      )}
       {newGallery && <NewGalleryDialog onClose={() => setNewGallery(false)} />}
     </div>
   );
@@ -69,6 +79,7 @@ function LibraryOrBlank() {
 function Header({ onMenu, railOpen }: { onMenu: () => void; railOpen: boolean }) {
   const boot = useBootstrap();
   const toast = useToast();
+  const updates = useUpdates();
   const b = boot.data;
   return (
     <header className="header">
@@ -78,6 +89,11 @@ function Header({ onMenu, railOpen }: { onMenu: () => void; railOpen: boolean })
       <Link to="/library" className="brand">
         Photo Studio <span className="version">v{APP_VERSION}</span>
       </Link>
+      {updates.data?.status === 'ready' && updates.data.canInstall && (
+        <Link to="/settings/updates" className="update-pill" title={`Photo Studio ${updates.data.latest} is ready to install`}>
+          Update ready
+        </Link>
+      )}
       <div className="spacer" />
       <div className="header-stat">
         <Link to="/finished" style={{ color: 'inherit' }}>
