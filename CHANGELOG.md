@@ -9,8 +9,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 - **One line to download and start it** in PowerShell:
-  `irm https://raw.githubusercontent.com/granterogers/photo-studio/main/install.ps1 | iex`. Run it again to
-  update. Adds Start menu and desktop shortcuts; no administrator rights.
+  `irm https://raw.githubusercontent.com/granterogers/photo-studio/main/install.ps1 | iex`. It puts a
+  Photo Studio folder where you run it, with no shortcuts; run it again to update.
 - **New gallery from a prompt.** Paste one prompt: a numbered list becomes one photo per item (name, tall,
   wide or square, and "no people" read from each item); otherwise choose how many photos. Lines meant for a
   chat assistant ("one at a time", "wait for next") are left out, and shown. The photos start straight away

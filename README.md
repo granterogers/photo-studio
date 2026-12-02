@@ -93,9 +93,11 @@ You need Windows 10 or 11 (64-bit) and a browser (Edge is fine). Nothing is regi
    irm https://raw.githubusercontent.com/granterogers/photo-studio/main/install.ps1 | iex
    ```
 
-   It downloads the latest release (about 220 MB) to `%LOCALAPPDATA%\Programs\Photo Studio`, adds Photo
-   Studio to the Start menu and the desktop, and starts it. No administrator rights; nothing is registered
-   with Windows. **Run the same line again to update.** ([What the script does](install.ps1).)
+   It downloads the latest release (about 220 MB) into a **Photo Studio** folder in the folder PowerShell
+   is in (normally `C:\Users\<you>`; type `cd Documents` first to put it there instead), and starts it. No
+   shortcuts, no administrator rights, nothing registered with Windows. Next time, open that folder and
+   double-click **Photo Studio.exe**. **To update, run the same line again from the same place.**
+   ([What the script does](install.ps1).)
 2. The studio opens in your browser at `http://localhost:8080`. If Windows says *"Windows protected your
    PC"*, click **More info → Run anyway** (it isn't code-signed; certificates cost money every year).
 3. Prefer doing it by hand? Download the **Photo-Studio-Windows** ZIP from
@@ -273,8 +275,8 @@ The Photo Studio folder you unzipped holds only the program; it's never written 
 
 - **Update**: quit Photo Studio from the tray, then run the same PowerShell line again. (By hand: replace
   the Photo Studio folder with the newer ZIP's.) Your photos and settings are elsewhere and are kept.
-- **Remove**: quit it, delete `%LOCALAPPDATA%\Programs\Photo Studio` and the two Photo Studio shortcuts
-  (Start menu and desktop). Your data stays in `%LOCALAPPDATA%\Photo Studio` until you delete that too.
+- **Remove**: quit it and delete the Photo Studio folder. Your data stays in `%LOCALAPPDATA%\Photo Studio`
+  until you delete that too.
 
 ## FAQ
 

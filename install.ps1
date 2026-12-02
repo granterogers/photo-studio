@@ -2,13 +2,14 @@
 #
 #   irm https://raw.githubusercontent.com/granterogers/photo-studio/main/install.ps1 | iex
 #
-# What it does: downloads the latest release ZIP from GitHub, unpacks it to
-# %LOCALAPPDATA%\Programs\Photo Studio, adds Photo Studio to the Start menu and the desktop, and starts
-# it. Nothing is registered with Windows and no administrator rights are needed. Run it again to update.
-# Your photos and settings live in %LOCALAPPDATA%\Photo Studio and are never touched by this script.
+# What it does: downloads the latest release ZIP from GitHub into a "Photo Studio" folder in the folder
+# you run it from, and starts it. No shortcuts, nothing registered with Windows, no administrator rights.
+# To update, run it again from the same place. Your photos and settings live in
+# %LOCALAPPDATA%\Photo Studio and are never touched by this script.
 #
-# For testing: $env:PHOTO_STUDIO_ZIP = a local ZIP to use instead of downloading;
-#              $env:PHOTO_STUDIO_NO_START = '1' to skip starting it.
+# Options: $env:PHOTO_STUDIO_DIR = the folder to put "Photo Studio" in (default: the current folder);
+#          $env:PHOTO_STUDIO_ZIP = a local ZIP to use instead of downloading (testing);
+#          $env:PHOTO_STUDIO_NO_START = '1' to skip starting it.
 
 & {
   $ErrorActionPreference = 'Stop'
@@ -16,7 +17,9 @@
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
   $repo = 'granterogers/photo-studio'
-  $parent = Join-Path $env:LOCALAPPDATA 'Programs'
+  $parent = if ($env:PHOTO_STUDIO_DIR) { $env:PHOTO_STUDIO_DIR } else { (Get-Location).ProviderPath }
+  # PowerShell opened as administrator starts in C:\Windows\System32: use the user folder instead.
+  if ($parent.StartsWith($env:SystemRoot, [StringComparison]::OrdinalIgnoreCase)) { $parent = $HOME }
   $dest = Join-Path $parent 'Photo Studio'
   $exe = Join-Path $dest 'Photo Studio.exe'
   $versionFile = Join-Path $dest 'version.txt'
@@ -86,17 +89,8 @@
       if (Test-Path $work) { Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
     }
 
-    # Start menu and desktop shortcuts
-    $shell = New-Object -ComObject WScript.Shell
-    foreach ($dir in @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop'))) {
-      if (-not $dir) { continue }
-      $link = $shell.CreateShortcut((Join-Path $dir 'Photo Studio.lnk'))
-      $link.TargetPath = $exe
-      $link.WorkingDirectory = $dest
-      $link.Description = 'Photo Studio'
-      $link.Save()
-    }
-    Say "Photo Studio $tag is ready in $dest (also in the Start menu and on the desktop)." Green
+    Say "Photo Studio $tag is ready in: $dest" Green
+    Say 'Next time, open that folder and double-click Photo Studio.exe.'
   }
 
   if ($env:PHOTO_STUDIO_NO_START -ne '1') {
