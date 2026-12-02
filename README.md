@@ -86,14 +86,14 @@ Every screen in every state, at 390, 1440 and 2560 pixels wide: [docs/screenshot
 
 You need Windows 10 or 11 (64-bit) and a browser (Edge is fine). Nothing is registered with Windows.
 
-1. **Download and start it** with one line. Open **PowerShell** (Start → type *PowerShell* → Enter), paste
-   this and press Enter:
+1. **Download and start it** with one line. Open **Command Prompt** or **PowerShell** (Start → type *cmd*
+   or *PowerShell* → Enter), paste this and press Enter:
 
-   ```powershell
-   irm https://raw.githubusercontent.com/granterogers/photo-studio/main/install.ps1 | iex
+   ```
+   powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/granterogers/photo-studio/main/install.ps1 | iex"
    ```
 
-   It downloads the latest release (about 220 MB) into a **Photo Studio** folder in the folder PowerShell
+   It downloads the latest release (about 220 MB) into a **Photo Studio** folder in the folder the window
    is in (normally `C:\Users\<you>`; type `cd Documents` first to put it there instead), and starts it. No
    shortcuts, no administrator rights, nothing registered with Windows. Next time, open that folder and
    double-click **Photo Studio.exe**. **To update, run the same line again from the same place.**
