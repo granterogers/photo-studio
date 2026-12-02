@@ -45,10 +45,11 @@ export async function migrate(dir = process.env.MIGRATIONS_DIR ?? join(here, 'mi
         throw new Error(`Migration ${f} failed: ${(e as Error).message}`);
       }
     }
-    await client.query(
-      `insert into studio.owner (id, email) values (true, $1) on conflict (id) do update set email = excluded.email`,
-      [config().ALLOWED_EMAIL.toLowerCase()],
-    );
+    // The owner for row-level security: ALLOWED_EMAIL, or (desktop app) the account's own email.
+    const owner = config().ALLOWED_EMAIL.toLowerCase() || (await client.query('select email from studio.auth_account where id = 1')).rows[0]?.email;
+    if (owner) {
+      await client.query(`insert into studio.owner (id, email) values (true, $1) on conflict (id) do update set email = excluded.email`, [owner.toLowerCase()]);
+    }
   } finally {
     await client.query('select pg_advisory_unlock(hashtext($1))', ['photo-studio-migrate']).catch(() => {});
     client.release();

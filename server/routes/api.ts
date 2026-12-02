@@ -331,7 +331,7 @@ export async function apiRoutes(app: FastifyInstance) {
   app.get('/api/scorecard', async () => ({ engines: (await scorecard()).map((r) => ({ ...r, engine_label: jobs.engineLabel(r.engine_id) })) }));
 
   app.get('/api/security', async (req) => ({
-    allowedEmail: config().ALLOWED_EMAIL,
+    allowedEmail: config().ALLOWED_EMAIL || req.principal!.email,
     mfaRequired: config().REQUIRE_MFA,
     mfa: await mfaFactors(),
     currentSessionId: req.principal!.sessionId,

@@ -54,16 +54,32 @@ async function loop() {
   }
 }
 
-for (const sig of ['SIGTERM', 'SIGINT'] as const) {
-  process.on(sig, async () => {
-    if (stopping) return;
-    stopping = true;
+async function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  // Whatever happens below (e.g. the log pipe is gone because the desktop app crashed), exit.
+  setTimeout(() => process.exit(0), 30_000);
+  try {
     log.info('stopping: finishing in-flight jobs');
+  } catch {
+    /* log destination gone */
+  }
+  try {
     await Promise.race([Promise.allSettled([...running]), new Promise((r) => setTimeout(r, 25_000))]);
     await lockClient.end().catch(() => {});
     await closeDb();
+  } finally {
     process.exit(0);
-  });
+  }
+}
+// A closed log pipe must not keep the worker alive or crash it mid-job.
+process.stdout.on('error', () => {});
+process.stderr.on('error', () => {});
+for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, shutdown);
+// Started by the desktop app: stop when it asks, or when it has gone away (so nothing is left running).
+if (process.send) {
+  process.on('message', (m) => m === 'shutdown' && void shutdown());
+  process.on('disconnect', () => void shutdown());
 }
 
 await loop();

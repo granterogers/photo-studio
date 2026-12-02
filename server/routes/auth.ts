@@ -1,7 +1,7 @@
 // Sign-in routes. Everything else under /api requires a full (aal2) session; see app.ts.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { config } from '../config';
-import { beginEnrollment, endSession, SESSION_COOKIE, signIn, stage, verifyTotp } from '../auth/account';
+import { beginEnrollment, endSession, resetSignIn, SESSION_COOKIE, setupAccount, signIn, stage, verifyTotp } from '../auth/account';
 
 export function readToken(req: FastifyRequest): string | undefined {
   const h = req.headers.authorization;
@@ -39,6 +39,19 @@ export async function authRoutes(app: FastifyInstance) {
     const r = await signIn(String(b.email ?? ''), String(b.password ?? ''), meta(req));
     setCookie(req, reply, r.token);
     return { stage: r.next };
+  });
+
+  app.post('/api/auth/setup', async (req, reply) => {
+    const b = body(req);
+    const r = await setupAccount(String(b.setupToken ?? ''), String(b.email ?? ''), String(b.password ?? ''), meta(req));
+    setCookie(req, reply, r.token);
+    return { stage: 'mfa-enroll' };
+  });
+
+  app.post('/api/auth/reset', async (req, reply) => {
+    await resetSignIn(String(body(req).setupToken ?? ''));
+    setCookie(req, reply, null);
+    return { ok: true };
   });
 
   app.post('/api/auth/authenticator', async (req) => beginEnrollment(readToken(req)));

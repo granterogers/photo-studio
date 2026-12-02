@@ -1,0 +1,59 @@
+name: Windows app
+# Builds the Photo Studio installer on a Windows machine, installs it silently, checks that the
+# installed app starts its database, server and worker, and keeps the installer as a download.
+on:
+  push:
+    branches: [main, 'claude/**']
+  workflow_dispatch:
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+
+      # Postgres for Windows needs Microsoft's Visual C++ runtime. Ship it next to Postgres (app-local
+      # deployment of these redistributable files) so the app never depends on it being installed.
+      - name: Bundle the Visual C++ runtime with Postgres
+        shell: pwsh
+        run: |
+          $bin = "node_modules/@embedded-postgres/windows-x64/native/bin"
+          foreach ($f in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
+            Copy-Item "$env:WINDIR\System32\$f" $bin -ErrorAction Stop
+          }
+
+      - run: npm run build
+      - run: npx electron-builder --win --x64 --publish never
+
+      - name: Install silently and start the installed app (self-test)
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem release -Filter 'Photo-Studio-Setup-*.exe' | Select-Object -First 1
+          Write-Host "Installer: $($setup.Name) ($([math]::Round($setup.Length / 1MB)) MB)"
+          Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\Photo Studio\Photo Studio.exe'
+          if (-not (Test-Path $exe)) { throw "Not installed at $exe" }
+          $env:PHOTO_STUDIO_DATA_DIR = Join-Path $env:RUNNER_TEMP 'Photo Studio data'
+          foreach ($run in 'first start (creates the database)', 'second start (existing database)') {
+            Write-Host "== $run"
+            $p = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -Wait -PassThru -RedirectStandardOutput out.txt -RedirectStandardError err.txt
+            Get-Content out.txt | Select-String 'SMOKE'
+            if ($p.ExitCode -ne 0) {
+              Get-Content err.txt -Tail 20
+              Get-ChildItem (Join-Path $env:PHOTO_STUDIO_DATA_DIR 'logs') | ForEach-Object { Write-Host "== $($_.Name)"; Get-Content $_.FullName -Tail 40 }
+              throw "Self-test failed ($run), exit code $($p.ExitCode)"
+            }
+          }
+          $left = Get-Process | Where-Object { $_.Path -like '*Photo Studio*' -or $_.ProcessName -eq 'postgres' }
+          if ($left) { $left | Format-Table Id, ProcessName, Path; throw 'Processes were left running after quitting' }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Photo-Studio-Setup
+          path: release/Photo-Studio-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 30

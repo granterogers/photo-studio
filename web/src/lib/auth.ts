@@ -6,7 +6,29 @@ export interface AuthState {
   stage: Exclude<AuthStage, 'loading' | 'error'>;
   requireMfa: boolean;
   setupNeeded: boolean;
+  setupInApp: boolean;
 }
+
+// The desktop app opens its window at /#setup=<token>. Keep the token for this window only and remove
+// it from the address bar. It only lets this window create the account on first run.
+const SETUP_KEY = 'ps-setup-token';
+try {
+  const m = /^#setup=([\w-]+)$/.exec(window.location.hash);
+  if (m) {
+    sessionStorage.setItem(SETUP_KEY, m[1]);
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
+} catch {
+  /* storage unavailable */
+}
+const setupToken = () => {
+  try {
+    return sessionStorage.getItem(SETUP_KEY) ?? '';
+  } catch {
+    return '';
+  }
+};
+export const canSetUpHere = () => !!setupToken();
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   let res: Response;
@@ -30,3 +52,4 @@ export const signIn = (email: string, password: string) => call<{ stage: AuthSta
 export const startAuthenticator = () => call<{ qr: string; secret: string }>('/api/auth/authenticator', {});
 export const verifyCode = (code: string) => call<{ stage: 'ready' }>('/api/auth/verify', { code });
 export const signOut = () => call<{ ok: true }>('/api/auth/sign-out', {}).catch(() => null);
+export const setupAccount = (email: string, password: string) => call<{ stage: 'mfa-enroll' }>('/api/auth/setup', { setupToken: setupToken(), email, password });

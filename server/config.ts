@@ -16,8 +16,16 @@ const schema = z.object({
   DATABASE_SSL: bool,
 
 
-  /** The only email address that may use the app. */
-  ALLOWED_EMAIL: z.string().email(),
+  /**
+   * The only email address that may use the app. Optional in the desktop app, where the account is
+   * created in the window on first run and its email is the one allowed.
+   */
+  ALLOWED_EMAIL: z.union([z.literal(''), z.string().email()]).default(''),
+  /**
+   * Desktop app only: a secret the app's own window holds, allowing first-run account creation and
+   * "Reset sign-in" from the tray. Without it, the account can only be set from the command line.
+   */
+  SETUP_TOKEN: z.string().default(''),
   /** Set to 0 only for local development without an authenticator app. */
   REQUIRE_MFA: z
     .string()

@@ -32,6 +32,7 @@ try {
   let password = process.env.PHOTO_STUDIO_PASSWORD ?? '';
   if (!password) {
     if (!stdin.isTTY) throw new Error('Run this in a terminal (with docker: docker compose exec -it app node dist/create-user.js).');
+    if (!cfg.ALLOWED_EMAIL) throw new Error('Set ALLOWED_EMAIL in .env first.');
     console.log(`Setting the password for ${cfg.ALLOWED_EMAIL} (at least ${MIN_PASSWORD_LENGTH} characters; a passphrase from your password manager is ideal).`);
     password = await askHidden('Password: ');
     const again = await askHidden('Same password again: ');

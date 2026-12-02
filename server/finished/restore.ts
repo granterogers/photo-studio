@@ -43,7 +43,9 @@ export async function restoreWorkspace(file: string, { force = false } = {}) {
   const existing = await one(db(), 'select count(*)::int as n from studio.photos');
   if (existing.n > 0 && !force) throw new Error('This deployment already has photos. Restore into a fresh database, or pass --force to add to it.');
 
-  const zip = await openZip(file);
+  const zip = await openZip(file).catch(() => {
+    throw new Error("That file isn't a ZIP file, or it's incomplete. Use the ZIP from Settings → Storage & backup → Export workspace.");
+  });
   const all = await entries(zip);
   const dbEntry = all.find((e) => e.fileName === 'db.json');
   if (!dbEntry) throw new Error('db.json is missing: this is not a Photo Studio export.');

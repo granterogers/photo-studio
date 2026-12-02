@@ -5,94 +5,106 @@ You upload real photos, approve the ones that look like you, and generate new im
 engines, side by side. Nothing is approved by software: you decide in the **Likeness Loupe**, and every
 approved image is kept byte for byte in your finished library.
 
-**It runs on your own Windows PC, for free.** No hosting, no cloud database, no accounts with web services
-beyond the image providers you choose: Docker runs the app and its database on your PC, and every photo
-stays in a folder on your disk. The only thing that costs money is each image you choose to generate,
-paid to that image provider. Opening it from your phone is optional (Tailscale, free).
+**It's a Windows app.** Install it like any other program and open it from the Start menu or the desktop
+icon. Its database, server and generation worker run in the background inside the app; there's nothing
+else to install, no commands to type, no hosting and no cloud database. Every photo stays in a folder on
+your PC. The only thing that costs money is each image you choose to generate, paid to that image provider.
 
 ### What connects to the internet
 
 | What | When | Why |
 | --- | --- | --- |
 | The image provider you choose (OpenAI, Google, Black Forest Labs, fal.ai) | Only when you press a paid button or **Test key** | Generation. Your selected photos and the prompt go to that one provider. |
-| Docker Hub, npm, GitHub | Installing and updating | Downloading the app's building blocks and code. Nothing of yours is sent. |
+| GitHub | When you download the installer | Getting the app. Nothing of yours is sent. |
 | Tailscale (optional) | If you set up phone access | A private link between your own devices. |
 
-Nothing else: no hosting, no analytics, no email, no cloud storage. The app's own code contacts only the
-providers' API addresses (checked: `server/engines/*.ts` holds the only external addresses).
+Nothing else: no hosting, no analytics, no email, no cloud storage, no automatic updates. The app's own
+code contacts only the providers' API addresses (checked: `server/engines/*.ts` holds the only external
+addresses).
 
-Version 1.0.0 · TypeScript · React (Vite) + Fastify · Postgres · Docker Compose.
+Version 1.0.0 · TypeScript · React (Vite) + Fastify · Postgres (built in) · Electron for the Windows app.
 
 ![Gallery](docs/screenshots/07-gallery-1440.png)
 
-- [Run it on your Windows PC](#run-it-on-your-windows-pc)
-- [Optional: open it from your phone (Tailscale)](#open-it-from-your-phone-tailscale)
-- [Keep it running, update it](#keep-it-running-update-it)
-- [Optional: an always-on free server](#optional-an-always-on-free-server)
-- [Settings (.env)](#settings-env)
+- [Install it on Windows](#install-it-on-windows)
+- [Using it day to day](#using-it-day-to-day)
+- [Choosing an image engine](#choosing-an-image-engine)
+- [Optional: open it from your phone (Tailscale)](#optional-open-it-from-your-phone-tailscale)
+- [Update or uninstall](#update-or-uninstall)
 - [What it costs](#what-it-costs)
 - [Where images are stored](#where-images-are-stored)
 - [Download, export, back up and restore](#download-export-back-up-and-restore)
 - [Engines: adding one, updating a retired model ID](#engines)
 - [Cost model per engine](#cost-model-per-engine)
 - [Privacy and sign-in](#privacy-and-sign-in)
+- [Alternative: run it on a server with Docker](#alternative-run-it-on-a-server-with-docker)
 - [Development and tests](#development-and-tests)
 - [Decisions](#decisions)
 - [Screenshots](#screenshots)
 
 ---
 
-## Run it on your Windows PC
+## Install it on Windows
 
-You need, all free:
+You need Windows 10 or 11 (64-bit) and an **authenticator app** on your phone (Google Authenticator,
+Microsoft Authenticator, 1Password…).
 
-1. **Docker Desktop** (docker.com; free for personal use). Install, start it, and let it finish starting.
-2. **Git** (git-scm.com), to download the code.
-3. **An authenticator app** on your phone (Google Authenticator, Microsoft Authenticator, 1Password…).
+1. **Download the installer.** On GitHub, open this repository → **Actions** → **Windows app** → the
+   newest run with a green tick → **Artifacts** → **Photo-Studio-Setup**. You get a ZIP; inside it is
+   `Photo-Studio-Setup-1.0.0.exe` (about 150 MB). Every installer there has been installed and started
+   automatically on a clean Windows machine before it's offered.
+2. **Run it.** The installer isn't code-signed (a certificate costs money every year), so Windows shows
+   **"Windows protected your PC"**. Click **More info → Run anyway**. It installs for your Windows account
+   only (no administrator prompt) and puts **Photo Studio** on the desktop and in the Start menu.
+3. **Create your sign-in.** Photo Studio opens on **Welcome to Photo Studio**. Enter your email address
+   (it's your username; nothing is ever emailed) and a password of 12 or more characters.
+4. **Add your authenticator.** Scan the QR code with your authenticator app and type the 6-digit code.
+5. **Add API keys** for the engines you want in **Settings → API keys**, then add your real photos under
+   **Core photos**.
 
-Then in **PowerShell**:
+The first start takes a little longer while the database is created. You can only create the account in
+the Photo Studio window on your PC itself, never from a browser or another device.
 
-```powershell
-git clone https://github.com/granterogers/photo-studio.git
-cd photo-studio
-copy .env.example .env
-notepad .env
-```
+![First start: Welcome to Photo Studio](docs/screenshots/desktop-welcome.png)
 
-Make two random keys (the first line is `MASTER_KEY`, the second `POSTGRES_PASSWORD`):
+## Using it day to day
 
-```powershell
-docker run --rm node:22-alpine node -e "const c=require('crypto');console.log(c.randomBytes(32).toString('base64'));console.log(c.randomBytes(24).toString('hex'))"
-```
+- **Open it** from the desktop icon or Start menu. If it's already running, that brings its window back.
+- **Closing the window doesn't stop it**: Photo Studio keeps running in the system tray (bottom-right, by
+  the clock; it may be under the **^**), so generations you started can finish. Click the tray icon to
+  open the window again.
+- **Right-click the tray icon** for:
+  - **Open Photo Studio**
+  - **Open the folder with your images**
+  - **Start Photo Studio when I sign in to Windows**: it then starts quietly in the tray at sign-in
+  - **Restore from an export…** (see [back up and restore](#download-export-back-up-and-restore))
+  - **Reset sign-in…**: if you forget your password or lose your authenticator. Removes the password and
+    authenticator and signs out every device, then you create a new sign-in in the window. Your photos,
+    galleries, keys and settings are kept.
+  - **Open log folder**, for troubleshooting
+  - **Quit Photo Studio**. If images are still being generated it asks first: quitting then means the
+    result can't be collected (it's marked **Status unknown** and never sent again automatically).
+- **Jobs survive restarts.** Anything queued carries on the next time Photo Studio runs.
 
-In `.env`, set:
+## Choosing an image engine
 
-| Setting | Value |
-| --- | --- |
-| `ALLOWED_EMAIL` | your email address (it's your username; no email is ever sent) |
-| `MASTER_KEY` | the first line. **Save a copy in your password manager.** |
-| `POSTGRES_PASSWORD` | the second line |
+Engine choice is built into the app; there's nothing to configure outside it.
 
-Leave everything else as it is. Then:
+- **Default engine**: **Settings → Engines → Default engine**. New shots start with it.
+- **Per shot**: every shot has an **Engine** menu; change it any time before generating.
+- **Compare engines**: on a shot, **Compare engines** sends the same prompt and photos to two to five
+  engines at once (with the total estimate shown first), and the loupe shows the results side by side.
+- **Switch engines on or off** in **Settings → Engines**; each also has its model ID, quality, how many
+  requests it runs at once, an optional prompt adapter and its prices.
 
-```powershell
-docker compose up -d --build                          # first time: builds the app (a few minutes)
-docker compose exec -it app node dist/create-user.js  # choose your password (12+ characters)
-```
+Included: OpenAI GPT Image 2.6, Nano Banana Pro, Nano Banana 2.1 (Google), FLUX 3 Image (Black Forest Labs)
+and Seedream 5 Pro (fal.ai). Each needs that provider's API key. Details in [Engines](#engines).
 
-Open **http://localhost:8080**, sign in with your email and password, scan the QR code with your
-authenticator app and type the 6-digit code. You're in. Add your API keys in **Settings → API keys**.
+![Settings → Engines in the Windows app](docs/screenshots/desktop-engines.png)
 
-**From then on**, double-click **`windows\Start Photo Studio.cmd`**: it starts Docker Desktop if needed,
-starts Photo Studio and opens it in your browser. Right-click it → **Send to → Desktop (create shortcut)**
-for a desktop icon. `Stop Photo Studio.cmd` stops it; `Update Photo Studio.cmd` installs a newer version.
+## Optional: open it from your phone (Tailscale)
 
-Forgot your password? Run the `create-user` command again. It sets a new password, removes the
-authenticator (you scan a new QR code at the next sign-in) and signs out every device.
-
-## Open it from your phone (Tailscale)
-
-Optional. Skip this if you only use Photo Studio on the PC.
+Skip this if you only use Photo Studio on the PC.
 
 Photo Studio only listens on your PC; nothing on the internet can reach it. To use it from your phone or
 laptop, use **Tailscale**, a free private network between your own devices (the free Personal plan is
@@ -102,69 +114,30 @@ enough).
 2. Install the Tailscale app on your phone and sign in with the **same account**.
 3. On the PC, in PowerShell: `tailscale serve --bg 8080`. The first time, it asks you to turn on HTTPS for
    your tailnet; follow the link it prints. It then shows your address, like
-   `https://my-pc.tail1234.ts.net`. (If your Tailscale version's command differs, see `tailscale serve --help`.)
-4. Put that address in `.env` as `APP_URL`, then run `docker compose up -d` so the app picks it up.
+   `https://my-pc.tail1234.ts.net`.
+4. So that **Copy link** gives that address: quit Photo Studio, open `%LOCALAPPDATA%\Photo Studio\settings.json`
+   in Notepad, add a line `"appUrl": "https://my-pc.tail1234.ts.net",` after the first `{`, save, and
+   start Photo Studio again.
 5. On your phone (with Tailscale switched on), open that address and sign in. Add it to your home screen.
 
-Only devices signed in to your Tailscale account can open it. Don't use **Tailscale Funnel** for this: that
-would put the app on the public internet.
+Photo Studio uses port 8080 unless something else has it; `settings.json` shows the port it chose (`"port"`).
+Only devices signed in to your Tailscale account can open it, and only while the PC is on and Photo Studio
+is running (turn on **Start Photo Studio when I sign in to Windows**, and set Windows not to sleep while
+plugged in). Don't use **Tailscale Funnel**: that would put the app on the public internet.
 
-## Keep it running, update it
+## Update or uninstall
 
-- Photo Studio is available whenever your PC is on and awake. In Docker Desktop → Settings → General, turn
-  on **Start Docker Desktop when you sign in**; the app containers restart by themselves after that. If
-  you want to use it from your phone while away, set Windows not to sleep while plugged in.
-- Generation jobs survive restarts: anything queued continues when the PC comes back; a request that was
-  mid-flight is marked **Status unknown** and is never resent automatically.
-- **Start / Stop / Update**: the three files in the `windows` folder, or in PowerShell
-  `docker compose up -d`, `docker compose stop`, and `git pull` then `docker compose up -d --build`.
-  Your photos and settings are kept in every case.
-
-## Optional: an always-on free server
-
-Not needed for normal use; this is only for using Photo Studio while your PC is off. It adds an external
-service (a cloud server), so skip it if you'd rather keep everything on your PC.
-
-If you want it reachable while your PC is off, the same setup runs on a free Linux server. The most
-generous option is **Oracle Cloud's Always Free** tier (an Arm VM; Oracle reportedly reduced it to
-2 cores / 12 GB RAM in June 2026, which is still plenty, plus 200 GB of disk). Caveats: sign-up asks for a
-card to verify identity (Always Free resources aren't charged), Oracle may reclaim VMs it considers idle,
-and you look after the server's updates yourself. Steps, once you have an Ubuntu VM:
-
-```bash
-curl -fsSL https://get.docker.com | sh                # Docker
-curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up   # same Tailscale account as your phone
-git clone https://github.com/granterogers/photo-studio.git && cd photo-studio
-cp .env.example .env && nano .env                      # same settings; keys: openssl rand -base64 32 / openssl rand -hex 24
-mkdir -p data && sudo chown 10001:10001 data           # the app runs as user 10001
-sudo docker compose up -d --build
-sudo docker compose exec -it app node dist/create-user.js
-sudo tailscale serve --bg 8080                         # then set APP_URL and `sudo docker compose up -d`
-```
-
-Don't open port 8080 in the cloud firewall; Tailscale is the only way in.
-
-## Settings (.env)
-
-| Setting | Required | Meaning |
-| --- | --- | --- |
-| `ALLOWED_EMAIL` | yes | The only account. It's the sign-in username; nothing is emailed. |
-| `REQUIRE_MFA` | yes (`1`) | Authenticator-app code at every sign-in. |
-| `MASTER_KEY` | yes | 32 random bytes, base64. Encrypts API keys at rest (AES-256-GCM) and signs file links. Losing it means re-entering API keys. |
-| `POSTGRES_PASSWORD` | yes | Password for the bundled database (only reachable from this computer). |
-| `APP_URL` | yes | The address you open the app at (`http://localhost:8080`, or your Tailscale `https://…ts.net` address). Used for **Copy link** and published-image addresses. |
-| `DATA_DIR` | no | Folder for every image. Default `./data` inside the photo-studio folder. |
-| `DATABASE_URL`, `LOCAL_BLOB_DIR`, `UPLOAD_TMP_DIR` | dev only | Used by `npm run dev`; Docker sets its own. |
-| `ENGINE_TIMEOUT_MS` | no | Default 240000. After this a request is marked **Status unknown** (never resent automatically). |
-| `STORAGE_LIMIT_BYTES` | no | Disk space you're willing to use, for the usage bar in Settings. |
-| `ENABLE_STUB_ENGINES` | no | `0`. `1` adds free test engines (development only). |
-| `LOG_LEVEL` | no | `info`. Logs never contain keys, passwords, session tokens, signed links or image bytes. |
+- **Update**: wait until nothing is generating, quit Photo Studio from the tray, then download the newer
+  installer the same way and run it. Your photos, database and settings are kept. There are no automatic
+  updates.
+- **Uninstall**: Windows Settings → Apps → Photo Studio → Uninstall. Your data folder,
+  `%LOCALAPPDATA%\Photo Studio`, is **kept**; delete it yourself if you really want everything gone.
 
 ## What it costs
 
 | Item | Cost |
 | --- | --- |
-| Running the app (Docker Desktop, Postgres, Tailscale Personal) | **$0** |
+| The app, its built-in database, Tailscale Personal (optional) | **$0** |
 | Disk space | Your own. Generated PNGs at 2K are about 3–8 MB each; 1,000 images ≈ 5 GB. |
 | Image engines | Pay per image, from your own provider accounts (table below). 100 generations a month at the default engines is roughly **$5–15**. |
 
@@ -173,16 +146,23 @@ Every paid button shows an estimate before anything is sent, and an optional mon
 
 ## Where images are stored
 
-Everything is on the computer running Photo Studio, in `DATA_DIR` (default `photo-studio\data`):
+Everything is on your PC, in **`%LOCALAPPDATA%\Photo Studio`** (paste that into File Explorer's address
+bar, or use the tray's **Open the folder with your images**):
 
 | Kind | Folder | Notes |
 | --- | --- | --- |
-| Your uploaded photos (originals) | `data/blobs/originals` | Exact uploaded bytes, never overwritten or re-encoded. |
-| HEIC working copies, thumbnails, previews | `data/blobs/working` | Made with sharp for display. |
-| Generated candidates (every version) | `data/blobs/candidates` | Exact engine output. |
-| Approved images | `data/blobs/finished` | Byte-identical copy of the approved candidate, hash-verified. |
-| "Published" images | `data/blobs/public-website` | See note below. |
-| Settings, prompts, history, encrypted API keys | Docker volume `photo-studio_db` (Postgres) | Included in **Export workspace**. |
+| Your uploaded photos (originals) | `library\originals` | Exact uploaded bytes, never overwritten or re-encoded. |
+| HEIC working copies, thumbnails, previews | `library\working` | Made with sharp for display. |
+| Generated candidates (every version) | `library\candidates` | Exact engine output. |
+| Approved images | `library\finished` | Byte-identical copy of the approved candidate, hash-verified. |
+| "Published" images | `library\public-website` | See note below. |
+| Settings, prompts, history, encrypted API keys | `database` (Postgres) | Included in **Export workspace**. |
+| The app's own keys | `settings.json` | The database password and the key that encrypts your API keys, both encrypted by Windows for your Windows account only. |
+| Logs | `logs` | Never contain keys, passwords, session tokens, signed links or image bytes. |
+
+The program itself is in `%LOCALAPPDATA%\Programs\Photo Studio`; reinstalling or updating never touches
+your data folder. (With the Docker version, the same folders are under `data` and the database is the
+`photo-studio_db` volume.)
 
 Files are only ever served through links that are signed and expire. Generated images live in their own
 folders and tables and can never be added as likeness references (upload of an identical file is
@@ -204,21 +184,19 @@ upload the file to your website builder. The file is byte-identical to the appro
   authenticator are never included.
 
 **Back up** by keeping recent exports somewhere safe, e.g. a free OneDrive (5 GB) or Google Drive (15 GB)
-folder or an external drive. Copying the whole `data` folder as well is a good extra; files in it are
-never modified after they're written.
+folder or an external drive. Copying the `library` folder as well is a good extra; files in it are never
+modified after they're written.
 
-**Restore** onto a fresh install (new PC or server): set up as above, copy the export ZIP into the `data`
-folder, then:
-
-```powershell
-docker compose exec -it app node dist/restore.js /data/photo-studio-export.zip
-docker compose exec -it app node dist/create-user.js
-```
+**Moving to a new PC, or restoring**: use an export, not a copy of the whole data folder (`settings.json`
+can only be read by your Windows account on the PC that made it). Install Photo Studio on the new PC,
+create your sign-in, then right-click the tray icon → **Restore from an export…** and choose the ZIP. If the
+library already has photos, it asks before adding to it; nothing already there is changed.
 
 The restore checks every file against its recorded SHA-256, regenerates thumbnails and previews, and
 brings back any job that was still queued or running as **cancelled**, so a restore can never send a paid
-request. Then sign in, set up the authenticator, and add your API keys again. It refuses to run where
-photos already exist unless you add `--force`.
+request. Add your API keys again afterwards (they're never in an export). With the Docker version:
+`docker compose exec -it app node dist/restore.js /data/photo-studio-export.zip` (add `--force` to add to
+a library that already has photos).
 
 ## Engines
 
@@ -298,17 +276,61 @@ the server.
   bytes) and the prompt text go to the one engine you chose. For fal.ai the photos are first uploaded to
   fal's own file storage (that's how fal receives files), under fal's retention policy. Nothing else is
   sent anywhere: no analytics, no third-party scripts, fonts are bundled, and no email is ever sent.
-- **Who can get in**: one account (`ALLOWED_EMAIL`), its password and an authenticator-app code. There's
-  no sign-up page; the account exists only because you created it on the computer itself. Five wrong
+- **Who can get in**: one account, its password and an authenticator-app code. There's no sign-up page:
+  in the Windows app the account can only be created (or reset) from the Photo Studio window on the PC
+  itself, which holds a one-time key that changes every time the app starts; on a Docker server, only with
+  a command run on the server (`ALLOWED_EMAIL`). Five wrong
   passwords or codes lock sign-in for 15 minutes; a code can't be used twice. The app is only reachable
   from this computer and, through Tailscale, your own devices.
 - **Sessions**: an HttpOnly, SameSite=Strict cookie; 30 days, ended after 7 days unused. Requests that
   change anything must come from the app's own address. **Settings → Security** lists sessions and has
   **Sign out everywhere**.
 - **Passwords** are stored as scrypt hashes; the authenticator secret and API keys are encrypted with
-  AES-256-GCM using `MASTER_KEY`. API keys are decrypted only on the server at the moment of a request and
+  AES-256-GCM using a master key (in the Windows app, generated on first run and kept in `settings.json`,
+  itself encrypted by Windows for your account). API keys are decrypted only on the server at the moment of a request and
   are never sent to the browser, logged, exported or put in prompts.
 - The providers' own data policies apply to what you send them; check each account's settings.
+
+## Alternative: run it on a server with Docker
+
+Not needed for the Windows app. This is for running Photo Studio on an always-on Linux server (or with
+Docker Desktop), for example to use it from your phone while your PC is off. It's the same app, packaged as
+two containers: Postgres, and the app (server + worker).
+
+On any machine with Docker and Git:
+
+```bash
+git clone https://github.com/granterogers/photo-studio.git && cd photo-studio
+cp .env.example .env                                   # then edit it, see the table below
+mkdir -p data && sudo chown 10001:10001 data           # Linux only: the app runs as user 10001
+docker compose up -d --build                           # first time: builds the app (a few minutes)
+docker compose exec -it app node dist/create-user.js   # choose your password; run again to reset it
+```
+
+Make the two keys with `openssl rand -base64 32` (`MASTER_KEY`; keep a copy in your password manager) and
+`openssl rand -hex 24` (`POSTGRES_PASSWORD`). Open `http://localhost:8080` or, on a server, use Tailscale:
+`sudo tailscale serve --bg 8080`, then put the address it prints in `APP_URL` and run
+`docker compose up -d` again. Don't open port 8080 in a cloud firewall; Tailscale is the only way in.
+Update with `git pull` then `docker compose up -d --build`.
+
+A free always-on option is **Oracle Cloud's Always Free** tier (an Arm VM; reportedly 2 cores / 12 GB RAM
+since June 2026, plus 200 GB of disk). Caveats: sign-up asks for a card to verify identity (Always Free
+resources aren't charged), Oracle may reclaim VMs it considers idle, and you look after the server's updates
+yourself. It adds an external service, so skip it if you'd rather keep everything on your PC.
+
+| Setting (`.env`) | Required | Meaning |
+| --- | --- | --- |
+| `ALLOWED_EMAIL` | yes | The only account. It's the sign-in username; nothing is emailed. |
+| `REQUIRE_MFA` | yes (`1`) | Authenticator-app code at every sign-in. |
+| `MASTER_KEY` | yes | 32 random bytes, base64. Encrypts API keys at rest (AES-256-GCM) and signs file links. Losing it means re-entering API keys. |
+| `POSTGRES_PASSWORD` | yes | Password for the bundled database (only reachable from this computer). |
+| `APP_URL` | yes | The address you open the app at (`http://localhost:8080`, or your Tailscale `https://…ts.net` address). Used for **Copy link** and published-image addresses. |
+| `DATA_DIR` | no | Folder for every image. Default `./data` inside the photo-studio folder. |
+| `DATABASE_URL`, `LOCAL_BLOB_DIR`, `UPLOAD_TMP_DIR` | dev only | Used by `npm run dev`; Docker sets its own. |
+| `ENGINE_TIMEOUT_MS` | no | Default 240000. After this a request is marked **Status unknown** (never resent automatically). |
+| `STORAGE_LIMIT_BYTES` | no | Disk space you're willing to use, for the usage bar in Settings. |
+| `ENABLE_STUB_ENGINES` | no | `0`. `1` adds free test engines (development only). |
+| `LOG_LEVEL` | no | `info`. Logs never contain keys, passwords, session tokens, signed links or image bytes. |
 
 ## Development and tests
 
@@ -320,10 +342,16 @@ docker compose up -d db        # just the database, on 127.0.0.1:5432
 # in .env: put POSTGRES_PASSWORD into DATABASE_URL, and ENABLE_STUB_ENGINES=1 for free test engines
 npm run create-user
 npm run dev                    # API :8080, worker, web app with hot reload on http://localhost:5173
+npm run app                    # or: build and open the Windows app itself (Electron), with its own database
 ```
 
+The Windows installer is built by GitHub Actions (`.github/workflows/windows-app.yml`) on every push: it
+runs `npm run build` and `electron-builder --win`, installs the result silently on a clean Windows machine,
+starts it twice with `--smoke-test` (database, server, worker and page all checked, then a clean quit) and
+fails if any process is left running. `npm run dist:win` builds it locally on Windows.
+
 ```powershell
-npm test               # 52 unit and integration tests (needs Postgres; uses a separate photo_studio_test database)
+npm test               # 53 unit and integration tests (needs Postgres; uses a separate photo_studio_test database)
 npm run test:e2e       # browser tests: real sign-in, loupe keyboard and swipe, synchronized zoom, style suggestions
 npm run screenshots    # screenshot review at 390, 1440 and 2560 wide → docs/screenshots/
 ```
@@ -340,16 +368,17 @@ each, scored in the loupe) needs your photos and your authorisation to spend; it
 
 Choices the brief left open, and why.
 
-1. **Runs on your own computer, free.** Docker Compose with two containers (Postgres, and the app: API +
-   worker). The earlier Supabase + Railway deployment was replaced because both cost money beyond their
-   free tiers, which are too small for a photo library (Supabase Free: 1 GB of files, pauses when idle).
-   Free app hosts that sleep or lack a persistent disk can't run a background worker or keep images.
+1. **A Windows app on your own PC, free.** One installer; the app runs Postgres, the server and the worker
+   itself, in the background. The earlier Supabase + Railway deployment was replaced because both cost
+   money beyond their free tiers, which are too small for a photo library (Supabase Free: 1 GB of files,
+   pauses when idle), and you asked for everything to be local. A Docker Compose version of the same app
+   remains for an always-on server.
 2. **Tailscale for remote access**: private to your own devices, free, automatic HTTPS, no ports opened,
    nothing exposed to the internet. Oracle Cloud Always Free is documented as the always-on alternative.
 3. **Built-in sign-in** (password + authenticator app) instead of emailed magic links: no email service to
    set up or pay for, works offline. scrypt password hashes, TOTP (RFC 6238, ±30 s, no code reuse), lockout
-   after 5 failures, HttpOnly SameSite=Strict session cookie, origin check on every change. The password
-   can only be set or reset on the computer itself.
+   after 5 failures, HttpOnly SameSite=Strict session cookie, origin check on every change. The account
+   can only be created or reset on the computer itself (app window or server command line).
 4. **Files on disk** behind a storage interface (`server/storage`); links are HMAC-signed, expire, and are
    relative so they work at any address (localhost or Tailscale).
 5. **Job queue**: a Postgres table claimed with `FOR UPDATE SKIP LOCKED`. Jobs survive restarts; a job row
@@ -378,8 +407,33 @@ Choices the brief left open, and why.
 21. **Stub engines** exist only with `ENABLE_STUB_ENGINES=1`, for development and tests.
 22. **Screenshots** use generated placeholder portraits, never real photos.
 23. **Verified in the development container**: the Docker image was built and the Compose stack run end to
-    end (account created inside the container, sign-in with an authenticator code, upload, files written to
-    the data folder).
+    end, and the Windows app's own code (Electron, built-in Postgres, server, worker) was run on Linux:
+    first start, second start, recovery after being killed, account creation and authenticator in the
+    window, close-to-tray, restore. The Windows build itself is verified by the GitHub Actions run above.
+24. **Electron** for the Windows app: the studio is already a web app, so Electron shows it in its own
+    window and runs the existing server and worker as background processes (`ELECTRON_RUN_AS_NODE`), with
+    no second copy of the UI. The window is sandboxed; links elsewhere open in your normal browser.
+25. **Built-in Postgres** (the `embedded-postgres` binaries, Postgres 17) rather than SQLite, so the queue,
+    row-level security and every query are the same as on a server. It's created with `initdb` on first
+    run and started and stopped with Postgres's own `pg_ctl`, which shuts it down cleanly and works when
+    Windows runs the app with administrator rights (Postgres refuses to run as an administrator; `pg_ctl`
+    drops those rights). It listens only on 127.0.0.1, on a free port chosen at each start, with a random
+    password. A database left running after a crash is stopped cleanly at the next start.
+26. **Microsoft's Visual C++ runtime** is shipped next to Postgres inside the app, so nothing else has to
+    be installed on the PC.
+27. **Per-user installer, no administrator prompt**, into `%LOCALAPPDATA%\Programs`; data in
+    `%LOCALAPPDATA%\Photo Studio` (local, not roaming: the library can be large) and kept on uninstall.
+28. **Not code-signed**: a certificate costs money every year, so Windows SmartScreen asks once
+    ("More info → Run anyway"). Installers come only from this repository's GitHub Actions.
+29. **First-run account in the window**: the app passes a one-time key, new at every start, to its own
+    window only (in the address fragment, never sent to the server in a request line or logged). Only a
+    request carrying that key can create or reset the account, so no browser or other device can.
+30. **Closing the window keeps it running** in the tray, because a generation can take minutes and quitting
+    mid-request would leave it **Status unknown**. Quitting asks first when anything is in flight.
+31. **Secrets in the Windows app** (master key, database password) are generated on first run and encrypted
+    with Windows' data protection for your account (Electron `safeStorage`), so moving PCs uses an export.
+32. **No automatic updates**: an updater would contact a server in the background. You download newer
+    installers yourself.
 
 ## Screenshots
 

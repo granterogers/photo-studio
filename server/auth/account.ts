@@ -1,5 +1,5 @@
 // The single account: password, authenticator app, sessions and lockout.
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import QRCode from 'qrcode';
 import { config } from '../config';
 import { db, maybe, many } from '../db/pool';
@@ -42,24 +42,63 @@ interface AccountRow {
 const OWNER_ID = 'owner';
 const hashToken = (t: string) => createHash('sha256').update(t).digest('hex');
 const account = () => maybe<AccountRow>(db(), 'select * from studio.auth_account where id = 1');
-const allowed = () => config().ALLOWED_EMAIL.toLowerCase();
+/** ALLOWED_EMAIL when set (server installs); otherwise the account's own email (desktop app). */
+const allowedFor = (acct: AccountRow | null) => (config().ALLOWED_EMAIL || acct?.email || '').toLowerCase();
 
 // ------------------------------------------------------------------ account set-up (command line only)
 
 /** Creates the account, or resets its password. Resetting also removes the authenticator and every session. */
-export async function setPassword(password: string): Promise<'created' | 'reset'> {
+export async function setPassword(password: string, email?: string): Promise<'created' | 'reset'> {
   if (password.length < MIN_PASSWORD_LENGTH) throw new Error(`Use at least ${MIN_PASSWORD_LENGTH} characters.`);
+  const acct = await account();
+  const address = (config().ALLOWED_EMAIL || email || acct?.email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new Error('Set ALLOWED_EMAIL (or give an email address) first.');
   const hash = await hashPassword(password);
-  const existed = !!(await account());
+  const existed = !!acct;
   await db().query(
     `insert into studio.auth_account (id, email, password_hash) values (1, $1, $2)
      on conflict (id) do update set email = excluded.email, password_hash = excluded.password_hash,
        totp_ciphertext = null, totp_iv = null, totp_auth_tag = null, totp_verified_at = null, totp_last_step = null,
        failed_attempts = 0, locked_until = null, updated_at = now()`,
-    [allowed(), hash],
+    [address, hash],
   );
+  await db().query(`insert into studio.owner (id, email) values (true, $1) on conflict (id) do update set email = excluded.email`, [address]);
   await db().query('delete from studio.auth_sessions');
   return existed ? 'reset' : 'created';
+}
+
+// ------------------------------------------------------------- desktop app: set-up from the window
+
+function checkSetupToken(given: string) {
+  const want = config().SETUP_TOKEN;
+  const a = Buffer.from(String(given));
+  const b = Buffer.from(want);
+  if (!want || a.length !== b.length || !timingSafeEqual(a, b)) {
+    throw new AuthError('SETUP_NOT_ALLOWED', 'Account set-up is only possible from the Photo Studio app on this computer.', 403);
+  }
+}
+
+/** First run of the desktop app: create the account, then continue to authenticator set-up. */
+export async function setupAccount(setupToken: string, email: string, password: string, meta: { userAgent?: string; ip?: string }) {
+  checkSetupToken(setupToken);
+  if (await account()) throw new AuthError('ACCOUNT_EXISTS', 'An account already exists. Sign in instead.', 409);
+  if (password.length < MIN_PASSWORD_LENGTH) throw new AuthError('WEAK_PASSWORD', `Use at least ${MIN_PASSWORD_LENGTH} characters.`, 400);
+  try {
+    await setPassword(password, email);
+  } catch (e) {
+    throw new AuthError('BAD_EMAIL', (e as Error).message.startsWith('Set ALLOWED') ? 'Enter a valid email address.' : (e as Error).message, 400);
+  }
+  return newSession(config().REQUIRE_MFA ? 'aal1' : 'aal2', meta);
+}
+
+/**
+ * Desktop app tray → "Reset sign-in…": removes the password and authenticator (never photos or
+ * settings) and signs out everywhere, so the window shows account set-up again.
+ */
+export async function resetSignIn(setupToken: string) {
+  checkSetupToken(setupToken);
+  await db().query('delete from studio.auth_account');
+  await db().query('delete from studio.auth_sessions');
 }
 
 // ------------------------------------------------------------------------------------------- sessions
@@ -86,7 +125,7 @@ export async function sessionFor(token: string | undefined) {
   );
   if (!s) throw new AuthError('SESSION_ENDED', 'Your session has ended. Sign in again.');
   const acct = await account();
-  if (!acct || acct.email.toLowerCase() !== allowed()) throw new AuthError('FORBIDDEN', 'This account is not allowed to use Photo Studio.', 403);
+  if (!acct || acct.email.toLowerCase() !== allowedFor(acct)) throw new AuthError('FORBIDDEN', 'This account is not allowed to use Photo Studio.', 403);
   if (Date.now() - new Date(s.last_seen_at).getTime() > 60_000) {
     await db().query('update studio.auth_sessions set last_seen_at = now() where id = $1', [s.id]);
   }
@@ -139,15 +178,16 @@ async function recordFailure() {
 
 // --------------------------------------------------------------------------------- sign-in steps
 
-export async function stage(token: string | undefined): Promise<{ stage: 'signed-out' | 'mfa-enroll' | 'mfa-verify' | 'ready'; requireMfa: boolean; setupNeeded: boolean }> {
+export async function stage(token: string | undefined): Promise<{ stage: 'signed-out' | 'mfa-enroll' | 'mfa-verify' | 'ready'; requireMfa: boolean; setupNeeded: boolean; setupInApp: boolean }> {
   const requireMfa = config().REQUIRE_MFA;
   const setupNeeded = !(await account());
+  const setupInApp = !!config().SETUP_TOKEN;
   try {
     const { principal, account: acct } = await sessionFor(token);
-    if (principal.aal === 'aal2' || !requireMfa) return { stage: 'ready', requireMfa, setupNeeded };
-    return { stage: acct.totp_verified_at ? 'mfa-verify' : 'mfa-enroll', requireMfa, setupNeeded };
+    if (principal.aal === 'aal2' || !requireMfa) return { stage: 'ready', requireMfa, setupNeeded, setupInApp };
+    return { stage: acct.totp_verified_at ? 'mfa-verify' : 'mfa-enroll', requireMfa, setupNeeded, setupInApp };
   } catch {
-    return { stage: 'signed-out', requireMfa, setupNeeded };
+    return { stage: 'signed-out', requireMfa, setupNeeded, setupInApp };
   }
 }
 
@@ -159,7 +199,7 @@ export async function signIn(email: string, password: string, meta: { userAgent?
     throw generic;
   }
   await assertNotLocked(acct);
-  const ok = (await checkPassword(password, acct.password_hash)) && email.trim().toLowerCase() === acct.email.toLowerCase() && acct.email.toLowerCase() === allowed();
+  const ok = (await checkPassword(password, acct.password_hash)) && email.trim().toLowerCase() === acct.email.toLowerCase() && acct.email.toLowerCase() === allowedFor(acct);
   if (!ok) {
     await recordFailure();
     throw generic;

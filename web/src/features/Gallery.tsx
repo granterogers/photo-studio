@@ -108,7 +108,7 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
             if (!missing.shots.some((s: any) => !s.errors.length)) throw new Error('Nothing can be generated yet. Fix the shots listed above first.');
             await post(`/api/galleries/${gallery.id}/generate-missing`, { clientKey: clientKey(), confirm: true });
             await inv(['gallery', gallery.id], ['bootstrap']);
-            toast({ message: 'Generating. You can close the browser; work continues on the server.' });
+            toast({ message: 'Generating. You can close this window; Photo Studio keeps working.' });
           }}
         >
           {missing.shots.length === 0 ? (

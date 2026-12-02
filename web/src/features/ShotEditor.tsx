@@ -181,7 +181,7 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
           {engine && !engine.keyConfigured && <ErrorText><span>{engine.label} has no API key yet. <Link to="/settings/keys">Add it in Settings</Link>.</span></ErrorText>}
           {genError && <ErrorText>{genError.message}</ErrorText>}
           {saveError && <ErrorText>{saveError}</ErrorText>}
-          {inflight && <p className="hint">You can close the browser. The server keeps working and the result appears here.</p>}
+          {inflight && <p className="hint">You can close this window. Photo Studio keeps working and the result appears here.</p>}
           {unknownJob && (
             <div className="inline-confirm">
               <span><Status kind="unknown" />{' '}{unknownJob.error_message ?? 'The engine did not answer in time. It may have made and charged for the image.'}</span>

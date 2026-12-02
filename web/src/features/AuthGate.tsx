@@ -3,12 +3,13 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { APP_VERSION } from '../../../shared/constants';
 import { Button, ErrorText, Field, errMsg } from '../components/ui';
 import { onAuthFailure } from '../lib/api';
-import { authState, signIn, signOut, startAuthenticator, verifyCode, type AuthStage } from '../lib/auth';
+import { authState, canSetUpHere, setupAccount, signIn, signOut, startAuthenticator, verifyCode, type AuthStage } from '../lib/auth';
 
 export function AuthGate({ children }: { children: ReactNode }) {
   const [stage, setStage] = useState<AuthStage>('loading');
   const [requireMfa, setRequireMfa] = useState(true);
   const [setupNeeded, setSetupNeeded] = useState(false);
+  const [setupInApp, setSetupInApp] = useState(false);
   const [fatal, setFatal] = useState<string | null>(null);
   const qc = useQueryClient();
 
@@ -17,6 +18,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       .then((s) => {
         setRequireMfa(s.requireMfa);
         setSetupNeeded(s.setupNeeded);
+        setSetupInApp(s.setupInApp);
         setStage(s.stage);
       })
       .catch((e) => {
@@ -45,7 +47,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         </div>
         {stage === 'loading' && <p className="muted">Checking your session…</p>}
         {stage === 'error' && <ErrorText>{fatal ?? "Couldn't check your session. Reload the page to try again."}</ErrorText>}
-        {stage === 'signed-out' && (setupNeeded ? <SetupNeeded /> : <PasswordStep onNext={setStage} />)}
+        {stage === 'signed-out' && (setupNeeded ? setupInApp && canSetUpHere() ? <CreateAccount onNext={setStage} /> : <SetupNeeded inApp={setupInApp} /> : <PasswordStep onNext={setStage} desktop={setupInApp} />)}
         {stage === 'mfa-enroll' && <EnrollStep onDone={() => setStage('ready')} />}
         {stage === 'mfa-verify' && <VerifyStep onDone={() => setStage('ready')} />}
         {(stage === 'mfa-enroll' || stage === 'mfa-verify') && requireMfa && (
@@ -64,20 +66,66 @@ export function AuthGate({ children }: { children: ReactNode }) {
   );
 }
 
-function SetupNeeded() {
+function SetupNeeded({ inApp }: { inApp: boolean }) {
   return (
     <>
       <h1>Create your account first</h1>
-      <p className="muted">
-        Photo Studio has no sign-up page. On the computer running it, open a terminal in the Photo Studio folder and run{' '}
-        <code>docker compose exec -it app node dist/create-user.js</code> (or <code>npm run create-user</code> in development), choose a password,
-        then reload this page.
-      </p>
+      {inApp ? (
+        <p className="muted">Open Photo Studio from its icon on this computer to create your account. Then you can sign in here.</p>
+      ) : (
+        <p className="muted">
+          Photo Studio has no sign-up page. On the computer running it, open a terminal in the Photo Studio folder and run{' '}
+          <code>docker compose exec -it app node dist/create-user.js</code> (or <code>npm run create-user</code> in development), choose a password,
+          then reload this page.
+        </p>
+      )}
     </>
   );
 }
 
-function PasswordStep({ onNext }: { onNext: (s: AuthStage) => void }) {
+function CreateAccount({ onNext }: { onNext: (s: AuthStage) => void }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <form
+      style={{ display: 'grid', gap: 18 }}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (password !== again) return setError("The two passwords don't match.");
+        setBusy(true);
+        setError(null);
+        try {
+          const r = await setupAccount(email.trim(), password);
+          onNext(r.stage);
+        } catch (err) {
+          setError(errMsg(err));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <h1>Welcome to Photo Studio</h1>
+      <p className="muted">Create your sign-in. It stays on this computer; nothing is sent anywhere. Next you'll add an authenticator app, because Photo Studio holds photos of your face.</p>
+      <Field label="Email" htmlFor="email" hint="Your username. No email is ever sent.">
+        <input id="email" className="input" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+      </Field>
+      <Field label="Password" htmlFor="password" hint="At least 12 characters. A passphrase from your password manager is ideal.">
+        <input id="password" className="input" type="password" autoComplete="new-password" minLength={12} required value={password} onChange={(e) => setPassword(e.target.value)} />
+      </Field>
+      <Field label="Same password again" htmlFor="password2" error={error}>
+        <input id="password2" className="input" type="password" autoComplete="new-password" required value={again} onChange={(e) => setAgain(e.target.value)} />
+      </Field>
+      <Button variant="primary" size="large" type="submit" busy={busy}>
+        Create account
+      </Button>
+    </form>
+  );
+}
+
+function PasswordStep({ onNext, desktop }: { onNext: (s: AuthStage) => void; desktop: boolean }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -110,7 +158,11 @@ function PasswordStep({ onNext }: { onNext: (s: AuthStage) => void }) {
       <Button variant="primary" size="large" type="submit" busy={busy}>
         Continue
       </Button>
-      <p className="xs muted">Forgot it? Run the account command again on the computer running Photo Studio to set a new password.</p>
+      <p className="xs muted">
+        {desktop
+          ? 'Forgot it? Right-click the Photo Studio icon in the taskbar tray and choose Reset sign-in. Your photos and settings are kept.'
+          : 'Forgot it? Run the account command again on the computer running Photo Studio to set a new password.'}
+      </p>
     </form>
   );
 }

@@ -227,6 +227,52 @@ describe('built-in sign-in (password + authenticator app)', () => {
     expect(r.json().code).toBe('BAD_ORIGIN');
   });
 
+  it('desktop app: the account is created and reset only with the app window’s set-up token', async () => {
+    const { config } = await import('../server/config');
+    const cfg = config() as any;
+    const prev = { ALLOWED_EMAIL: cfg.ALLOWED_EMAIL, SETUP_TOKEN: cfg.SETUP_TOKEN };
+    const setupToken = 'desktop-window-token-0123456789abcdef';
+    const post = (url: string, payload: unknown) => app().inject({ method: 'POST', url, payload });
+    try {
+      // A server install (no set-up token) never offers set-up from a browser.
+      cfg.SETUP_TOKEN = '';
+      await db().query('delete from studio.auth_account');
+      expect((await app().inject({ url: '/api/auth/state' })).json()).toMatchObject({ setupNeeded: true, setupInApp: false });
+      expect((await post('/api/auth/setup', { setupToken: '', email: 'me@example.test', password: OWNER_PASSWORD })).statusCode).toBe(403);
+
+      // Desktop app: no ALLOWED_EMAIL; the window carries the token.
+      cfg.ALLOWED_EMAIL = '';
+      cfg.SETUP_TOKEN = setupToken;
+      expect((await app().inject({ url: '/api/auth/state' })).json()).toMatchObject({ setupNeeded: true, setupInApp: true });
+      expect((await post('/api/auth/setup', { setupToken: 'guess', email: 'me@example.test', password: OWNER_PASSWORD })).json().code).toBe('SETUP_NOT_ALLOWED');
+      expect((await post('/api/auth/setup', { setupToken, email: 'me@example.test', password: 'short' })).json().code).toBe('WEAK_PASSWORD');
+      expect((await post('/api/auth/setup', { setupToken, email: 'not an email', password: OWNER_PASSWORD })).json().code).toBe('BAD_EMAIL');
+      const made = await post('/api/auth/setup', { setupToken, email: 'Me@Example.test', password: OWNER_PASSWORD });
+      expect(made.statusCode).toBe(200);
+      expect(made.json().stage).toBe('mfa-enroll');
+      expect(String(made.headers['set-cookie'])).toMatch(/HttpOnly/);
+      // Only once.
+      expect((await post('/api/auth/setup', { setupToken, email: 'other@example.test', password: OWNER_PASSWORD })).statusCode).toBe(409);
+      // The address chosen in the window is the account; others are refused.
+      expect((await login('me@example.test', OWNER_PASSWORD)).json().stage).toBe('mfa-enroll');
+      expect((await login('owner@example.test', OWNER_PASSWORD)).statusCode).toBe(401);
+      expect((await db().query('select email from studio.owner')).rows[0].email).toBe('me@example.test');
+
+      // Reset sign-in (tray): needs the token; removes the account and every session, keeps everything else.
+      const t = await token();
+      await approvedActivePhotos(1);
+      const photos = (await db().query('select count(*)::int as n from studio.photos')).rows[0].n;
+      expect((await post('/api/auth/reset', { setupToken: 'guess' })).statusCode).toBe(403);
+      expect((await api('GET', '/api/photos', undefined, t)).status).toBe(200);
+      expect((await post('/api/auth/reset', { setupToken })).statusCode).toBe(200);
+      expect((await api('GET', '/api/photos', undefined, t)).status).toBe(401);
+      expect((await app().inject({ url: '/api/auth/state' })).json().setupNeeded).toBe(true);
+      expect((await db().query('select count(*)::int as n from studio.photos')).rows[0].n).toBe(photos);
+    } finally {
+      Object.assign(cfg, prev);
+    }
+  });
+
   it('TOTP matches the RFC 6238 test vector', async () => {
     const { codeAt, base32Encode } = await import('../server/auth/totp');
     const secret = base32Encode(Buffer.from('12345678901234567890'));
