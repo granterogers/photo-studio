@@ -1,0 +1,215 @@
+import { DEFAULT_GALLERY_PROMPT, DEFAULT_SHOT_LIST, slugify } from '../../shared/constants';
+import { db, many, maybe, one, tx, type Queryable } from '../db/pool';
+import { badRequest, fromDbError, notFound } from '../lib/errors';
+import { blobs } from '../storage';
+import { suggestPrimary } from './service';
+
+async function uniqueGallerySlug(q: Queryable, name: string) {
+  const base = slugify(name);
+  const taken = new Set((await many(q, `select slug from studio.galleries where slug like $1 || '%'`, [base])).map((r) => r.slug));
+  if (!taken.has(base)) return base;
+  for (let i = 2; ; i++) if (!taken.has(`${base}-${i}`)) return `${base}-${i}`;
+}
+
+async function uniqueShotSlug(q: Queryable, galleryId: string, name: string) {
+  const base = slugify(name);
+  const taken = new Set((await many(q, `select slug from studio.shots where gallery_id = $1`, [galleryId])).map((r) => r.slug));
+  if (!taken.has(base)) return base;
+  for (let i = 2; ; i++) if (!taken.has(`${base}-${i}`)) return `${base}-${i}`;
+}
+
+export async function templatePrompt(template: string) {
+  if (template === 'default') return DEFAULT_GALLERY_PROMPT;
+  if (template === 'empty') return '';
+  const g = await maybe(db(), 'select prompt from studio.galleries where id = $1 and deleted_at is null', [template]);
+  if (!g) throw notFound('That template gallery no longer exists.');
+  return g.prompt as string;
+}
+
+export async function createGallery(input: { name: string; prompt: string; template: string; defaultEngine: string }) {
+  const name = (input.name ?? '').trim();
+  if (!name) throw badRequest('NAME_REQUIRED', 'Give the gallery a name.');
+  if (name.length > 120) throw badRequest('NAME_TOO_LONG', 'Keep the gallery name under 120 characters.');
+  return tx(async (c) => {
+    const slug = await uniqueGallerySlug(c, name);
+    const g = await one(c, `insert into studio.galleries (name, slug, prompt) values ($1,$2,$3) returning *`, [name, slug, input.prompt ?? '']);
+    // Starting shots. An existing-gallery template copies shot settings only: fresh shots, empty history.
+    let shots: { name: string; prompt: string; kind: string; aspect: string; quality?: string; engine_id?: string; mode?: string }[] = [];
+    if (input.template === 'default') shots = DEFAULT_SHOT_LIST;
+    else if (input.template !== 'empty') {
+      shots = await many(
+        c,
+        `select name, prompt, kind, aspect, quality, engine_id, mode from studio.shots where gallery_id = $1 and deleted_at is null order by position`,
+        [input.template],
+      );
+    }
+    const active = await many(c, `select id, tags, active, created_at from studio.photos where active and deleted_at is null`);
+    const primary = suggestPrimary(active);
+    for (const [i, s] of shots.entries()) {
+      const shotSlug = await uniqueShotSlug(c, g.id, s.name);
+      await c.query(
+        `insert into studio.shots (gallery_id, position, name, slug, prompt, kind, aspect, quality, engine_id, mode, primary_photo_id)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        [g.id, i, s.name, shotSlug, s.prompt, s.kind, s.aspect, s.quality ?? (await defaultQuality(c, s.engine_id ?? input.defaultEngine)),
+          s.engine_id ?? input.defaultEngine, s.mode ?? 'new_scene', s.kind === 'portrait' ? primary : null],
+      );
+    }
+    return g;
+  });
+}
+
+async function defaultQuality(q: Queryable, engineId: string) {
+  const r = await maybe(q, 'select default_quality from studio.engine_configs where engine_id = $1', [engineId]);
+  return r?.default_quality ?? 'high';
+}
+
+export async function listGalleries() {
+  return many(
+    db(),
+    `select g.*,
+       (select count(*) from studio.shots s where s.gallery_id = g.id and s.deleted_at is null)::int as shot_count,
+       (select count(*) from studio.finished_images f where f.gallery_id = g.id and f.deleted_at is null)::int as finished_count,
+       (select count(*) from studio.candidates c where c.gallery_id = g.id and c.status = 'pending' and c.deleted_at is null)::int as pending_count
+     from studio.galleries g where g.deleted_at is null order by g.created_at desc`,
+  );
+}
+
+export async function getGallery(id: string) {
+  const g = await maybe(db(), 'select * from studio.galleries where id = $1 and deleted_at is null', [id]);
+  if (!g) throw notFound('That gallery no longer exists.');
+  const shots = await many(db(), `select * from studio.shots where gallery_id = $1 and deleted_at is null order by position, created_at`, [id]);
+  const cands = await many(
+    db(),
+    `select id, shot_id, version, engine_id, model_id, status, blob_key, width, height, cost_usd, comparison_group_id, created_at, reject_reasons, protected_verified
+     from studio.candidates where gallery_id = $1 and deleted_at is null order by version desc`,
+    [id],
+  );
+  const jobs = await many(
+    db(),
+    `select distinct on (shot_id, engine_id) id, shot_id, engine_id, model_id, status, error_code, error_message, estimated_cost_usd, comparison_group_id, created_at
+     from studio.jobs where shot_id = any($1) order by shot_id, engine_id, created_at desc`,
+    [shots.map((s) => s.id)],
+  );
+  const urls = await blobs().signedUrls('candidates', cands.map((c) => c.blob_key), 3600);
+  return {
+    gallery: g,
+    shots: shots.map((s) => {
+      const sc = cands.filter((c) => c.shot_id === s.id).map((c) => ({ ...c, url: urls[c.blob_key] }));
+      const sj = jobs.filter((j) => j.shot_id === s.id && !['done', 'superseded', 'cancelled'].includes(j.status));
+      return { ...s, candidates: sc, jobs: sj, status: shotStatus(sc, sj) };
+    }),
+  };
+}
+
+export function shotStatus(cands: { status: string }[], jobs: { status: string }[]) {
+  if (jobs.some((j) => ['queued', 'sending', 'generating'].includes(j.status))) return 'generating';
+  if (jobs.some((j) => j.status === 'unknown')) return 'unknown';
+  if (cands.some((c) => c.status === 'pending')) return 'pending';
+  if (cands.some((c) => c.status === 'approved')) return 'approved';
+  if (jobs.some((j) => j.status === 'failed')) return 'failed';
+  return 'missing';
+}
+
+export async function updateGallery(id: string, patch: { name?: string; prompt?: string }) {
+  const g = await maybe(db(), 'select * from studio.galleries where id = $1 and deleted_at is null', [id]);
+  if (!g) throw notFound();
+  const name = patch.name !== undefined ? patch.name.trim() : g.name;
+  if (!name) throw badRequest('NAME_REQUIRED', 'Give the gallery a name.');
+  // Slug is deliberately not changed: renaming never renames or duplicates finished files.
+  return one(db(), `update studio.galleries set name = $2, prompt = $3, updated_at = now() where id = $1 returning *`, [
+    id,
+    name,
+    patch.prompt ?? g.prompt,
+  ]);
+}
+
+/** Remove a gallery. Finished images stay in the finished library unless deleteFinished is set. */
+export async function removeGallery(id: string, deleteFinished: boolean) {
+  return tx(async (c) => {
+    const g = await maybe(c, 'select * from studio.galleries where id = $1 and deleted_at is null', [id]);
+    if (!g) throw notFound();
+    await c.query(`update studio.jobs set status = 'cancelled' where status = 'queued' and shot_id in (select id from studio.shots where gallery_id = $1)`, [id]);
+    await c.query('update studio.galleries set deleted_at = now() where id = $1', [id]);
+    if (deleteFinished) {
+      const pub = await maybe(c, 'select 1 from studio.finished_images where gallery_id = $1 and published_at is not null and deleted_at is null', [id]);
+      if (pub) throw badRequest('PUBLISHED', 'Some images in this gallery are published. Unpublish them first, or keep the finished images.');
+      await c.query('update studio.finished_images set deleted_at = now() where gallery_id = $1 and deleted_at is null', [id]);
+    }
+    return { removed: true };
+  });
+}
+
+const SHOT_FIELDS = ['name', 'prompt', 'kind', 'mode', 'aspect', 'quality', 'engine_id', 'primary_photo_id', 'supporting_photo_ids', 'edit_source_photo_id', 'protect_regions'] as const;
+
+export async function createShot(galleryId: string, input: Record<string, any>) {
+  const g = await maybe(db(), 'select * from studio.galleries where id = $1 and deleted_at is null', [galleryId]);
+  if (!g) throw notFound();
+  const name = String(input.name ?? 'New shot').trim() || 'New shot';
+  const settings = await one(db(), 'select default_engine from studio.app_settings where id');
+  const engine = input.engine_id ?? settings.default_engine;
+  return tx(async (c) => {
+    const pos = await one(c, 'select coalesce(max(position), -1) + 1 as p from studio.shots where gallery_id = $1', [galleryId]);
+    const active = await many(c, `select id, tags, active, created_at from studio.photos where active and deleted_at is null`);
+    const kind = input.kind === 'no_person' ? 'no_person' : 'portrait';
+    return one(
+      c,
+      `insert into studio.shots (gallery_id, position, name, slug, prompt, kind, aspect, quality, engine_id, primary_photo_id)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning *`,
+      [galleryId, pos.p, name, await uniqueShotSlug(c, galleryId, name), input.prompt ?? '', kind, input.aspect ?? 'portrait',
+        input.quality ?? (await defaultQuality(c, engine)), engine, kind === 'portrait' ? suggestPrimary(active) : null],
+    ).catch((e) => {
+      throw fromDbError(e) ?? e;
+    });
+  });
+}
+
+export async function updateShot(id: string, patch: Record<string, any>) {
+  const s = await maybe(db(), 'select * from studio.shots where id = $1 and deleted_at is null', [id]);
+  if (!s) throw notFound('That shot no longer exists.');
+  const next: Record<string, any> = { ...s };
+  for (const f of SHOT_FIELDS) if (patch[f] !== undefined) next[f] = patch[f];
+  if (!String(next.name).trim()) throw badRequest('NAME_REQUIRED', 'Give the shot a name.');
+  if (!['portrait', 'no_person'].includes(next.kind)) throw badRequest('KIND', 'Unknown shot type.');
+  if (!['square', 'portrait', 'landscape'].includes(next.aspect)) throw badRequest('ASPECT', 'Unknown aspect ratio.');
+  if (!Array.isArray(next.supporting_photo_ids)) throw badRequest('SUPPORTING', 'Supporting photos must be a list.');
+  next.supporting_photo_ids = [...new Set(next.supporting_photo_ids as string[])].filter((x) => x !== next.primary_photo_id);
+  if (next.supporting_photo_ids.length > 15) throw badRequest('TOO_MANY', 'A shot can use at most 16 photos including the primary.');
+  if (!Array.isArray(next.protect_regions)) throw badRequest('REGIONS', 'Protected areas must be a list.');
+  if (next.kind === 'no_person') {
+    next.primary_photo_id = null;
+    next.supporting_photo_ids = [];
+  }
+  try {
+    return await one(
+      db(),
+      `update studio.shots set name=$2, prompt=$3, kind=$4, mode=$5, aspect=$6, quality=$7, engine_id=$8, primary_photo_id=$9,
+         supporting_photo_ids=$10, edit_source_photo_id=$11, protect_regions=$12, updated_at=now() where id=$1 returning *`,
+      [id, String(next.name).trim(), next.prompt, next.kind, next.mode, next.aspect, next.quality, next.engine_id, next.primary_photo_id,
+        next.supporting_photo_ids, next.edit_source_photo_id, JSON.stringify(next.protect_regions)],
+    );
+  } catch (e) {
+    throw fromDbError(e) ?? e;
+  }
+}
+
+export async function reorderShots(galleryId: string, ids: string[]) {
+  await tx(async (c) => {
+    for (const [i, id] of ids.entries()) await c.query('update studio.shots set position = $3 where id = $1 and gallery_id = $2', [id, galleryId, i]);
+  });
+}
+
+export async function removeShot(id: string) {
+  await db().query(`update studio.jobs set status = 'cancelled' where status = 'queued' and shot_id = $1`, [id]);
+  return one(db(), 'update studio.shots set deleted_at = now() where id = $1 returning id', [id]);
+}
+
+export async function shotHistory(shotId: string) {
+  const rows = await many(
+    db(),
+    `select c.*, j.status as job_status from studio.candidates c join studio.jobs j on j.id = c.job_id
+     where c.shot_id = $1 and c.deleted_at is null order by c.version desc`,
+    [shotId],
+  );
+  const urls = await blobs().signedUrls('candidates', rows.map((r) => r.blob_key), 3600);
+  return rows.map((r) => ({ ...r, url: urls[r.blob_key] }));
+}

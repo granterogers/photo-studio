@@ -1,0 +1,69 @@
+import pg from 'pg';
+import pino from 'pino';
+import { loadConfig } from '../server/config';
+import { migrate } from '../server/db/migrate';
+import { closeDb } from '../server/db/pool';
+import { purgeExpired } from '../server/finished/trash';
+import { claimJob, processJob, recoverInterrupted } from '../server/generation/runner';
+import { loggerOptions } from '../server/lib/log';
+import { cleanupStaleUploads } from '../server/library/service';
+import { blobs } from '../server/storage';
+
+/**
+ * Generation worker. Exactly one worker is active at a time (a session-level advisory lock); a second
+ * instance waits as a hot standby. Jobs survive restarts because the queue is a Postgres table.
+ */
+const c = loadConfig();
+const log = pino(loggerOptions(c.LOG_LEVEL) as any);
+
+await migrate();
+await blobs().ensureBuckets();
+
+const lockClient = new pg.Client({ connectionString: c.DATABASE_URL, ssl: c.DATABASE_SSL ? { rejectUnauthorized: false } : undefined });
+await lockClient.connect();
+log.info('waiting for worker lock');
+await lockClient.query('select pg_advisory_lock(hashtext($1))', ['photo-studio-worker']);
+log.info('worker lock acquired');
+
+await recoverInterrupted(log);
+
+let stopping = false;
+const running = new Set<Promise<void>>();
+let lastHousekeeping = 0;
+
+async function loop() {
+  while (!stopping) {
+    try {
+      if (Date.now() - lastHousekeeping > 6 * 3600 * 1000) {
+        lastHousekeeping = Date.now();
+        const purged = await purgeExpired();
+        await cleanupStaleUploads();
+        if (purged) log.info({ purged }, 'trash purged');
+      }
+      const job = running.size < 12 ? await claimJob() : null;
+      if (job) {
+        log.info({ jobId: job.id, engine: job.engine_id }, 'job claimed');
+        const p = processJob(job, log).finally(() => running.delete(p));
+        running.add(p);
+        continue;
+      }
+    } catch (e) {
+      log.error({ err: e }, 'worker loop error');
+    }
+    await new Promise((r) => setTimeout(r, c.WORKER_POLL_MS));
+  }
+}
+
+for (const sig of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(sig, async () => {
+    if (stopping) return;
+    stopping = true;
+    log.info('stopping: finishing in-flight jobs');
+    await Promise.race([Promise.allSettled([...running]), new Promise((r) => setTimeout(r, 25_000))]);
+    await lockClient.end().catch(() => {});
+    await closeDb();
+    process.exit(0);
+  });
+}
+
+await loop();
