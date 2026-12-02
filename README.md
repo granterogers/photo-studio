@@ -1,1 +1,317 @@
-# photo-studio
+<p align="center">
+  <img src="docs/assets/banner.png" alt="Photo Studio: realistic photos of you, made with the image engines you choose, approved by you, kept on your PC" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/granterogers/photo-studio/actions/workflows/windows-app.yml"><img src="https://github.com/granterogers/photo-studio/actions/workflows/windows-app.yml/badge.svg" alt="Windows build"></a>
+  <a href="https://github.com/granterogers/photo-studio/actions/workflows/ci.yml"><img src="https://github.com/granterogers/photo-studio/actions/workflows/ci.yml/badge.svg" alt="Tests"></a>
+  <a href="https://github.com/granterogers/photo-studio/releases/latest"><img src="https://img.shields.io/github/v/release/granterogers/photo-studio?color=7a9cc6&label=release" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-3a3a3a?logo=windows" alt="Windows 10 and 11">
+  <img src="https://img.shields.io/badge/install-none%20needed-8db596" alt="Nothing to install">
+  <img src="https://img.shields.io/badge/your%20photos-stay%20on%20your%20PC-8db596" alt="Your photos stay on your PC">
+</p>
+
+<p align="center">
+  <b>A private studio for making realistic photos of yourself</b>: for a website, a profile, a campaign.<br>
+  Upload real photos of you, generate new ones with the best image engines side by side, and approve
+  only what truly looks like you.
+</p>
+
+<p align="center">
+  <a href="#get-started">Get started</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#image-engines">Image engines</a> ·
+  <a href="#keeping-it-realistic">Keeping it realistic</a> ·
+  <a href="#faq">FAQ</a> ·
+  <a href="#roadmap">Roadmap</a>
+</p>
+
+---
+
+## Why Photo Studio
+
+- **Likeness first.** Your real photos are the only evidence of what you look like. Every generation
+  is sent with the photos you pick, and nothing is approved automatically: you judge every image against
+  your own photos in the **Likeness Loupe**.
+- **The best engine for each shot.** OpenAI GPT Image, Google's Nano Banana, FLUX and Seedream, all in one
+  place. Send the same shot to several at once and compare them side by side.
+- **Yours, on your PC.** No account, no cloud, no subscription. Photos, prompts and results stay in a
+  folder on your computer. The only thing that leaves it is what you send to the engine you choose, when
+  you press Generate.
+- **No silent spending.** Every paid button shows the estimated cost first, a monthly cap is enforced, and
+  a request is never resent without you asking.
+- **Nothing is ever overwritten.** Originals and approved images are kept byte for byte, with checksums.
+
+<p align="center">
+  <img src="docs/screenshots/11-loupe-1440.png" alt="The Likeness Loupe: a generated image next to your own photo, at matched scale" width="49%">
+  <img src="docs/screenshots/13-loupe-comparison-1440.png" alt="The same shot from three engines side by side" width="49%">
+</p>
+<p align="center"><sub>Screenshots use generated placeholder portraits, never real photos.</sub></p>
+
+## What you can do
+
+| | |
+| --- | --- |
+| **Core photos** | Upload real photos (JPEG, PNG, HEIC), tag angle, expression and light, approve the ones that look like you, and choose up to 16 to use as references. |
+| **Galleries and shots** | A gallery is a shoot: one overall prompt (light, wardrobe, mood) and a list of shots, each with its own scene, framing, engine, quality and aspect ratio. Start from a template with eight ready-made shots. |
+| **Three kinds of shot** | *New scene* (you, somewhere new), *Edit a real photo* (change part of a real photo; the rest is copied back pixel for pixel and verified) and *No person* (backgrounds, details). |
+| **Compare engines** | Send one shot to two to five engines at once, with the total estimate shown first. |
+| **Likeness Loupe** | Review each result next to your own photo at matched face scale, with synchronized zoom, flip to compare, keyboard shortcuts, and reject reasons (face shape, hairline, beard, age, expression, skin, overall likeness). |
+| **Finished library** | Approved images, byte-identical to what the engine made. Download one, a gallery or everything as ZIP, or copy a link. |
+| **Spending** | Estimates before every request, real costs after, a monthly cap, and a per-engine scorecard of approval rates and reject reasons. |
+| **Back up and restore** | One-click workspace export; restore it on any PC from the tray icon. |
+
+<details>
+<summary><b>More screenshots</b></summary>
+<br>
+
+| | |
+| --- | --- |
+| ![Gallery](docs/screenshots/07-gallery-1440.png) Gallery | ![Shot editor](docs/screenshots/08-shot-editor-1440.png) Shot editor |
+| ![Core photos](docs/screenshots/05-library-1440.png) Core photos | ![Finished library](docs/screenshots/15-finished-panel-1440.png) Finished library |
+| ![New gallery](docs/screenshots/04-new-gallery-1440.png) New gallery | ![Compare engines](docs/screenshots/09-compare-dialog-1440.png) Compare engines |
+| ![Engines](docs/screenshots/20-settings-engines-1440.png) Settings → Engines | ![Spending](docs/screenshots/19-settings-spending-1440.png) Settings → Spending |
+
+Every screen in every state, at 390, 1440 and 2560 pixels wide: [docs/screenshots](docs/screenshots/).
+</details>
+
+## Get started
+
+You need Windows 10 or 11 (64-bit) and a browser (Edge is fine). Nothing gets installed.
+
+1. **Download** the latest **Photo-Studio-Windows** ZIP: from [Releases](https://github.com/granterogers/photo-studio/releases/latest)
+   when there is one, otherwise from [Actions → Windows app](https://github.com/granterogers/photo-studio/actions/workflows/windows-app.yml)
+   → the newest run with a green tick → **Artifacts** (sign in to GitHub to download). About 220 MB.
+2. **Unblock and unzip.** Right-click the ZIP → **Properties** → tick **Unblock** → **OK**, then
+   **Extract All…** to somewhere permanent, such as Documents. You get a folder called **Photo Studio**.
+3. **Double-click `Photo Studio.exe`.** A small "Starting…" box appears and the studio opens in your
+   browser at `http://localhost:8080`. If Windows says *"Windows protected your PC"*, click
+   **More info → Run anyway** (it isn't code-signed; certificates cost money every year).
+4. **Add your API keys** in **Settings → API keys** for the engines you want, then upload your photos under
+   **Core photos**.
+
+Tip: right-click Photo Studio.exe → **Send to → Desktop (create shortcut)**, and bookmark
+`http://localhost:8080`. In Edge you can also choose **… → Apps → Install this site as an app** for a window
+and taskbar icon of its own.
+
+### Day to day
+
+- **Open it when you need it** by double-clicking Photo Studio.exe. Nothing runs when you haven't
+  started it. Starting it again while it's running just opens the page.
+- **Closing the browser tab doesn't stop it**, so generations can finish. A small icon by the clock (it
+  may be under the **^**) shows it's running. Click it to open the page again. Right-click it for
+  **Open the folder with your images**, **Restore from an export…**, **Open log folder** and **Quit Photo
+  Studio**. Quit asks first if images are still being generated.
+- **Queued work survives a restart.** It carries on the next time you open Photo Studio.
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph PC["Your PC"]
+    direction LR
+    B["Your browser<br/>localhost:8080"] <--> S["Photo Studio<br/>server"]
+    S <--> DB[("Database<br/>prompts, history,<br/>encrypted keys")]
+    S <--> F[("Image folders<br/>originals, results,<br/>approved")]
+    W["Generation<br/>worker"] <--> DB
+    W <--> F
+  end
+  W -- "your chosen photos + prompt,<br/>only when you press Generate" --> E["The one engine you picked<br/>OpenAI · Google · BFL · fal.ai"]
+  E -- "the image, exactly as made" --> W
+```
+
+1. **You choose the evidence.** Approved real photos are your likeness. For each shot you pick a primary
+   photo (closest in angle and expression to the shot) and optional supporting photos.
+2. **Photo Studio writes the request.** It combines the reference labels, your *likeness instruction*
+   (what must never change: face shape, hairline, age, skin texture…), the gallery prompt, the shot prompt
+   and any engine-specific wording, and shows you exactly which photos go and what it will cost.
+3. **The engine generates.** The photos and the prompt go to that one engine, which returns new images.
+   Photo Studio keeps them byte for byte; it never re-encodes or "enhances" them.
+4. **You decide.** In the Likeness Loupe you compare each result with your real photo and approve or
+   reject it, with a reason. Only approved images reach the finished library.
+
+> **How the likeness works, honestly.** Photo Studio doesn't train a model on your face. Each request
+> carries your selected real photos, and today's best engines use them to reproduce you in the new scene.
+> That gives good results with no training, but the likeness depends on choosing good reference photos
+> for each shot. A trained personal model is the main item on the [roadmap](#roadmap).
+
+## Image engines
+
+| Engine | Provider | Photos of you per request | Rough cost per image |
+| --- | --- | --- | --- |
+| **OpenAI GPT Image 2.6** (default) | OpenAI | up to 16 | $0.05–0.25 |
+| **Nano Banana Pro** | Google | up to 5 | $0.13 (2K) |
+| **Nano Banana 2.1** | Google | up to 4 | $0.03–0.05 |
+| **FLUX 3 Image** | Black Forest Labs | up to 10 | $0.05–0.10 |
+| **Seedream 5 Pro** | fal.ai | up to 10 | $0.07–0.14 |
+
+- **Default engine**: **Settings → Engines → Default engine**. New shots start with it.
+- **Per shot**: every shot has an **Engine** menu.
+- **Compare engines**: on a shot, sends the same photos and prompt to two to five engines.
+- **Switch engines on or off**, and change model IDs, quality, parallel requests, prices and an optional
+  per-engine prompt addition, in **Settings → Engines**. When a provider renames a model, you update the ID
+  there; no new version of Photo Studio is needed.
+
+Each engine needs its provider's API key (pay as you go, from your own account). Details, exact pricing and
+how to add an engine: [docs/ENGINES.md](docs/ENGINES.md).
+
+## Keeping it realistic
+
+What makes the difference between "a photo of you" and AI slop, and how Photo Studio helps:
+
+- **Better references beat longer prompts.** Use sharp, recent, well-lit photos without filters, in
+  several angles, expressions and kinds of light. Pick a primary photo with the same angle as the shot.
+  Photo Studio flags low-resolution photos and blocks generated images from ever being used as references.
+- **Say what must not change.** The *likeness instruction* (Settings → Likeness instruction, versioned)
+  tells every engine to keep your facial proportions, hairline, beard, visible age, pores, fine lines and
+  natural asymmetry, with no beauty retouching or smoothing.
+- **Describe a real photograph, not an illustration.** The default gallery prompt asks for documentary
+  photographs with natural light, honest colour, a full-frame camera and natural lens, real skin texture,
+  and no heavy retouching or stock poses. Style suggestions (warm daylight, Mediterranean olive and stone,
+  cool coastal daylight, documentary monochrome) swap in cleanly.
+- **Compare engines** for the shots that matter: engines differ most on likeness, and the scorecard in
+  Settings → Spending shows which one you approve most often.
+- **Judge at 100%.** The Loupe's synchronized zoom puts eyes, teeth, hands and skin next to your real photo,
+  where AI tells usually show. Reject reasons build a record of what goes wrong with each engine.
+
+## Your photos stay yours
+
+| What connects to the internet | When | What is sent |
+| --- | --- | --- |
+| The image engine you choose | Only when you press a paid button or **Test key** | The photos selected for that shot and the prompt. For fal.ai the photos go to fal's file storage first, under fal's retention policy. |
+| GitHub | When you download Photo Studio | Nothing of yours. |
+
+Nothing else: no account, no analytics, no tracking, no cloud storage, no update checks. The app's code
+contacts only the engines' API addresses (all in `server/engines/*.ts`). Photo Studio only answers on your
+own PC (127.0.0.1). It refuses requests addressed to any other name and changes sent from any other site,
+so websites open in the same browser can't use it. API keys are encrypted on disk and never shown back,
+logged or included in exports. See [SECURITY.md](SECURITY.md).
+
+There's no sign-in: anyone who can use your Windows account can open Photo Studio, like any program on your
+PC.
+
+## What it costs
+
+| | |
+| --- | --- |
+| Photo Studio | **Free.** No subscription, hosting or account. |
+| Disk space | Your own. A finished 2K image is about 3–8 MB; 1,000 images ≈ 5 GB. |
+| Image engines | Pay per image from your own provider accounts (table above). 100 images a month with the default engines is roughly **$5–15**. |
+
+## Where everything is stored
+
+Everything is in **`%LOCALAPPDATA%\Photo Studio`** (paste that into File Explorer's address bar, or use the
+tray icon's **Open the folder with your images**):
+
+| Folder | What's in it |
+| --- | --- |
+| `library\originals` | Your uploaded photos, exactly as uploaded. Never changed. |
+| `library\candidates` | Every generated image, exactly as the engine made it. |
+| `library\finished` | Approved images, byte-identical copies, checksum-verified. |
+| `library\working` | Thumbnails, previews and JPEG copies of HEIC photos. |
+| `database` | Galleries, prompts, history, settings and encrypted API keys. |
+| `settings.json` | The app's own keys, encrypted by Windows for your account only. |
+| `logs` | For troubleshooting. Never contain keys or image data. |
+
+The Photo Studio folder you unzipped holds only the program; it's never written to.
+
+## Back up, move, restore
+
+- **Download**: one image, a gallery or everything as ZIP files (not recompressed; files are identical).
+- **Export workspace** (Settings → Storage & backup): one ZIP with the database, every original photo and
+  every approved image (optionally every generated image too). Keep recent exports somewhere safe, such as
+  OneDrive or an external drive. API keys are never included.
+- **Restore or move to a new PC**: start Photo Studio there, then right-click the tray icon → **Restore
+  from an export…**. Every file is checked against its checksum, and anything that was still generating
+  comes back cancelled, so a restore can never spend money. Then add your API keys again.
+
+## Update or remove
+
+- **Update**: quit Photo Studio from the tray, download the newer ZIP and replace the Photo Studio folder.
+  Your photos and settings are elsewhere and are kept.
+- **Remove**: quit it and delete the folder. Your data stays in `%LOCALAPPDATA%\Photo Studio` until you
+  delete that too.
+
+## FAQ
+
+<details>
+<summary><b>Windows says "Windows protected your PC".</b></summary>
+
+Photo Studio isn't code-signed. Click **More info → Run anyway**, or unblock the ZIP before extracting
+(right-click → Properties → Unblock). If Windows blocks it outright with no "Run anyway" (Smart App Control
+on some Windows 11 PCs), it can't run on that PC as it stands.
+</details>
+
+<details>
+<summary><b>Something else is using port 8080.</b></summary>
+
+Photo Studio picks another free port automatically and opens the right address. The port it chose is in
+`%LOCALAPPDATA%\Photo Studio\settings.json` (`"port"`) and stays the same from then on.
+</details>
+
+<details>
+<summary><b>It says "Photo Studio couldn't start".</b></summary>
+
+Click **Open log folder** and look at the end of `database.log` and `server.log`. Starting it again usually
+recovers from a previous crash on its own.
+</details>
+
+<details>
+<summary><b>Can I use it from my phone?</b></summary>
+
+Not at the moment: Photo Studio only answers on the PC it runs on, which is what keeps it private without a
+sign-in. The layout does work at phone sizes, including swipe to approve or reject in the Loupe.
+</details>
+
+<details>
+<summary><b>Can I make photos of someone else?</b></summary>
+
+Technically yes, by using their photos as Core photos, but only with their permission. Realistic images of
+a real person can mislead, and the engines' terms require consent. Photo Studio currently holds one set of
+Core photos; separate people are on the [roadmap](#roadmap).
+</details>
+
+<details>
+<summary><b>An image says "Status unknown".</b></summary>
+
+The engine didn't answer in time or the connection dropped, so the provider may have made, and charged for,
+the image. Photo Studio never resends automatically. Choose **Send again (may be charged twice)** or **Mark
+as settled**.
+</details>
+
+## Roadmap
+
+- [ ] **Personal model**: train a LoRA on your approved photos (about $6, once) for stronger, more
+      consistent likeness, especially full-body and unusual angles. The engine slot is already in place.
+- [ ] **More than one person**: separate Core photos, likeness instruction and personal model per person.
+- [ ] **A physical profile**: build, height, hair and distinguishing features, written into every prompt,
+      so full-body shots get your proportions right.
+- [ ] **Automatic reference choice**: match reference photos to each shot's angle and framing, within each
+      engine's limit.
+- [ ] **Realism tuning per engine**: tested prompt additions, OpenAI's input-fidelity option, and a
+      likeness check that flags results that drift from your face before you review them.
+
+## Development
+
+Photo Studio is TypeScript throughout: a React (Vite) app, a Fastify server, a Postgres-backed generation
+worker, and Electron to run them on Windows. See [CONTRIBUTING.md](CONTRIBUTING.md) for setting up, running
+and testing it.
+
+```text
+web/       the studio (React)                   server/   API, storage, engines, generation
+worker/    the generation worker                desktop/  Photo Studio.exe (Electron, embedded Postgres)
+shared/    constants shared by all of them      tests/    unit, integration and browser tests
+```
+
+## Documentation
+
+| | |
+| --- | --- |
+| [docs/ENGINES.md](docs/ENGINES.md) | Engines, models, limits, costs; adding an engine |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Why things are the way they are |
+| [docs/engine-research.md](docs/engine-research.md) | Provider documentation checked for each engine |
+| [docs/design-plan.md](docs/design-plan.md) | The visual design |
+| [docs/screenshot-review.md](docs/screenshot-review.md) | Screen-by-screen review |
+| [docs/cowork-deploy-prompt.md](docs/cowork-deploy-prompt.md) | A prompt for Claude Cowork to set Photo Studio up for you |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each version |
+| [SECURITY.md](SECURITY.md) | How Photo Studio protects your photos and keys |

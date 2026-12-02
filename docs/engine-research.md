@@ -1,0 +1,92 @@
+# Image engine research (verified 2026-12-01 against live docs)
+
+## 1. OpenAI Images API
+- **Model IDs:** `gpt-image-2.6-sunburst` (the documented default for `model` on `/images/edits`) and `gpt-image-2.6-flare`. Released Nov 4, 2026. `gpt-image-2.5-sunburst` and `gpt-image-2.5-flare` still exist.
+- **Deprecations:** `gpt-image-2` and `gpt-image-2-2026-04-21` shut down **Feb 10, 2027** (announced Nov 10, 2026). `gpt-image-1.5`, `gpt-image-1-mini` and `chatgpt-image-latest` shut down **Dec 1, 2026** (today). `gpt-image-1` shut down Oct 23, 2026. The replacement for all of them is 2.6 sunburst or flare.
+- **Endpoint and auth:** `POST https://api.openai.com/v1/images/edits` with `Authorization: Bearer <key>`. Generations use `/v1/images/generations`.
+- **Multipart fields:** `model`, `prompt`, and `image[]` repeated (or `image`). Each image is a png, webp or jpg under 50MB, **up to 16 images**. `mask` is a PNG under 4MB with an alpha channel, the same size as the image, and applies to the **first** image. The JSON form uses `images: [{image_url | file_id}]` (1 to 16; `image_url` can be a URL or a base64 data URL of up to about 20MB) and `mask: {image_url | file_id}`.
+- **Other params:** `size`, `quality`, `n` (1 to 10), `output_format` (png, webp, jpeg, gif, svg; svg on generations only), `output_compression`, `background`, `moderation`, `stream`, `partial_images` (0 to 3), `safety_identifier`. New in 2.6: `complexity` (low, medium or high; default high; no extra fee) and `markup` (a transparent PNG laid over image 1; can't be combined with `mask`).
+- **Sizes:** `auto`, 1024x1024, 1536x1024, 1024x1536, or a custom WxH. Both sides must be multiples of 16, the aspect ratio must be between 1:3 and 3:1, no edge may exceed 3840px, and total pixels must be 655,360 to 8,294,400.
+- **Quality:** low, medium, high, xhigh, max, auto (default auto).
+- **input_fidelity:** documented only for `gpt-image-1.5` (high/low) and `gpt-image-1-mini` (low), both retired. The docs say to omit it for gpt-image-2. The 2.6 pages say nothing about it, so **don't send it**.
+- **Response:** `{created, data:[{b64_json}], background, output_format, quality, size, usage}`. GPT image models return no `url` and no `revised_prompt`. `usage` contains `input_tokens`, `input_tokens_details.{image_tokens,text_tokens}`, `output_tokens`, `output_tokens_details.{image_tokens,text_tokens}` and `total_tokens`. SVG requests also return `svg_usage`.
+- **Pricing (per 1M tokens, same for sunburst and flare):** text input $5 (cached $1.25), image input $8 (cached $2), image output $30. Each streamed partial image adds 100 output tokens.
+- **Key test:** `GET https://api.openai.com/v1/models`. The docs don't mention a cost (it's generally free).
+- **Differences from claimed facts:**
+  - All claims confirmed: model IDs, the 16-image limit, image 1 / mask behavior, png/webp/jpg under 50MB, sizes, quality values, `usage` billing, not sending input_fidelity, and the gpt-image-2 retirement on Feb 10, 2027.
+  - The mask must also be a PNG under 4MB. That limit was not in the claim.
+  - The docs disagree on which models support xhigh and max. The guide lists them for 2.5 and 2.6. The Python reference names only the 2.5 models. Check against a live 2.6 call.
+  - Sunburst and flare cost the same per token. Flare is not cheaper per token. It's only faster.
+  - The 2.6 models add `complexity` and `markup`, which the claim didn't mention.
+- **Sources:** https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst · https://developers.openai.com/api/docs/models/gpt-image-2.6-flare · https://developers.openai.com/api/docs/guides/image-generation · https://developers.openai.com/api/reference/resources/images/methods/edit/ · https://developers.openai.com/api/reference/python/resources/images/methods/edit · https://developers.openai.com/api/docs/deprecations · https://developers.openai.com/api/reference/resources/models/methods/list
+
+## 2. Google Gemini API (Nano Banana)
+- **Model IDs (no `-preview` suffix):** `gemini-3-pro-image` (Nano Banana Pro) and `gemini-nano-banana-2.1` (Nano Banana 2.1). Also listed: `gemini-3.1-flash-image` (Nano Banana 2), `gemini-3.1-flash-lite-image` and `gemini-2.5-flash-image` (legacy). Third-party sources say `gemini-3-pro-image-preview` was shut down Jun 25, 2026 (not confirmed in Google's docs).
+- **Endpoint and auth:** `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent` with `x-goog-api-key: <key>`. The guide's REST example uses `/v1/models/...`. The main guide now leads with the new **Interactions API**: `POST /v1beta/interactions`, header `Api-Revision: 2026-05-20`, body `{model, input:[{type:"text"},{type:"image",mime_type,data}], response_format:{aspect_ratio,image_size}}`. The generateContent docs are now labeled "(Legacy)" but still documented.
+- **generateContent request:** `contents[].parts[]` holds `{text}` or `{inline_data:{mime_type,data}}` (`inlineData` in the SDKs). Config goes in `generationConfig.responseModalities:["TEXT","IMAGE"]` and `generationConfig.imageConfig.{aspectRatio,imageSize}`. Thought signatures must be passed back unchanged in multi-turn edits.
+- **Response:** `candidates[0].content.parts[]` contains text parts and/or `inlineData.{mimeType,data}` (base64). `usageMetadata` holds `promptTokenCount`, `candidatesTokenCount`, `thoughtsTokenCount`, `totalTokenCount`, `promptTokensDetails[]` and `candidatesTokensDetails[]` (per-modality counts).
+- **Reference limits:** up to 14 images per request.
+  - Pro: up to 6 objects, up to 5 characters and up to 3 style refs. Elsewhere the docs phrase this as "5 images at high fidelity, up to 14 total".
+  - 2.1 and 3.1 Flash Image: up to 10 objects and up to 4 characters.
+- **Inline limit:** the whole request (text, system instructions and inline bytes) must be at most 20MB. Use the Files API for larger or reused files. Accepted types: png, jpeg, webp, heic, heif.
+- **Aspect ratios:**
+  - Pro (10): 1:1, 2:3, 3:2, 3:4, 4:3, 4:5, 5:4, 9:16, 16:9, 21:9.
+  - 2.1 (14): the 10 above plus 1:4, 4:1, 1:8 and 8:1.
+- **imageSize:** `1K`, `2K` or `4K` (uppercase K required; default 1K). `512` is available only on 3.1 Flash Image.
+- **Output tokens per image:** Pro uses 1120 (1K and 2K) and 2000 (4K). 2.1 uses 1120, 1680 and 2520.
+- **Thinking:** Gemini 3 image models always think, and thinking tokens are billed. `thinking_level` on 2.1 can be minimal, medium or high (default medium).
+- **SynthID:** confirmed. All output images are watermarked.
+- **Pricing (standard tier; no free tier for these models):**
+  - Pro: $2/1M input (an input image is 560 tokens, about $0.0011). Output costs $12/1M for text and thinking and $120/1M for images. That works out to **$0.134 per image at 1K or 2K and $0.24 at 4K**.
+  - 2.1: $1.50/1M input. Output costs $7.50/1M for text and thinking and $30/1M for images. That works out to **$0.0336 (1K), $0.0504 (2K) and $0.113 (4K)**. Batch is half price.
+- **Key test:** `GET https://generativelanguage.googleapis.com/v1beta/models` with `x-goog-api-key`. The docs don't say whether this costs anything.
+- **Differences from claimed facts:**
+  - The model IDs have no `-preview` suffix. Nano Banana 2.1's ID is `gemini-nano-banana-2.1`, not a `gemini-3.x-*` style ID.
+  - Pro's references are broken down as 6 objects, 5 characters and 3 style. The "5 person refs" part of the claim matches.
+  - "14 total" is confirmed. "4 person refs" for 2.1 is confirmed, alongside 10 objects.
+  - The ~20MB limit is confirmed. It covers the whole request, not only the images.
+  - The claim didn't mention that Google now leads with the Interactions API and labels generateContent "Legacy". It's still supported.
+  - 2.1 supports 4 extra aspect ratios that Pro doesn't.
+- **Sources:** https://aistudio.google.com/docs/image-generation · https://aistudio.google.com/docs/image-generation?generate-content=true · https://aistudio.google.com/docs/image-understanding?generate-content=true · https://aistudio.google.com/api-reference/generate-content/generate-content · https://aistudio.google.com/docs/pricing · https://aistudio.google.com/api-reference/models
+
+## 3. Black Forest Labs API
+- **Base URL:** `https://api.bfl.ai` (global). Regional: `api.eu.bfl.ai` and `api.us.bfl.ai`. Auth header: `x-key: <key>`.
+- **FLUX 3 Image:** `POST /v1/flux-3-image`.
+  - Request fields: `prompt`; `images` (a string or an array of **up to 10**, each an http(s) URL or base64); `aspect_ratio` (21:9, 2:1, 16:9, 3:2, 7:5, 4:3, 5:4, 1:1, 4:5, 3:4, 5:7, 2:3, 9:16, 1:2, 9:21 or auto).
+  - Also: `resolution` (768sq, 1k [the default], 1.5k, 2k, 4k, or match_input, which is edits only and capped at 4MP); `width`/`height` (256 to 6256; at most about 16.8MP, or 4.19MP with references); `safety_tolerance` (0 to 7, default 2); `grounding` (default true); `version: "latest"`; `user`.
+  - There are no `seed`, `output_format` or `webhook_url` fields.
+- **FLUX.2 [max]:** `POST /v1/flux-2-max`. Fields: `prompt`, `input_image` and `input_image_2` through `input_image_8` (**8 references max**), `width`, `height`, `seed`, `safety_tolerance`, `output_format` (jpeg, png or webp; default jpeg), `webhook_url`, `webhook_secret`, `disable_pup`, `user`. Output is capped at 4MP.
+- **Async flow:** the submit call returns `{id, polling_url, cost, input_mp, output_mp}` (cost is in credits, 1 credit = $0.01). Always poll the returned `polling_url` (`GET /v1/get_result?id=`). Status values: Pending, Reasoning, Generating, Ready, Error, Request Moderated, Content Moderated, Task not found. When the status is Ready, the image URL is in `result.sample`. That URL expires after **10 minutes** and has no CORS, so download it on the server. Limit: 24 concurrent requests, and 429 responses should be retried with backoff.
+- **Pricing:**
+  - FLUX 3 Image is per image by tier: 768sq $0.041, 1K $0.048, 1.5K $0.07, 2K $0.10, 4K $0.607. **Reference images aren't billed** (bfl.ai/pricing). OpenRouter lists $0.015/MP for inputs, which contradicts this, so trust the `cost` field in the response.
+  - FLUX.2 [max]: $0.07 for the first MP, $0.03 for each additional MP, and **reference images cost $0.03/MP**.
+- **Key test:** `GET https://api.bfl.ai/v1/credits` with `x-key` returns `{credits}`. Not documented as free, but it runs no generation.
+- **Differences from claimed facts:**
+  - FLUX 3 uses a single `images` array, not `input_image_N` fields. Those fields belong to FLUX.2, which caps at 8 references.
+  - FLUX.2 [max] references are billed. Only FLUX 3 references are free.
+- **Sources:** https://docs.bfl.ai/llms.txt · https://docs.bfl.ml/api-reference/utility/generate-an-image-with-flux-3.md · https://docs.bfl.ml/flux_3/flux3_image_layout.md · https://docs.bfl.ml/api-reference/models/generate-or-edit-an-image-with-flux2-[max].md · https://docs.bfl.ml/api-reference/utility/get-result.md · https://docs.bfl.ml/api_integration/integration_guidelines.md · https://docs.bfl.ml/api-reference/get-the-users-credits.md · https://bfl.ai/pricing
+
+## 4. fal.ai
+- **Queue:** `POST https://queue.fal.run/<endpoint_id>` with `Authorization: Key <FAL_KEY>`. The response has `request_id`, `status_url`, `response_url`, `cancel_url` and `queue_position`. Poll `status_url` (add `?logs=1` for logs); statuses are IN_QUEUE, IN_PROGRESS and COMPLETED. Then GET `response_url`. Always use the returned URLs, because hand-built URLs that include subpaths return 405. Webhooks: add `?fal_webhook=<url>`. The synchronous endpoint is `https://fal.run/<id>`.
+- **Seedream endpoint IDs:** none of them have the `fal-ai/` prefix.
+  - `bytedance/seedream/v5/pro/edit` (5.0 Pro) is the **latest Pro**. ByteDance announced a 5.5 Pro but hasn't released it.
+  - `bytedance/seedream/v5.5/edit` (5.5 base, launched Nov 9, 2026) is the newest non-Pro version.
+  - The Lite version is `fal-ai/bytedance/seedream/v5/lite/edit`.
+- **v5 Pro edit fields:** `prompt`, `image_urls` (**up to 10**; if you send more, only the last 10 are used), `image_size` (enum or custom; default `auto_2K`; 921,600 to 4,624,220 px; aspect ratio 1/16 to 16), `num_images` (1 to 6), `output_format` (jpeg [default] or png), `background` (opaque or transparent), `enhance_prompt_mode` (standard or fast), `watermark`, `sync_mode`, `enable_safety_checker`. There's no `seed` or `max_images`.
+- **v5.5 edit:** the same core fields, with `image_size` up to 8,294,400 px and png as the default format.
+- **Response:** `{images:[{url}]}`.
+- **Seedream pricing:**
+  - 5.0 Pro (marked "tentative"): $0.0675 per image up to 1536² and $0.135 up to 2048². The first input image is free, and each additional input costs $0.0045.
+  - 5.5: $0.03 (1K or 1.5K), $0.0525 (2K), $0.1185 (4K), plus $0.012 per input image per output.
+- **Passing images:** URLs work with every model. The docs say "some models" accept data URIs, but they aren't recommended above a few KB, and they're **not confirmed for Seedream `image_urls`**. The recommended route is to upload to fal storage (`fal.storage.upload` or the client's `upload_file`) or to use presigned S3/GCS/R2 URLs.
+- **LoRA:**
+  - FLUX.1 [dev]: train with `fal-ai/flux-lora-fast-training` ($2 per 1000 steps; input `images_data_url` zip and `trigger_word`; output `diffusers_lora_file`) and run inference with `fal-ai/flux-lora` ($0.035/MP; `loras:[{path,scale}]`).
+  - FLUX.2 [dev]: train with `fal-ai/flux-2-trainer-v2` ($6.40 per 1000 steps; input field `image_data_url`) and run inference with `fal-ai/flux-2/lora` ($0.021/MP; up to 3 LoRAs). The edit variants are `.../trainer-v2/edit` and `fal-ai/flux-2/lora/edit`.
+  - fal now recommends FLUX 3 Klein for new projects: train with `blackforestlabs/flux-3/klein/base/trainer` ($0.0043 per step) and run with `.../klein/text-to-image/lora`.
+- **Key test:** `GET https://api.fal.ai/v1/models/pricing?endpoint_id=<id>` requires auth, and the docs say any authenticated key can call it. It also returns `unit_price` and `unit`. `GET https://api.fal.ai/v1/account/billing?expand=credits` needs the `billing:usage:read` scope. **`/v1/models` can't validate a key**, because auth is optional there.
+- **Differences from claimed facts:**
+  - The Seedream IDs have no `fal-ai/` prefix. The latest Pro is v5 Pro, not v4.x and not v5.5.
+  - The 10-reference limit is confirmed.
+  - `fal-ai/flux-lora-fast-training` and `fal-ai/flux-lora` still exist, but they're FLUX.1. The FLUX.2 equivalents are `fal-ai/flux-2-trainer-v2` and `fal-ai/flux-2/lora`.
+  - Data URIs for `image_urls` are **unconfirmed**. Plan to upload to fal storage.
+- **Sources:** https://fal.ai/docs/model-apis/model-endpoints/queue · https://fal.ai/models/bytedance/seedream/v5/pro/edit/llms.txt · https://fal.ai/models/bytedance/seedream/v5.5/edit/llms.txt · https://fal.ai/docs/documentation/model-apis/fal-cdn.md · https://fal.ai/learn/devs/how-to-fine-tune-flux-with-the-api · https://fal.ai/docs/platform-apis/v1/models/pricing · https://fal.ai/docs/platform-apis/v1/account/billing · https://fal.ai/docs/platform-apis/v1/models.md

@@ -1,0 +1,24 @@
+# Builds Photo Studio for Windows as a plain folder (nothing to install): npm run dist:win  →  release/win-unpacked
+appId: app.photostudio.desktop
+productName: Photo Studio
+executableName: Photo Studio
+directories:
+  output: release
+  buildResources: desktop/build
+files:
+  - dist/**/*
+  - "!dist/**/*.map"
+  - "!dist/migrate.js"
+  - desktop/build/icon.png
+  - package.json
+extraMetadata:
+  main: dist/desktop/main.js
+# Plain folders (no asar): the server, worker and database binaries run as separate processes.
+asar: false
+# Native parts (sharp, Postgres) ship as prebuilt binaries; nothing to compile.
+npmRebuild: false
+win:
+  target:
+    - target: dir
+      arch: [x64]
+  icon: desktop/build/icon.png

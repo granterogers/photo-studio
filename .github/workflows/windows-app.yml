@@ -1,0 +1,93 @@
+name: Windows app
+# Builds Photo Studio for Windows as a folder you unzip and run (no installer), starts it from that folder
+# twice to check the database, server and worker all come up and shut down cleanly, and keeps the folder
+# as a download (Artifacts → Photo-Studio-Windows). Pushing a version tag (v1.2.3) also publishes it as a
+# GitHub release, which doesn't expire.
+on:
+  push:
+    branches: [main, 'claude/**']
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write # only used to publish a release for version tags
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+
+      # Postgres for Windows needs Microsoft's Visual C++ runtime. Ship it next to Postgres (app-local
+      # deployment of these redistributable files) so the app never depends on it being installed.
+      - name: Bundle the Visual C++ runtime with Postgres
+        shell: pwsh
+        run: |
+          $bin = "node_modules/@embedded-postgres/windows-x64/native/bin"
+          foreach ($f in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
+            Copy-Item "$env:WINDIR\System32\$f" $bin -ErrorAction Stop
+          }
+
+      - run: npm run build
+      - run: npx electron-builder --win --x64 --publish never
+
+      - name: Package as a "Photo Studio" folder
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory upload | Out-Null
+          Move-Item release/win-unpacked "upload/Photo Studio"
+          $size = (Get-ChildItem "upload/Photo Studio" -Recurse | Measure-Object Length -Sum).Sum
+          Write-Host "Folder size: $([math]::Round($size / 1MB)) MB"
+
+      - name: Start it from the folder (self-test, twice)
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path "upload/Photo Studio/Photo Studio.exe"
+          $env:PHOTO_STUDIO_DATA_DIR = Join-Path $env:RUNNER_TEMP 'Photo Studio data'
+          foreach ($run in 'first start (creates the database)', 'second start (existing database)') {
+            Write-Host "== $run"
+            $p = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -Wait -PassThru -RedirectStandardOutput out.txt -RedirectStandardError err.txt
+            Get-Content out.txt | Select-String 'SMOKE'
+            if ($p.ExitCode -ne 0) {
+              Get-Content out.txt, err.txt -Tail 30
+              Get-ChildItem (Join-Path $env:PHOTO_STUDIO_DATA_DIR 'logs') -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "== $($_.Name)"; Get-Content $_.FullName -Tail 40 }
+              throw "Self-test failed ($run), exit code $($p.ExitCode)"
+            }
+          }
+          $left = Get-Process | Where-Object { $_.Path -like '*Photo Studio*' -or $_.ProcessName -eq 'postgres' }
+          if ($left) { $left | Format-Table Id, ProcessName, Path; throw 'Processes were left running after quitting' }
+          # The self-test must not leave anything in the app folder (it stays read-only and portable).
+          if (Test-Path "upload/Photo Studio/database") { throw 'Data was written into the app folder' }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Photo-Studio-Windows
+          path: upload/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish a GitHub release (version tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $zip = "Photo-Studio-Windows-$tag.zip"
+          Compress-Archive -Path "upload/Photo Studio" -DestinationPath $zip
+          @"
+          ## Download and run
+
+          1. Download **$zip** below.
+          2. Right-click it → **Properties** → tick **Unblock** → **OK**, then **Extract All…** somewhere permanent.
+          3. Open the **Photo Studio** folder and double-click **Photo Studio.exe**. The studio opens in your browser.
+
+          Nothing is installed. Your photos and settings are kept in ``%LOCALAPPDATA%\Photo Studio``, so to update,
+          quit Photo Studio from the tray icon and replace the folder.
+
+          What's new: see [CHANGELOG.md](https://github.com/$env:GITHUB_REPOSITORY/blob/$tag/CHANGELOG.md).
+          "@ | Set-Content release-notes.md
+          gh release create $tag $zip --title "Photo Studio $tag" --notes-file release-notes.md --verify-tag

@@ -1,0 +1,19 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.data/
+*.log
+test-results/
+playwright-report/
+supabase/.branches
+supabase/.temp
+supabase/signing_keys.json
+# never commit photos or generated images
+*.heic
+*.HEIC
+/uploads/
+/exports/
+/data/
+/release/

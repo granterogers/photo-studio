@@ -1,0 +1,56 @@
+name: Something isn't working
+description: Photo Studio did something unexpected, showed an error, or won't start.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Never attach real photos, API keys or `settings.json`.** Screenshots of the
+        app with placeholder images, and log lines with anything that looks like a key removed, are welcome.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a gallery
+        2. Choose Compare engines
+        3. …
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where in Photo Studio?
+      options:
+        - Starting or quitting Photo Studio.exe
+        - Core photos (upload, approve, tags)
+        - Galleries and shots
+        - Generating or an engine
+        - Likeness Loupe
+        - Finished library, downloads
+        - Settings, spending
+        - Export or restore
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: engine
+    attributes:
+      label: Engine, if relevant
+      placeholder: e.g. OpenAI GPT Image 2.6
+  - type: input
+    id: version
+    attributes:
+      label: Photo Studio version and Windows version
+      placeholder: e.g. 1.1.0 on Windows 11
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines
+      description: From the tray icon → Open log folder (server.log, worker.log, database.log). Remove anything that looks like a key.
+      render: text

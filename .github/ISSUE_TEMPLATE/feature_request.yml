@@ -1,0 +1,23 @@
+name: Idea or improvement
+description: Suggest something Photo Studio should do, or do better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The goal or the problem, in your own words, before any particular solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+  - type: checkboxes
+    id: principles
+    attributes:
+      label: Photo Studio's principles
+      description: Ideas that keep these are much easier to say yes to.
+      options:
+        - label: Keeps real photos as the only likeness evidence, and keeps the person in charge of approving
+        - label: Keeps photos and keys on the PC, and never spends money without asking first
