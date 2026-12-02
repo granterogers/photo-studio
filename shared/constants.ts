@@ -1,6 +1,6 @@
 // Constants shared by the server and the browser. Copy here is user-facing: sentence case, plain verbs.
 
-export const APP_VERSION = '1.3.0';
+export const APP_VERSION = '1.4.0';
 
 export const MAX_ACTIVE_PHOTOS = 16;
 export const MIN_RECOMMENDED_EDGE = 1024;

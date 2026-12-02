@@ -3,12 +3,14 @@ import { buildApp } from './app';
 import { migrate } from './db/migrate';
 import { closeDb } from './db/pool';
 import { blobs } from './storage';
+import { startUpdateChecks } from './updates';
 
 const c = loadConfig();
 await migrate();
 await blobs().ensureBuckets();
 const app = await buildApp();
 await app.listen({ port: c.PORT, host: c.HOST });
+startUpdateChecks();
 
 let stopping = false;
 async function shutdown() {

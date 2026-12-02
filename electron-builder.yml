@@ -10,6 +10,8 @@ files:
   - "!dist/**/*.map"
   - "!dist/migrate.js"
   - desktop/build/icon.png
+  - desktop/apply-update.ps1
+  - install.ps1
   - package.json
 extraMetadata:
   main: dist/desktop/main.js

@@ -2,9 +2,10 @@
 // sign-in). It starts the database, server and worker in the background, opens the studio in your normal
 // browser (Edge or whichever is the default), and stays in the tray so generations can finish and you can
 // quit cleanly. Nothing runs when you haven't started it.
+import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { app, BrowserWindow, dialog, Menu, nativeImage, safeStorage, shell, Tray } from 'electron';
 import { dirsFor, startBackend, type Backend } from './backend';
 
@@ -66,6 +67,40 @@ let tray: Tray | null = null;
 let quitting = false;
 const iconPath = join(app.getAppPath(), 'desktop', 'build', 'icon.png');
 
+// Updates: only the Windows app, run from its folder, can replace itself.
+const installDir = app.isPackaged && process.platform === 'win32' ? dirname(process.execPath) : null;
+/** A downloaded update. Installed when the user asks (Settings → Updates) or when Photo Studio quits. */
+let pendingUpdate: { zip: string; tag: string } | null = null;
+
+function onServerMessage(m: unknown) {
+  const msg = m as { type?: string; zip?: string; tag?: string };
+  if ((msg.type === 'update-ready' || msg.type === 'install-update') && msg.zip && msg.tag) {
+    pendingUpdate = { zip: msg.zip, tag: msg.tag };
+    if (msg.type === 'install-update') void quit({ restart: true });
+  }
+}
+
+/**
+ * Hands the downloaded update to apply-update.ps1, which waits for Photo Studio to close, swaps the app
+ * folder in place (install.ps1) and, when asked, starts the new version. Both scripts are copied out of
+ * the app folder first, since that folder is what gets replaced.
+ */
+function startUpdater(restart: boolean) {
+  if (!pendingUpdate || !installDir || !existsSync(pendingUpdate.zip)) return false;
+  try {
+    const dir = dirsFor(dataDir).updates;
+    mkdirSync(dir, { recursive: true });
+    for (const f of ['install.ps1', 'desktop/apply-update.ps1']) copyFileSync(join(app.getAppPath(), f), join(dir, f.split('/').pop()!));
+    const args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', join(dir, 'apply-update.ps1'),
+      '-AppPid', String(process.pid), '-Target', installDir, '-Zip', pendingUpdate.zip, '-Tag', pendingUpdate.tag,
+      '-Restart', restart ? '1' : '0', '-Log', join(dirsFor(dataDir).logs, 'update.log')];
+    spawn('powershell.exe', args, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Opens the studio in the default browser. localhost so it's easy to bookmark; it only answers on this computer. */
 async function openStudio() {
   if (backend) await shell.openExternal(`http://localhost:${backend.port}/`);
@@ -78,7 +113,7 @@ function showSplash() {
   void splash.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
 }
 
-async function quit() {
+async function quit(opts: { restart?: boolean } = {}) {
   if (backend) {
     const n = await backend.activeJobs();
     if (n > 0) {
@@ -98,6 +133,8 @@ async function quit() {
   tray?.destroy();
   if (backend) await backend.stop().catch(() => {});
   backend = null;
+  // An update that's been downloaded is installed now (and, if asked, Photo Studio starts again).
+  if (pendingUpdate) startUpdater(!!opts.restart);
   app.exit(0);
 }
 
@@ -147,6 +184,10 @@ function buildTray() {
       { label: 'Restore from an export…', click: () => void restoreExport() },
       { label: 'Open log folder', click: () => void shell.openPath(dirsFor(dataDir).logs) },
       { type: 'separator' },
+      pendingUpdate
+        ? { label: `Restart to update to ${pendingUpdate.tag}`, click: () => void quit({ restart: true }) }
+        : { label: 'Check for updates…', click: () => void (backend && shell.openExternal(`http://localhost:${backend.port}/settings/updates`)) },
+      { type: 'separator' },
       { label: 'Quit Photo Studio', click: () => void quit() },
     ]);
   tray.setContextMenu(menu());
@@ -167,7 +208,11 @@ async function boot() {
       masterKey: settings.plainMasterKey,
       dbPassword: settings.plainDbPassword,
       port: settings.port,
+      installDir,
+      // The self-test must never download anything.
+      updateFeed: smokeTest ? 'off' : undefined,
     });
+    backend.onServerMessage(onServerMessage);
     if (backend.port !== settings.port) saveSettings({ port: backend.port });
   } catch (e) {
     splash?.destroy();

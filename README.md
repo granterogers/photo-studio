@@ -76,7 +76,8 @@
 | ![Gallery](docs/screenshots/07-gallery-1440.png) Gallery | ![Shot editor](docs/screenshots/08-shot-editor-1440.png) Shot editor |
 | ![Core photos](docs/screenshots/05-library-1440.png) Core photos | ![Finished library](docs/screenshots/15-finished-panel-1440.png) Finished library |
 | ![New gallery](docs/screenshots/04-new-gallery-1440.png) New gallery | ![Compare engines](docs/screenshots/09-compare-dialog-1440.png) Compare engines |
-| ![Engines](docs/screenshots/20-settings-engines-1440.png) Settings → Engines | ![Spending](docs/screenshots/19-settings-spending-1440.png) Settings → Spending |
+| ![Engines](docs/screenshots/20-settings-engines-1440.png) Settings (a pop-up over your page) → Engines | ![Spending](docs/screenshots/19-settings-spending-1440.png) Settings → Spending |
+| ![Updates](docs/screenshots/20d-settings-update-ready-1440.png) Settings → Updates: a new version is ready | ![Settings over a gallery](docs/screenshots/20b-settings-over-gallery-1440.png) Settings over a gallery |
 | ![People](docs/screenshots/24-people-learning-1440.png) People: learning | ![Free on this PC](docs/screenshots/21-settings-local-1440.png) Settings → Free on this PC |
 
 Every screen in every state, at 390, 1440 and 2560 pixels wide: [docs/screenshots](docs/screenshots/).
@@ -96,7 +97,7 @@ You need Windows 10 or 11 (64-bit) and a browser (Edge is fine). Nothing is regi
    It downloads the latest release (about 220 MB) into a **Photo Studio** folder in the folder the window
    is in (normally `C:\Users\<you>`; type `cd Documents` first to put it there instead), and starts it. No
    shortcuts, no administrator rights, nothing registered with Windows. Next time, open that folder and
-   double-click **Photo Studio.exe**. **To update, run the same line again from the same place.**
+   double-click **Photo Studio.exe**. **It keeps itself up to date** (see [Updates](#update-or-remove)).
    ([What the script does](install.ps1).)
 2. The studio opens in your browser at `http://localhost:8080`. If Windows says *"Windows protected your
    PC"*, click **More info → Run anyway** (it isn't code-signed; certificates cost money every year).
@@ -224,10 +225,10 @@ What makes the difference between "a photo of you" and AI slop, and how Photo St
 | --- | --- | --- |
 | The image engine you choose | Only when you press a paid button or **Test key** | The photos selected for that shot and the prompt. For fal.ai the photos go to fal's file storage first, under fal's retention policy. |
 | GitHub, Python's package index, PyTorch and Hugging Face | Only during **Free on this PC → Set it up** | Nothing of yours: they're downloads of AI Toolkit, Python, PyTorch and the models. Learning and making images then run offline; your photos never leave the PC. |
-| GitHub | When you download Photo Studio | Nothing of yours. |
+| GitHub | When you download Photo Studio, and to look for updates: once an hour while it runs, and when you press **Check for updates** | Nothing of yours. It asks GitHub for the newest version's number and, if there is one, downloads it (`server/updates.ts`). |
 
-Nothing else: no account, no analytics, no tracking, no cloud storage, no update checks. The app's code
-contacts only the engines' API addresses (all in `server/engines/*.ts`). Photo Studio only answers on your
+Nothing else: no account, no analytics, no tracking, no cloud storage. The app's code contacts only the
+engines' API addresses (all in `server/engines/*.ts`) and GitHub for updates. Photo Studio only answers on your
 own PC (127.0.0.1). It refuses requests addressed to any other name and changes sent from any other site,
 so websites open in the same browser can't use it. API keys are encrypted on disk and never shown back,
 logged or included in exports. See [SECURITY.md](SECURITY.md).
@@ -273,8 +274,16 @@ The Photo Studio folder you unzipped holds only the program; it's never written 
 
 ## Update or remove
 
-- **Update**: quit Photo Studio from the tray, then run the same PowerShell line again. (By hand: replace
-  the Photo Studio folder with the newer ZIP's.) Your photos and settings are elsewhere and are kept.
+- **Updates are automatic.** Every change merged into this repository's `main` branch is built and
+  published as a new version (v1.4.*N*) about 15 minutes later. Photo Studio checks GitHub every hour and
+  downloads a new version in the background; an **Update ready** badge appears at the top. Press **Update
+  and restart** in **Settings → Updates** (or quit from the tray icon, which installs it then). To get a
+  change straight away, press **Check for updates** there. The page reloads by itself on the new version.
+  Nothing is installed while images are being made or a face is being learned. Your photos, galleries and
+  settings are kept separately and are never touched; a failed update leaves the old version in place
+  (details in the log folder's `update.log`).
+- **By hand**: quit Photo Studio from the tray and run the install line again from the same place, or
+  replace the Photo Studio folder with the newer ZIP's.
 - **Remove**: quit it and delete the Photo Studio folder. Your data stays in `%LOCALAPPDATA%\Photo Studio`
   until you delete that too.
 

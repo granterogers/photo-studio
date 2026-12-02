@@ -5,7 +5,21 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-02
+
+From this version on, every change merged into `main` is published automatically as v1.4.*N*, and Photo
+Studio installs it itself.
+
 ### Added
+- **Updates itself.** Photo Studio checks GitHub for a newer version every hour and when you press **Check
+  for updates** (Settings → Updates), downloads it in the background, and shows **Update ready** at the top.
+  **Update and restart** swaps the app folder in place and reopens the page on the new version; quitting from
+  the tray installs a downloaded update too. Nothing installs while images are being made or a face is being
+  learned. The tray menu has **Check for updates…**. Photos, galleries and settings are never touched.
+- **Every merge to main is a release.** The Windows build numbers it major.minor.*build* and publishes it with
+  the ZIP and the merged pull request's title as release notes. No more publishing releases by hand.
+- **Settings is a pop-up** over the page you were on (80% of the window, the page blurred behind it). Escape,
+  the close button or a click outside returns to that page.
 - **Try anyway on cards under 16 GB.** Free on this PC no longer refuses an NVIDIA card with less graphics
   memory: it explains the risk and offers *Try anyway (low-memory mode)*. In that mode AI Toolkit keeps the
   model's layers in the PC's normal memory and moves each to the graphics card only while it's used (layer
@@ -96,7 +110,8 @@ First complete version (not published as a release).
 - Spending estimates, a server-enforced monthly cap, a per-engine scorecard, and "Status unknown" handling
   that never resends a paid request automatically.
 
-[Unreleased]: https://github.com/granterogers/photo-studio/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/granterogers/photo-studio/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/granterogers/photo-studio/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/granterogers/photo-studio/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/granterogers/photo-studio/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/granterogers/photo-studio/releases/tag/v1.1.0

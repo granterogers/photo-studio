@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, NavLink, Navigate, useParams } from 'react-router-dom';
 import { PROVIDERS, type ProviderId } from '../../../shared/constants';
 import { parseKeyText } from '../../../shared/keyfile';
-import { Button, Confirm, ErrorText, Field, Segmented, Status, Toggle, errMsg, useToast } from '../components/ui';
+import { Button, Confirm, ErrorText, Field, IconButton, Segmented, Status, Toggle, errMsg, useToast } from '../components/ui';
 import { ago, bytes, del, downloadTicket, get, money, patch, post, put } from '../lib/api';
-import { useBootstrap, useEngines, useInvalidate, type EngineInfo } from '../lib/queries';
+import { useBootstrap, useEngines, useInvalidate, useUpdates, type EngineInfo } from '../lib/queries';
 import { LocalAiSettings } from './LocalAi';
 
 const TABS = [
@@ -17,14 +18,46 @@ const TABS = [
   { id: 'storage', label: 'Storage & backup' },
   { id: 'trash', label: 'Trash' },
   { id: 'appearance', label: 'Appearance' },
+  { id: 'updates', label: 'Updates' },
 ];
 
-export function SettingsPage() {
+/** Settings, as a pop-up over the page you were on (which stays, blurred, behind it). */
+export function SettingsModal({ onClose }: { onClose: () => void }) {
   const { tab } = useParams();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    ref.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      // A dialog opened from Settings (e.g. a confirmation) closes first.
+      if (e.key === 'Escape' && !document.querySelector('.overlay')) onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      prev?.focus?.();
+    };
+  }, [onClose]);
   if (!TABS.some((t) => t.id === tab)) return <Navigate to="/settings/engines" replace />;
+  return createPortal(
+    <div className="settings-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" ref={ref} tabIndex={-1}>
+        <div className="settings-modal-head">
+          <h1 id="settings-title" className="page-title">Settings</h1>
+          <IconButton icon="close" label="Close settings" onClick={onClose} />
+        </div>
+        <div className="settings-modal-body">
+          <SettingsContent tab={tab!} />
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+function SettingsContent({ tab }: { tab: string }) {
   return (
-    <div className="page">
-      <div className="page-head"><h1 className="page-title">Settings</h1></div>
+    <>
       <div className="settings">
         <nav className="settings-nav" aria-label="Settings sections">
           {TABS.map((t) => <NavLink key={t.id} to={`/settings/${t.id}`}>{t.label}</NavLink>)}
@@ -38,9 +71,10 @@ export function SettingsPage() {
           {tab === 'storage' && <Storage />}
           {tab === 'trash' && <Trash />}
           {tab === 'appearance' && <Appearance />}
+          {tab === 'updates' && <Updates />}
         </div>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -501,6 +535,122 @@ function Trash() {
 
 
 // -------------------------------------------------------------------------------------- appearance
+// ------------------------------------------------------------------------------------------ updates
+/** Waits for Photo Studio to come back as a different version, then reloads the page. */
+async function reloadWhenUpdated(from: string, onSlow: () => void) {
+  const end = Date.now() + 4 * 60_000;
+  await new Promise((r) => setTimeout(r, 4000));
+  while (Date.now() < end) {
+    try {
+      const h = await fetch('/api/health', { cache: 'no-store' }).then((r) => r.json());
+      if (h.version && h.version !== from) return window.location.reload();
+    } catch {
+      /* restarting */
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  onSlow();
+}
+
+function Updates() {
+  const q = useUpdates();
+  const inv = useInvalidate();
+  const [busy, setBusy] = useState<'check' | 'install' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [restarting, setRestarting] = useState<'yes' | 'slow' | null>(null);
+  const u = q.data;
+  if (!u) return <section className="card"><p className="muted small">Checking…</p></section>;
+  const check = async () => {
+    setBusy('check');
+    setError(null);
+    try {
+      await post('/api/updates/check');
+      await inv(['updates']);
+    } catch (e) {
+      setError(errMsg(e));
+    }
+    setBusy(null);
+  };
+  const install = async () => {
+    setBusy('install');
+    setError(null);
+    try {
+      await post('/api/updates/install');
+      setRestarting('yes');
+      void reloadWhenUpdated(u.current, () => setRestarting('slow'));
+    } catch (e) {
+      setError(errMsg(e));
+    }
+    setBusy(null);
+  };
+  const pct = u.totalBytes ? Math.min(100, Math.round((u.downloadedBytes / u.totalBytes) * 100)) : 0;
+  const head =
+    u.status === 'ready' ? <Status kind="approved">Update ready</Status>
+    : u.status === 'downloading' ? <Status kind="generating">Downloading</Status>
+    : u.status === 'checking' ? <Status kind="generating">Checking</Status>
+    : u.status === 'failed' ? <Status kind="failed">Couldn't check</Status>
+    : u.available ? <Status kind="pending">Newer version</Status>
+    : u.checkedAt ? <Status kind="approved">Up to date</Status> : null;
+  return (
+    <section className="card" aria-labelledby="updates-title">
+      <div className="card-head">
+        <h3 id="updates-title">Updates</h3>
+        {head}
+      </div>
+      <p className="small">
+        You have Photo Studio <strong className="num">v{u.current}</strong>.
+        {u.status === 'up-to-date' && ' That is the newest version.'}
+      </p>
+      {restarting ? (
+        <div style={{ display: 'grid', gap: 8 }} aria-live="polite">
+          <span className="small">Installing {u.latest} and restarting Photo Studio. This page reloads by itself, usually within a minute.</span>
+          <div className="meter indeterminate" role="progressbar" aria-label="Updating"><i /></div>
+          {restarting === 'slow' && (
+            <span className="small muted">It's taking longer than usual. If Photo Studio doesn't come back, double-click Photo Studio.exe in its folder; the log folder has an update.log.</span>
+          )}
+        </div>
+      ) : (
+        <>
+          {u.status === 'downloading' && (
+            <div style={{ display: 'grid', gap: 8 }}>
+              <span className="small">Downloading {u.latest}: {bytes(u.downloadedBytes)} of {bytes(u.totalBytes)}. You can keep working.</span>
+              <div className="meter" role="progressbar" aria-label="Downloading the update" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${pct}%` }} /></div>
+            </div>
+          )}
+          {u.status === 'ready' && <p className="small"><strong>{u.latest}</strong> is downloaded and ready to install.</p>}
+          {u.available && u.status === 'idle' && (
+            <p className="small">
+              <strong>{u.latest}</strong> is available.{' '}
+              {u.canInstall ? 'It is still being built; check again in a few minutes.' : 'Updates install themselves only in the Windows app.'}
+            </p>
+          )}
+          {u.available && u.notes && (
+            <div className="whats-new">
+              <span className="xs muted">What's new in {u.latest}</span>
+              <p className="small" style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{u.notes}</p>
+            </div>
+          )}
+          {u.status === 'failed' && u.error && <ErrorText>{u.error}</ErrorText>}
+          <div className="btn-row">
+            {u.status === 'ready' && u.canInstall && (
+              <Button variant="primary" icon="check" busy={busy === 'install'} onClick={install}>Update and restart</Button>
+            )}
+            <Button variant={u.status === 'ready' ? undefined : 'primary'} busy={busy === 'check' || u.status === 'checking'} disabled={u.status === 'downloading'} onClick={check}>
+              Check for updates
+            </Button>
+          </div>
+          {error && <ErrorText>{error}</ErrorText>}
+        </>
+      )}
+      <p className="xs muted">
+        {u.checkedAt ? `Last checked ${ago(u.checkedAt)}. ` : ''}Photo Studio checks for a new version every hour and downloads it in the background.
+        Nothing changes until you press <strong>Update and restart</strong>, or quit Photo Studio from the tray icon (it installs then).
+        Your photos, galleries and settings are kept separately and are never touched.
+      </p>
+    </section>
+  );
+}
+
 function Appearance() {
   const read = () => { try { return localStorage.getItem('ps-theme') ?? 'dark'; } catch { return 'dark'; } };
   const [theme, setTheme] = useState(read);

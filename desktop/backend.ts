@@ -18,6 +18,10 @@ export interface BackendOptions {
   dbPassword: string;
   /** Preferred app port (stable, so bookmarks keep working). */
   port: number;
+  /** The folder the Windows app runs from; set only when it can update itself. */
+  installDir?: string | null;
+  /** Where to look for updates ('off' to never look). */
+  updateFeed?: string;
 }
 
 export interface Backend {
@@ -26,6 +30,8 @@ export interface Backend {
   activeJobs(): Promise<number>;
   /** Runs one of the bundled tools (e.g. restore.js) against this database and library. */
   runTool(file: string, args: string[]): Promise<{ ok: boolean; output: string }>;
+  /** Messages from the server (an update is ready, or the user asked to install it). */
+  onServerMessage(cb: (m: unknown) => void): void;
   stop(): Promise<void>;
 }
 
@@ -43,6 +49,8 @@ export const dirsFor = (dataDir: string) => ({
   logs: join(dataDir, 'logs'),
   /** The free on-this-PC image AI: created only when you set it up (Settings → Free on this PC). */
   localAi: join(dataDir, 'local-ai'),
+  /** Downloaded updates, until they're installed. */
+  updates: join(dataDir, 'updates'),
 });
 
 /** Is `port` free on 127.0.0.1? */
@@ -152,6 +160,9 @@ export async function startBackend(o: BackendOptions): Promise<Backend> {
     UPLOAD_TMP_DIR: d.uploads,
     LOCAL_AI_DIR: d.localAi,
     LOCAL_AI_RUNTIME: process.env.PHOTO_STUDIO_LOCAL_AI === 'fake' ? 'fake' : 'auto',
+    UPDATE_DIR: d.updates,
+    APP_INSTALL_DIR: o.installDir ?? '',
+    ...(o.updateFeed ? { UPDATE_FEED: o.updateFeed } : {}),
     MIGRATIONS_DIR: join(o.appDir, 'dist', 'migrations'),
     ENABLE_STUB_ENGINES: process.env.PHOTO_STUDIO_STUB_ENGINES === '1' ? '1' : '0',
     LOG_LEVEL: 'info',
@@ -188,6 +199,9 @@ export async function startBackend(o: BackendOptions): Promise<Backend> {
       } finally {
         await c.end().catch(() => {});
       }
+    },
+    onServerMessage(cb) {
+      server.on('message', cb);
     },
     runTool(file, args) {
       return new Promise((resolve) => {

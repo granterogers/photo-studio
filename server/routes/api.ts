@@ -18,6 +18,7 @@ import * as localAi from '../localai/service';
 import * as settings from '../settings/service';
 import { scorecard, spendingSummary } from '../settings/spending';
 import { blobs } from '../storage';
+import * as updates from '../updates';
 import { issueTicket, readTicket } from './tickets';
 
 const body = (req: FastifyRequest) => (req.body ?? {}) as Record<string, any>;
@@ -118,6 +119,11 @@ export async function apiRoutes(app: FastifyInstance) {
   });
   app.post('/api/local-ai/install', async (req) => localAi.requestInstall(body(req).anyway === true));
   app.post('/api/local-ai/cancel', async () => localAi.cancelInstall());
+
+  // --------------------------------------------------------------------------------------- updates
+  app.get('/api/updates', async () => updates.updateStatus());
+  app.post('/api/updates/check', async () => updates.checkForUpdates());
+  app.post('/api/updates/install', async () => updates.installUpdate());
 
   // ------------------------------------------------------------------------------------- galleries
   app.get('/api/galleries', async () => ({ galleries: await galleries.listGalleries() }));

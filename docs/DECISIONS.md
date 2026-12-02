@@ -120,3 +120,20 @@ earlier decision was reversed, the entry says so.
 38. **Learning and making images share the graphics card**, so local image jobs wait while a model learns.
     An interrupted local job is marked failed (it was free) rather than "status unknown".
 
+## Updating itself (1.4.0)
+
+39. **Every merge to main is a release**, numbered major.minor.<Windows build number>, so the user never
+    publishes by hand and versions only go up. Manual tags still work.
+40. **The server checks and downloads; the Windows app installs.** The server (which the web page talks to)
+    asks GitHub's latest-release API hourly and on request, downloads the ZIP to the data folder and checks
+    it contains Photo Studio.exe. Installing needs the app's own process to quit, so the server asks its
+    parent over the IPC channel. The app then hands over to `apply-update.ps1`, which reuses `install.ps1`
+    (already tested on Windows) to swap the folder in place, keeping the old one until the new one is in.
+    No auto-updater framework: the app ships as a plain folder, and this keeps one code path for install
+    and update.
+41. **Updates install only when the user says so** (Update and restart, or Quit), never in the middle of
+    making images, learning or setting up the local AI. Data lives outside the app folder, so an update
+    can't touch it.
+42. **Settings is a pop-up over the current page** rather than a page of its own, so it's quick to dip into
+    and close. The page behind keeps its route; Settings has its own URL (`/settings/<tab>`) so links to it
+    still work.
