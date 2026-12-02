@@ -1,12 +1,13 @@
 // Photo Studio for Windows: double-click Photo Studio.exe when you want it (nothing to install, no
-// sign-in). It starts the database, server and worker in the background, opens the studio in your normal
-// browser (Edge or whichever is the default), and stays in the tray so generations can finish and you can
-// quit cleanly. Nothing runs when you haven't started it.
+// sign-in). It starts the database, server and worker in the background and opens the studio in its own
+// window. The window shows the same page a browser gets at http://localhost:8080, which keeps working too.
+// Closing the window leaves Photo Studio in the tray so generations can finish; quit from the tray icon.
+// Nothing runs when you haven't started it.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { app, BrowserWindow, dialog, Menu, nativeImage, safeStorage, shell, Tray } from 'electron';
+import { app, BrowserWindow, dialog, Menu, nativeImage, nativeTheme, safeStorage, screen, shell, Tray } from 'electron';
 import { dirsFor, startBackend, type Backend } from './backend';
 import { splashHtml, type StepId } from './splash';
 
@@ -28,6 +29,8 @@ interface Settings {
   encrypted: boolean;
   port: number;
   trayHintShown?: boolean;
+  /** Where the window was, so it opens there again. */
+  window?: { x?: number; y?: number; width: number; height: number; maximized?: boolean };
 }
 
 const settingsFile = join(dataDir, 'settings.json');
@@ -102,9 +105,113 @@ function startUpdater(restart: boolean) {
   }
 }
 
-/** Opens the studio in the default browser. localhost so it's easy to bookmark; it only answers on this computer. */
+let win: BrowserWindow | null = null;
+const studioUrl = () => `http://localhost:${backend?.port ?? DEFAULT_PORT}`;
+
+/** The saved window size and place, if it still fits on a screen that's connected. */
+function savedBounds() {
+  try {
+    const w = (JSON.parse(readFileSync(settingsFile, 'utf8')) as Settings).window;
+    if (!w || w.width < 400 || w.height < 300) return null;
+    if (w.x === undefined || w.y === undefined) return w;
+    const visible = screen.getAllDisplays().some((d) => {
+      const a = d.workArea;
+      return w.x! < a.x + a.width - 100 && w.x! + w.width > a.x + 100 && w.y! >= a.y - 20 && w.y! < a.y + a.height - 100;
+    });
+    return visible ? w : { width: w.width, height: w.height, maximized: w.maximized };
+  } catch {
+    return null;
+  }
+}
+
+/** Opens Photo Studio in its own window (or brings the window forward if it's already open). */
 async function openStudio() {
-  if (backend) await shell.openExternal(`http://localhost:${backend.port}/`);
+  if (!backend) return;
+  if (win && !win.isDestroyed()) {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+    return;
+  }
+  const saved = savedBounds();
+  const area = screen.getPrimaryDisplay().workAreaSize;
+  win = new BrowserWindow({
+    title: PRODUCT,
+    width: saved?.width ?? Math.min(1440, Math.round(area.width * 0.9)),
+    height: saved?.height ?? Math.min(960, Math.round(area.height * 0.9)),
+    x: saved?.x,
+    y: saved?.y,
+    minWidth: 380,
+    minHeight: 500,
+    show: false,
+    backgroundColor: '#262626',
+    icon: existsSync(iconPath) ? iconPath : undefined,
+    autoHideMenuBar: true,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true },
+  });
+  if (saved?.maximized) win.maximize();
+  const w = win;
+  const local = (url: string) => url.startsWith(`${studioUrl()}/`) || url === studioUrl();
+  // Links to other sites (provider pages, GitHub), and anything opened "in a new tab", go to the normal
+  // browser rather than a second Photo Studio window.
+  w.webContents.setWindowOpenHandler(({ url }) => {
+    void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  w.webContents.on('will-navigate', (e, url) => {
+    if (!local(url)) {
+      e.preventDefault();
+      void shell.openExternal(url);
+    }
+  });
+  // Keys a browser would have: reload, zoom, full screen, developer tools.
+  w.webContents.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown') return;
+    const ctrl = input.control || input.meta;
+    const k = input.key.toLowerCase();
+    if (k === 'f5' || (ctrl && k === 'r')) w.webContents.reload();
+    else if (k === 'f11') w.setFullScreen(!w.isFullScreen());
+    else if (ctrl && (k === '=' || k === '+')) w.webContents.setZoomLevel(Math.min(3, w.webContents.getZoomLevel() + 0.5));
+    else if (ctrl && k === '-') w.webContents.setZoomLevel(Math.max(-3, w.webContents.getZoomLevel() - 0.5));
+    else if (ctrl && k === '0') w.webContents.setZoomLevel(0);
+    else if (k === 'f12' || (ctrl && input.shift && k === 'i')) w.webContents.toggleDevTools();
+    else return;
+    e.preventDefault();
+  });
+  const remember = () => {
+    if (w.isDestroyed() || w.isMinimized() || w.isFullScreen()) return;
+    const b = w.getNormalBounds();
+    saveSettings({ window: { x: b.x, y: b.y, width: b.width, height: b.height, maximized: w.isMaximized() } });
+  };
+  w.on('resized', remember);
+  w.on('moved', remember);
+  w.on('maximize', remember);
+  w.on('unmaximize', remember);
+  w.on('close', () => {
+    remember();
+    // Closing the window keeps Photo Studio running (so images can finish); say so the first time.
+    const s = JSON.parse(readFileSync(settingsFile, 'utf8')) as Settings;
+    if (!quitting && !s.trayHintShown && tray) {
+      tray.displayBalloon({
+        title: PRODUCT,
+        content: 'Photo Studio is still running, so images can finish. Click this icon to open it again; right-click it to quit.',
+      });
+      saveSettings({ trayHintShown: true });
+    }
+  });
+  w.on('closed', () => {
+    if (win === w) win = null;
+  });
+  w.once('ready-to-show', () => {
+    w.show();
+    w.focus();
+  });
+  await w.loadURL(`${studioUrl()}/`).catch(() => {});
+}
+
+/** The same studio in the default browser (Edge, Chrome…). */
+async function openInBrowser() {
+  if (backend) await shell.openExternal(`${studioUrl()}/`);
 }
 
 /** Shows which start-up step Photo Studio is on, and how long each takes. */
@@ -199,6 +306,7 @@ function buildTray() {
   const menu = () =>
     Menu.buildFromTemplate([
       { label: 'Open Photo Studio', click: () => void openStudio() },
+      { label: 'Open in your browser', click: () => void openInBrowser() },
       { label: 'Open the folder with your images', click: () => void shell.openPath(dirsFor(dataDir).library) },
       { type: 'separator' },
       { label: 'Restore from an export…', click: () => void restoreExport() },
@@ -262,8 +370,17 @@ async function boot() {
     const local = `http://localhost:${backend.port}`;
     const photos = await fetch(`${local}/api/photos`).then((r) => r.status);
     const page = await fetch(`${local}/`).then((r) => r.text());
-    const ok = health.ok === true && photos === 200 && page.includes('<div id="root">');
-    console.log(`SMOKE ${ok ? 'OK' : 'FAIL'}: health=${JSON.stringify(health)} photos=${photos} page=${page.length}b`);
+    // The app window shows the studio (hidden here): the page renders and has its title.
+    const probe = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, sandbox: true } });
+    await probe.loadURL(`${local}/`);
+    let title = '';
+    for (let i = 0; i < 40 && !title.startsWith('Photo Studio'); i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      title = await probe.webContents.executeJavaScript(`document.querySelector('#root')?.children.length ? document.title : ''`);
+    }
+    probe.destroy();
+    const ok = health.ok === true && photos === 200 && page.includes('<div id="root">') && title.startsWith('Photo Studio');
+    console.log(`SMOKE ${ok ? 'OK' : 'FAIL'}: health=${JSON.stringify(health)} photos=${photos} page=${page.length}b window="${title}"`);
     await backend.stop();
     app.exit(ok ? 0 : 1);
     return;
@@ -275,14 +392,6 @@ async function boot() {
   step('browser', `ready after ${((Date.now() - bootStarted) / 1000).toFixed(1)}s`);
   splash?.destroy();
   splash = null;
-  const s = JSON.parse(readFileSync(settingsFile, 'utf8')) as Settings;
-  if (!s.trayHintShown && tray) {
-    tray.displayBalloon({
-      title: PRODUCT,
-      content: `Photo Studio is running at http://localhost:${backend.port}. Right-click this icon to open it or quit.`,
-    });
-    saveSettings({ trayHintShown: true });
-  }
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -300,6 +409,7 @@ if (!app.requestSingleInstanceLock()) {
   });
   void app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
+    nativeTheme.themeSource = 'dark'; // a dark title bar, to match the studio
     return boot();
   });
 }

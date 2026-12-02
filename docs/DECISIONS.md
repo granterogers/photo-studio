@@ -13,10 +13,10 @@ earlier decision was reversed, the entry says so.
 2. **The browser is the interface.** The studio is a web app, so it opens in Edge or your default browser
    (bookmarks, Edge's "install as app", zoom and spell-check all work). Photo Studio.exe is Electron used
    headless: it runs the server and worker as background processes (`ELECTRON_RUN_AS_NODE`), shows a tray
-   icon for opening and quitting cleanly, and encrypts the app's own secrets with Windows. It shows no
-   window of its own except a brief "Starting…".
-3. **Only runs when you open it.** No "start with Windows", no background service, no updater. Closing the
-   browser tab doesn't stop it (a generation can take minutes and quitting mid-request would leave it
+   icon for opening and quitting cleanly, and encrypts the app's own secrets with Windows. (Since 1.4: it
+   also shows that same page in its own window; see 43.)
+3. **Only runs when you open it.** No "start with Windows", no background service (updates: see 39–41).
+   Closing the window or browser tab doesn't stop it (a generation can take minutes and quitting mid-request would leave it
    **Status unknown**); the tray icon's **Quit** stops everything and asks first if anything is in flight.
 4. **No installer**: a plain folder (`electron-builder` `dir` target) that can live anywhere and is never
    written to. Data lives in `%LOCALAPPDATA%\Photo Studio` (local, not roaming: the library can be large),
@@ -137,3 +137,7 @@ earlier decision was reversed, the entry says so.
 42. **Settings is a pop-up over the current page** rather than a page of its own, so it's quick to dip into
     and close. The page behind keeps its route; Settings has its own URL (`/settings/<tab>`) so links to it
     still work.
+43. **An app window, the same page.** Photo Studio.exe shows the studio in its own Electron window loading
+    `http://localhost:<port>`, the exact page a browser gets, so there is one interface and nothing to keep
+    in step. The browser keeps working. The window is sandboxed (no Node in the page); other sites open in
+    the default browser. Closing the window leaves it running in the tray, as closing the tab did.

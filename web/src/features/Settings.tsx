@@ -603,7 +603,7 @@ function Updates() {
       </p>
       {restarting ? (
         <div style={{ display: 'grid', gap: 8 }} aria-live="polite">
-          <span className="small">Installing {u.latest} and restarting Photo Studio. This page reloads by itself, usually within a minute.</span>
+          <span className="small">Installing {u.latest} and restarting Photo Studio. It closes and opens again on the new version, usually within a minute.</span>
           <div className="meter indeterminate" role="progressbar" aria-label="Updating"><i /></div>
           {restarting === 'slow' && (
             <span className="small muted">It's taking longer than usual. If Photo Studio doesn't come back, double-click Photo Studio.exe in its folder; the log folder has an update.log.</span>

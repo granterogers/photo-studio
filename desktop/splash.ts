@@ -7,7 +7,7 @@ export const STEPS: { id: StepId; label: string }[] = [
   { id: 'database', label: 'Starting the database' },
   { id: 'server', label: 'Starting Photo Studio (and updating its database if needed)' },
   { id: 'worker', label: 'Starting the image worker' },
-  { id: 'browser', label: 'Opening your browser' },
+  { id: 'browser', label: 'Opening the Photo Studio window' },
 ];
 
 /** The splash page. `update(step, detail)` is called on it as each step starts. */
