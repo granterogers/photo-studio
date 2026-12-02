@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-02
+
 ### Changed
 - **Nothing to install.** Photo Studio is a folder: unzip it and double-click `Photo Studio.exe`. The
   database, server and generation worker run in the background, and the studio opens in your browser.
@@ -29,9 +31,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
   rights and couldn't take over a folder the app had made).
 - A damaged or non-ZIP export file now gives a plain error instead of a technical one.
 
-## [1.0.0] - 2026-12-01
+## 1.0.0 - 2026-12-01
 
-First complete version.
+First complete version (not published as a release).
 
 ### Added
 - Core photos: upload (JPEG, PNG, HEIC, kept byte for byte), tags, approval and up to 16 active references.
@@ -46,5 +48,5 @@ First complete version.
 - Spending estimates, a server-enforced monthly cap, a per-engine scorecard, and "Status unknown" handling
   that never resends a paid request automatically.
 
-[Unreleased]: https://github.com/granterogers/photo-studio/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/granterogers/photo-studio/releases/tag/v1.0.0
+[Unreleased]: https://github.com/granterogers/photo-studio/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/granterogers/photo-studio/releases/tag/v1.1.0

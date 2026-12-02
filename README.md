@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/granterogers/photo-studio/actions/workflows/windows-app.yml"><img src="https://github.com/granterogers/photo-studio/actions/workflows/windows-app.yml/badge.svg" alt="Windows build"></a>
   <a href="https://github.com/granterogers/photo-studio/actions/workflows/ci.yml"><img src="https://github.com/granterogers/photo-studio/actions/workflows/ci.yml/badge.svg" alt="Tests"></a>
-  <img src="https://img.shields.io/badge/version-1.0.0-7a9cc6" alt="Version 1.0.0">
+  <a href="https://github.com/granterogers/photo-studio/releases/latest"><img src="https://img.shields.io/github/v/release/granterogers/photo-studio?color=7a9cc6&label=release" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-3a3a3a?logo=windows" alt="Windows 10 and 11">
   <img src="https://img.shields.io/badge/install-none%20needed-8db596" alt="Nothing to install">
   <img src="https://img.shields.io/badge/your%20photos-stay%20on%20your%20PC-8db596" alt="Your photos stay on your PC">
