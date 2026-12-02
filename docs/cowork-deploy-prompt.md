@@ -98,7 +98,7 @@ image-provider sites, and stop to ask me at every checkpoint marked **ASK ME**.
    **ASK ME** to also save `MASTER_KEY` in my password manager (losing it only means re-entering API keys,
    but keep it).
 6. Deploy. Watch the build and deploy logs. Success looks like: the build finishes, the deploy goes
-   healthy, and `https://<APP_URL>/api/health` returns OK in the browser. If the build fails, copy the
+   healthy, and `APP_URL/api/health` returns OK in the browser. If the build fails, copy the
    **first error lines** of the log into your report (logs never contain secrets in this app, but skip any
    line that looks like a key) and stop.
 
