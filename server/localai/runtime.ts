@@ -1,0 +1,67 @@
+import { config } from '../config';
+
+export interface GpuInfo {
+  name: string;
+  memoryMb: number;
+  driver: string | null;
+}
+
+export interface Progress {
+  stage?: string;
+  step?: number;
+  /** A line of output for the troubleshooting log (already free of secrets). */
+  log?: string;
+}
+
+export interface TrainInput {
+  modelId: string;
+  triggerWord: string;
+  steps: number;
+  /** Real photos to learn from: exact bytes, with a caption hint from their tags. */
+  photos: { id: string; bytes: Buffer; ext: string; hint: string }[];
+}
+
+export interface GenerateInput {
+  prompt: string;
+  width: number;
+  height: number;
+  seed: number;
+  loraFile: string | null;
+}
+
+/**
+ * The free on-this-PC image AI. `real` drives AI Toolkit on Windows with an NVIDIA card; `fake` is a
+ * fast simulation (no downloads, no graphics card) used by tests and screenshots.
+ */
+export interface LocalRuntime {
+  kind: 'real' | 'fake';
+  gpu(): Promise<GpuInfo | null>;
+  isInstalled(): Promise<boolean>;
+  install(onProgress: (p: Progress) => void, signal: AbortSignal): Promise<{ version: string }>;
+  /** Learns a personal model; resolves with the path of the finished weights file. */
+  train(input: TrainInput, onProgress: (p: Progress) => void, signal: AbortSignal): Promise<string>;
+  /** Describes the person in each photo ("label: value" lines), for a draft profile. */
+  describe(photos: { id: string; bytes: Buffer; ext: string }[], onProgress: (p: Progress) => void, signal: AbortSignal): Promise<Record<string, string>>;
+  generate(input: GenerateInput, signal: AbortSignal): Promise<Buffer>;
+  /** Frees the graphics card (stops the image server). */
+  stopEngine(): Promise<void>;
+  /** Removes everything that was downloaded (personal models are kept). */
+  uninstall(): Promise<void>;
+}
+
+let cached: LocalRuntime | null | undefined;
+
+/** The runtime for this computer, or null where the free local AI isn't available. */
+export async function localRuntime(): Promise<LocalRuntime | null> {
+  if (cached !== undefined) return cached;
+  const mode = config().LOCAL_AI_RUNTIME;
+  if (mode === 'off' || (mode === 'auto' && process.platform !== 'win32')) cached = null;
+  else if (mode === 'fake') cached = new (await import('./fake')).FakeRuntime(config().LOCAL_AI_DIR);
+  else cached = new (await import('./real')).RealRuntime(config().LOCAL_AI_DIR);
+  return cached;
+}
+
+/** For tests. */
+export function resetLocalRuntime() {
+  cached = undefined;
+}

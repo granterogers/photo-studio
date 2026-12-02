@@ -1,0 +1,348 @@
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { BUILD_SUGGESTIONS, PROFILE_FIELDS, cleanProfile, profileSentence, type PersonProfile } from '../../../shared/people';
+import { Button, Confirm, ErrorText, Field, Status, errMsg, useToast } from '../components/ui';
+import { ago, del, get, patch, post } from '../lib/api';
+import { useInvalidate, useLocalAi, usePeople, type Person, type PersonalModel } from '../lib/queries';
+
+/** People: each person's face-and-body profile, and learning their personal model on this PC. */
+export function PeoplePage() {
+  const { personId } = useParams();
+  const nav = useNavigate();
+  const people = usePeople();
+  const inv = useInvalidate();
+  const toast = useToast();
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  const list = people.data ?? [];
+  const person = list.find((p) => p.id === personId) ?? list[0];
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">People</h1>
+          <p className="page-sub">How Photo Studio understands each person's face and body: a written profile, and a personal model learned from their approved photos.</p>
+        </div>
+      </div>
+      <div className="people-tabs" role="tablist" aria-label="People">
+        {list.map((p) => (
+          <button key={p.id} role="tab" aria-selected={p.id === person?.id} className={`btn small ${p.id === person?.id ? 'primary' : ''}`} onClick={() => nav(`/people/${p.id}`)}>
+            {p.is_self ? 'Me' : p.name}
+            {p.models.some((m) => m.in_use) && <span aria-label="learned"> ✓</span>}
+          </button>
+        ))}
+        {adding ? (
+          <form
+            className="btn-row"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                const r = await post<{ person: Person }>('/api/people', { name });
+                await inv(['people'], ['bootstrap']);
+                setAdding(false);
+                setName('');
+                nav(`/people/${r.person.id}`);
+              } catch (x) {
+                toast({ message: errMsg(x), kind: 'error' });
+              }
+            }}
+          >
+            <input className="input" autoFocus aria-label="Name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} style={{ width: 180 }} />
+            <Button size="small" variant="primary" type="submit" disabled={!name.trim()}>Add</Button>
+            <Button size="small" variant="quiet" onClick={() => setAdding(false)}>Cancel</Button>
+          </form>
+        ) : (
+          <Button size="small" variant="quiet" icon="plus" onClick={() => setAdding(true)}>Add a person</Button>
+        )}
+      </div>
+      {person && (
+        <div className="two-col">
+          <ProfileCard key={`${person.id}:${person.name}:${JSON.stringify(person.profile)}`} person={person} />
+          <LearnCard person={person} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------- profile
+
+function ProfileCard({ person }: { person: Person }) {
+  const inv = useInvalidate();
+  const toast = useToast();
+  const local = useLocalAi();
+  const [p, setP] = useState<PersonProfile>(person.profile ?? {});
+  const [name, setName] = useState(person.name);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [remove, setRemove] = useState(false);
+  const dirty = JSON.stringify(cleanProfile(p)) !== JSON.stringify(cleanProfile(person.profile)) || name.trim() !== person.name;
+  const sentence = profileSentence(cleanProfile(p));
+  const s = local.data;
+  const draft = s?.describe_result?.personId === person.id ? s.describe_result.draft : null;
+  const describing = s?.describe_person_id === person.id && (s.describe_status === 'queued' || s.describe_status === 'running');
+
+  const save = async (profile = p) => {
+    setBusy('save');
+    setError(null);
+    try {
+      await patch(`/api/people/${person.id}`, { name, profile: cleanProfile(profile) });
+      await inv(['people'], ['bootstrap']);
+      toast({ message: 'Profile saved. It goes into every new image of this person.' });
+    } catch (x) {
+      setError(errMsg(x));
+    }
+    setBusy(null);
+  };
+
+  return (
+    <section className="card" aria-labelledby="profile-title">
+      <div className="card-head">
+        <h3 id="profile-title">Face and body profile</h3>
+        <span className="small muted num">{person.completeness.filled}/{person.completeness.total} filled in</span>
+      </div>
+      <p className="small muted">
+        Describe what a photographer would need to get right. Every engine gets this with each image, so builds, heights and features stay consistent from shot to shot.
+      </p>
+      {!person.is_self && (
+        <Field label="Name" htmlFor="person-name">
+          <input id="person-name" className="input" value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+      )}
+
+      {s?.status === 'ready' ? (
+        <div className="btn-row">
+          <Button
+            size="small"
+            icon="image"
+            busy={describing || busy === 'describe'}
+            disabled={!person.approved_count}
+            onClick={async () => {
+              setBusy('describe');
+              try {
+                await post(`/api/people/${person.id}/describe`);
+                await inv(['local-ai']);
+              } catch (x) {
+                setError(errMsg(x));
+              }
+              setBusy(null);
+            }}
+          >
+            {describing ? 'Looking at the photos…' : 'Draft it from the photos (free, on this PC)'}
+          </Button>
+          {s.describe_status === 'failed' && s.describe_person_id === person.id && <span className="error-text">{s.describe_error}</span>}
+        </div>
+      ) : (
+        <p className="xs muted">
+          Photo Studio can draft this from the photos once the <Link to="/settings/local">free image AI</Link> is set up.
+        </p>
+      )}
+
+      {draft && Object.keys(draft).length > 0 && (
+        <div className="inline-confirm" role="region" aria-label="Draft from photos">
+          <strong>Draft from {s?.describe_result?.photos} photos. Check it: the AI can be wrong.</strong>
+          <div className="draft-diff">
+            {PROFILE_FIELDS.filter((f) => draft[f.id]).map((f) => (
+              <Fragment key={f.id}><span className="muted">{f.label}</span><span>{draft[f.id]}</span></Fragment>
+            ))}
+          </div>
+          <div className="btn-row">
+            <Button size="small" variant="primary" onClick={() => setP({ ...draft, ...cleanProfile(p) })}>Fill in the empty fields</Button>
+            <Button size="small" onClick={() => setP({ ...cleanProfile(p), ...draft })}>Use all of it</Button>
+          </div>
+        </div>
+      )}
+
+      <div className="profile-grid">
+        {(['about', 'face', 'body'] as const).map((g) => (
+          <FieldsGroup key={g} group={g} p={p} setP={setP} />
+        ))}
+      </div>
+      <datalist id="build-suggestions">{BUILD_SUGGESTIONS.map((b) => <option key={b} value={b} />)}</datalist>
+
+      <div className="section-label">In every prompt for {person.is_self ? 'you' : person.name}</div>
+      <div className="prompt-preview">{sentence || <span className="muted">Nothing yet. Fill in a few fields above.</span>}</div>
+      {error && <ErrorText>{error}</ErrorText>}
+      <div className="btn-row" style={{ justifyContent: 'space-between' }}>
+        <Button variant="primary" busy={busy === 'save'} disabled={!dirty} onClick={() => save()}>Save profile</Button>
+        {!person.is_self && <Button variant="quiet" size="small" onClick={() => setRemove(true)}>Remove {person.name}</Button>}
+      </div>
+      {remove && (
+        <Confirm
+          title={`Remove ${person.name}?`}
+          confirmLabel="Remove"
+          danger
+          onClose={() => setRemove(false)}
+          onConfirm={async () => {
+            await del(`/api/people/${person.id}`);
+            await inv(['people'], ['bootstrap']);
+          }}
+        >
+          Their profile is removed. Photos and shots of them must be removed or given to someone else first.
+        </Confirm>
+      )}
+    </section>
+  );
+}
+
+function FieldsGroup({ group, p, setP }: { group: 'about' | 'face' | 'body'; p: PersonProfile; setP: (p: PersonProfile) => void }) {
+  const title = { about: 'About', face: 'Face', body: 'Body' }[group];
+  return (
+    <>
+      <div className="profile-group">{title}</div>
+      {PROFILE_FIELDS.filter((f) => f.group === group).map((f) => (
+        <Field key={f.id} label={f.label} htmlFor={`pf-${f.id}`} hint={f.hint}>
+          <input
+            id={`pf-${f.id}`}
+            className="input"
+            placeholder={f.placeholder}
+            maxLength={200}
+            list={f.id === 'build' ? 'build-suggestions' : undefined}
+            value={p[f.id] ?? ''}
+            onChange={(e) => setP({ ...p, [f.id]: e.target.value })}
+          />
+        </Field>
+      ))}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------------- learning
+
+interface Plan { photos: number; body: number; closeUps: number; minimum: number; recommended: number; canStart: boolean; steps: number; tips: string[] }
+
+function LearnCard({ person }: { person: Person }) {
+  const local = useLocalAi();
+  const inv = useInvalidate();
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const running = person.models.find((m) => m.status === 'queued' || m.status === 'training');
+  const otherRunning = local.data?.training && local.data.training.person_id !== person.id ? local.data.training : null;
+  useEffect(() => {
+    let live = true;
+    get<Plan>(`/api/people/${person.id}/learn`).then((r) => live && setPlan(r)).catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [person.id, person.approved_count, person.body_count]);
+
+  const act = async (key: string, fn: () => Promise<unknown>) => {
+    setBusy(key);
+    setError(null);
+    try {
+      await fn();
+      await inv(['people'], ['local-ai']);
+    } catch (x) {
+      setError(errMsg(x));
+    }
+    setBusy(null);
+  };
+  const ready = local.data?.status === 'ready';
+  const models = useMemo(() => person.models.filter((m) => m.status !== 'queued' && m.status !== 'training'), [person.models]);
+  const who = person.is_self ? 'your' : `${person.name}'s`;
+
+  return (
+    <section className="card" aria-labelledby="learn-title">
+      <div className="card-head">
+        <h3 id="learn-title">Learn {who} face and body</h3>
+        {person.models.some((m) => m.in_use) ? <Status kind="approved">Learned</Status> : running ? <Status kind="generating">Learning</Status> : <Status kind="missing">Not learned yet</Status>}
+      </div>
+      <p className="small muted">
+        A personal model learned from {person.is_self ? 'your' : 'their'} approved real photos, on this PC (free). Images made with it get the face, build and proportions right without
+        sending any photos anywhere.
+      </p>
+      {plan && (
+        <ul className="checklist">
+          <li><span aria-hidden="true">{plan.photos >= plan.recommended ? '✓' : plan.photos >= plan.minimum ? '•' : '✕'}</span><span><strong className="num">{plan.photos}</strong> approved photos (at least {plan.minimum}; {plan.recommended}–30 is best)</span></li>
+          <li><span aria-hidden="true">{plan.closeUps >= 4 ? '✓' : '•'}</span><span><strong className="num">{plan.closeUps}</strong> tagged head-and-shoulders</span></li>
+          <li><span aria-hidden="true">{plan.body >= 4 ? '✓' : '•'}</span><span><strong className="num">{plan.body}</strong> tagged waist-up or full-body (for {person.is_self ? 'your' : 'their'} build)</span></li>
+        </ul>
+      )}
+      {plan?.tips.map((t) => <p key={t} className="xs muted">{t}</p>)}
+
+      {running ? (
+        <Progress model={running} onStop={() => act('stop', () => post(`/api/models/${running.id}/cancel`))} busy={busy === 'stop'} />
+      ) : !ready ? (
+        <p className="small">First <Link to="/settings/local">set up the free image AI on this PC</Link> (once).</p>
+      ) : (
+        <div className="btn-row">
+          <Button
+            variant="primary"
+            busy={busy === 'learn'}
+            disabled={!plan?.canStart || !!otherRunning}
+            onClick={() => act('learn', () => post(`/api/people/${person.id}/learn`))}
+          >
+            {person.models.some((m) => m.status === 'ready') ? 'Learn again with the current photos' : 'Learn (free, a few hours)'}
+          </Button>
+          <Link to={`/library?person=${person.id}`} className="small">Add or tag photos</Link>
+        </div>
+      )}
+      {otherRunning && !running && <p className="xs muted">Learning {otherRunning.person_name}'s model first: one at a time.</p>}
+      {error && <ErrorText>{error}</ErrorText>}
+
+      {models.length > 0 && (
+        <>
+          <div className="section-label">Personal models</div>
+          <div style={{ display: 'grid', gap: 10 }}>
+            {models.map((m) => (
+              <ModelRow key={m.id} m={m} busy={busy} act={act} />
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function Progress({ model, onStop, busy }: { model: PersonalModel; onStop: () => void; busy: boolean }) {
+  const pct = model.steps ? Math.min(100, Math.round((model.progress_step / model.steps) * 100)) : 0;
+  const started = model.started_at ? Date.parse(model.started_at) : null;
+  const eta = started && model.progress_step > 20 ? ((Date.now() - started) / model.progress_step) * (model.steps - model.progress_step) : null;
+  return (
+    <div style={{ display: 'grid', gap: 8 }}>
+      <div className="btn-row" style={{ justifyContent: 'space-between' }}>
+        <span className="small">{model.status === 'queued' ? 'Waiting to start' : model.stage ?? 'Learning'}</span>
+        <span className="small num muted">{model.progress_step > 0 ? `${pct}%` : ''}{eta ? ` · about ${fmtDuration(eta)} left` : ''}</span>
+      </div>
+      <div className={`meter ${model.progress_step > 0 ? '' : 'indeterminate'}`} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Learning progress">
+        <i style={model.progress_step > 0 ? { width: `${pct}%` } : undefined} />
+      </div>
+      <p className="xs muted">Leave Photo Studio running (it can sit in the tray). If it's closed, learning carries on from its last save when you continue.</p>
+      <div><Button size="small" busy={busy} onClick={onStop}>Stop learning</Button></div>
+    </div>
+  );
+}
+
+function ModelRow({ m, busy, act }: { m: PersonalModel; busy: string | null; act: (k: string, fn: () => Promise<unknown>) => Promise<void> }) {
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <div className="inline-confirm">
+      <div className="btn-row" style={{ justifyContent: 'space-between' }}>
+        <span className="small">
+          Learned from <span className="num">{m.photo_ids.length}</span> photos · {ago(m.finished_at ?? m.created_at)}
+        </span>
+        {m.in_use ? <Status kind="approved">In use</Status> : <Status kind={m.status === 'ready' ? 'done' : m.status === 'interrupted' ? 'unknown' : m.status}>{{ ready: 'Ready', failed: 'Failed', interrupted: 'Paused', cancelled: 'Stopped' }[m.status as string] ?? m.status}</Status>}
+      </div>
+      {m.status === 'interrupted' && <span className="xs muted">{m.stage}</span>}
+      {m.status === 'failed' && m.error_message && <pre className="log-tail">{m.error_message}</pre>}
+      <div className="btn-row">
+        {m.status === 'ready' && !m.in_use && <Button size="small" busy={busy === `use-${m.id}`} onClick={() => act(`use-${m.id}`, () => post(`/api/models/${m.id}/use`))}>Use this one</Button>}
+        {(m.status === 'interrupted' || m.status === 'failed') && <Button size="small" busy={busy === `resume-${m.id}`} onClick={() => act(`resume-${m.id}`, () => post(`/api/models/${m.id}/resume`))}>Continue learning</Button>}
+        <Button size="small" variant="quiet" onClick={() => setConfirm(true)}>Delete</Button>
+      </div>
+      {confirm && (
+        <Confirm title="Delete this personal model?" confirmLabel="Delete" danger onClose={() => setConfirm(false)} onConfirm={() => act(`del-${m.id}`, () => del(`/api/models/${m.id}`))}>
+          Images already made with it are kept. You can learn a new one at any time.
+        </Confirm>
+      )}
+    </div>
+  );
+}
+
+function fmtDuration(ms: number) {
+  const min = Math.round(ms / 60_000);
+  if (min < 60) return `${Math.max(1, min)} min`;
+  return `${Math.floor(min / 60)} h ${min % 60} min`;
+}

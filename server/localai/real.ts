@@ -1,0 +1,404 @@
+// Drives AI Toolkit on Windows. Everything it downloads lives in LOCAL_AI_DIR; nothing is installed
+// system-wide, nothing needs administrator rights, and removing that folder removes it completely.
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { createWriteStream, existsSync } from 'node:fs';
+import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { scrub } from '../lib/log';
+import type { GenerateInput, GpuInfo, LocalRuntime, Progress, TrainInput } from './runtime';
+import {
+  CAPTION_PROMPT,
+  DESCRIBE_PROMPT,
+  PYTHON_VERSION,
+  TOOLKIT_COMMIT,
+  TOOLKIT_ZIP_URL,
+  UV_ZIP_URL,
+  captionJob,
+  dirs,
+  downloadModelsScript,
+  engineJob,
+  generateBody,
+  parseProgress,
+  stageFromLine,
+  toolkitEnv,
+  trainedFile,
+  trainingJob,
+} from './toolkit';
+
+export class LocalAiError extends Error {}
+
+const ENGINE_IDLE_MS = 10 * 60 * 1000;
+
+export class RealRuntime implements LocalRuntime {
+  kind = 'real' as const;
+  private d: ReturnType<typeof dirs>;
+  private engine: { proc: ChildProcess; port: number; token: string } | null = null;
+  private engineStarting: Promise<{ port: number; token: string }> | null = null;
+  private idleTimer: NodeJS.Timeout | null = null;
+
+  constructor(private root: string) {
+    this.d = dirs(root);
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Hardware and install state
+  // ---------------------------------------------------------------------------------------------
+
+  async gpu(): Promise<GpuInfo | null> {
+    const out = await new Promise<string | null>((resolve) =>
+      execFile('nvidia-smi', ['--query-gpu=name,memory.total,driver_version', '--format=csv,noheader,nounits'], { timeout: 15_000, windowsHide: true }, (err, stdout) =>
+        resolve(err ? null : stdout),
+      ),
+    );
+    if (!out) return null;
+    const gpus = out
+      .trim()
+      .split(/\r?\n/)
+      .map((l) => l.split(',').map((x) => x.trim()))
+      .filter((p) => p.length >= 2)
+      .map(([name, mem, driver]) => ({ name, memoryMb: Number(mem) || 0, driver: driver || null }));
+    return gpus.sort((a, b) => b.memoryMb - a.memoryMb)[0] ?? null;
+  }
+
+  async isInstalled() {
+    try {
+      const m = JSON.parse(await readFile(this.d.installedMarker, 'utf8'));
+      return m.commit === TOOLKIT_COMMIT && existsSync(this.venvPython());
+    } catch {
+      return false;
+    }
+  }
+
+  private venvPython() {
+    for (const v of ['.venv', 'venv']) {
+      const p = join(this.d.toolkit, v, 'Scripts', 'python.exe');
+      if (existsSync(p)) return p;
+    }
+    return join(this.d.toolkit, '.venv', 'Scripts', 'python.exe');
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Install: AI Toolkit (pinned source ZIP), uv + a private Python, AI Toolkit's own setup (which picks
+  // the right PyTorch for the card), then every model, so nothing downloads later.
+  // ---------------------------------------------------------------------------------------------
+
+  async install(onProgress: (p: Progress) => void, signal: AbortSignal) {
+    for (const dir of [this.d.root, this.d.downloads, this.d.hf, this.d.models]) await mkdir(dir, { recursive: true });
+    const log = (line: string) => onProgress({ log: line });
+
+    // 1. AI Toolkit source, at the reviewed commit.
+    const markerFile = join(this.d.toolkit, '.photo-studio-commit');
+    const have = await readFile(markerFile, 'utf8').catch(() => '');
+    if (have.trim() !== TOOLKIT_COMMIT) {
+      onProgress({ stage: 'Downloading AI Toolkit' });
+      const zip = join(this.d.downloads, `ai-toolkit-${TOOLKIT_COMMIT.slice(0, 12)}.zip`);
+      await download(TOOLKIT_ZIP_URL, zip, signal);
+      const tmp = join(this.d.downloads, 'extract');
+      await rm(tmp, { recursive: true, force: true });
+      await mkdir(tmp, { recursive: true });
+      await this.run(systemTar(), ['-xf', zip, '-C', tmp], { cwd: this.d.root, signal, log });
+      const top = (await readdir(tmp)).find((n) => n.startsWith('ai-toolkit-'));
+      if (!top) throw new LocalAiError('The AI Toolkit download was incomplete. Try again.');
+      // Keep an earlier install's Python environment and tools: only the source is replaced.
+      const keep = ['.venv', 'venv', '.uv', '.mingit', '.node', 'ffmpeg'];
+      if (existsSync(this.d.toolkit)) {
+        for (const k of keep) if (existsSync(join(this.d.toolkit, k))) await rename(join(this.d.toolkit, k), join(tmp, top, k)).catch(() => {});
+        await rm(this.d.toolkit, { recursive: true, force: true });
+      }
+      await rename(join(tmp, top), this.d.toolkit);
+      await writeFile(markerFile, TOOLKIT_COMMIT);
+      await rm(zip, { force: true });
+    }
+
+    // 2. uv and a private Python (only to run AI Toolkit's setup; it then makes its own environment).
+    const env = toolkitEnv(this.root);
+    const uv = join(this.d.uv, 'uv.exe');
+    if (!existsSync(uv)) {
+      onProgress({ stage: 'Downloading Python tools' });
+      const zip = join(this.d.downloads, 'uv.zip');
+      await download(UV_ZIP_URL, zip, signal);
+      await mkdir(this.d.uv, { recursive: true });
+      await this.run(systemTar(), ['-xf', zip, '-C', this.d.uv], { cwd: this.d.root, signal, log });
+      await rm(zip, { force: true });
+      if (!existsSync(uv)) throw new LocalAiError("Couldn't unpack the Python tools. Try again.");
+    }
+    onProgress({ stage: 'Getting Python' });
+    await this.run(uv, ['python', 'install', PYTHON_VERSION], { cwd: this.d.toolkit, env, signal, log });
+    const found = await this.run(uv, ['python', 'find', PYTHON_VERSION], { cwd: this.d.toolkit, env, signal, log, keepOutput: true });
+    const python = found.output.trim().split(/\r?\n/).pop()!.trim();
+    if (!python || !existsSync(python)) throw new LocalAiError("Couldn't find the private Python. Try again.");
+
+    // 3. AI Toolkit's own installer: PyTorch for this card (CUDA), its requirements, portable Git.
+    onProgress({ stage: 'Installing PyTorch and AI Toolkit for your graphics card (several GB)' });
+    await this.run(python, ['-m', 'manager', 'install'], { cwd: this.d.toolkit, env, signal, log, onLine: (l) => stage(l, onProgress) });
+    if (!existsSync(this.venvPython())) throw new LocalAiError("AI Toolkit's setup didn't finish. The log has the details.");
+
+    // 4. The models, once.
+    onProgress({ stage: 'Downloading the models (about 35 GB; this is the long part)' });
+    await this.run(this.venvPython(), ['-c', downloadModelsScript()], { cwd: this.d.toolkit, env, signal, log, onLine: (l) => stage(l, onProgress) });
+
+    await writeFile(this.d.installedMarker, JSON.stringify({ commit: TOOLKIT_COMMIT, at: new Date().toISOString() }));
+    return { version: TOOLKIT_COMMIT.slice(0, 12) };
+  }
+
+  async uninstall() {
+    await this.stopEngine();
+    // Personal models (models/) are kept: they are yours and small.
+    for (const p of [this.d.toolkit, this.d.hf, this.d.downloads, this.d.training, this.d.engine, this.d.describe, this.d.installedMarker]) {
+      await rm(p, { recursive: true, force: true });
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Learning a personal model
+  // ---------------------------------------------------------------------------------------------
+
+  async train(input: TrainInput, onProgress: (p: Progress) => void, signal: AbortSignal) {
+    await this.stopEngine(); // one graphics card
+    const name = `ps_${input.modelId.replace(/-/g, '').slice(0, 16)}`;
+    const base = join(this.d.training, input.modelId);
+    const datasetDir = join(base, 'dataset');
+    const outputDir = join(base, 'output');
+    await rm(datasetDir, { recursive: true, force: true });
+    await mkdir(datasetDir, { recursive: true });
+    await mkdir(outputDir, { recursive: true });
+    for (const [i, p] of input.photos.entries()) await writeFile(join(datasetDir, `${String(i + 1).padStart(3, '0')}.${p.ext}`), p.bytes);
+    const env = toolkitEnv(this.root);
+    const log = (line: string) => onProgress({ log: line });
+
+    // 1. Captions: what is in each photo apart from the person (so the model learns only the person).
+    onProgress({ stage: 'Reading your photos' });
+    const capFile = join(base, 'caption.json');
+    await writeFile(capFile, JSON.stringify(captionJob(datasetDir, CAPTION_PROMPT, 80), null, 1));
+    try {
+      await this.run(this.venvPython(), ['run.py', capFile], { cwd: this.d.toolkit, env, signal, log, onLine: (l) => stage(l, onProgress) });
+    } catch (e) {
+      if (signal.aborted) throw e;
+      log('Captioning failed; learning from tags only.');
+    }
+    for (const [i, p] of input.photos.entries()) {
+      const txt = join(datasetDir, `${String(i + 1).padStart(3, '0')}.txt`);
+      const scene = (await readFile(txt, 'utf8').catch(() => '')).replace(/\s+/g, ' ').trim();
+      await writeFile(txt, ['a photo of [trigger]', p.hint, scene].filter(Boolean).join(', '));
+    }
+
+    // 2. Learn. AI Toolkit resumes from its last checkpoint if this was interrupted before.
+    onProgress({ stage: 'Learning (this takes a few hours; you can keep using Photo Studio)' });
+    const jobFile = join(base, 'train.json');
+    const spec = { name, datasetDir, outputDir, triggerWord: input.triggerWord, steps: input.steps };
+    await writeFile(jobFile, JSON.stringify(trainingJob(spec), null, 1));
+    await this.run(this.venvPython(), ['run.py', jobFile], {
+      cwd: this.d.toolkit,
+      env,
+      signal,
+      log,
+      onChunk: (c) => {
+        const step = parseProgress(c, input.steps);
+        if (step !== null) onProgress({ step });
+      },
+      onLine: (l) => stage(l, onProgress),
+    });
+
+    // 3. Keep only the finished weights.
+    const file = (await findTrained(spec)) ?? null;
+    if (!file) throw new LocalAiError('Learning finished but no model file was written. The log has the details.');
+    await mkdir(this.d.models, { recursive: true });
+    const dest = join(this.d.models, `${input.modelId}.safetensors`);
+    await copyFile(file, dest);
+    await rm(base, { recursive: true, force: true });
+    return dest;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Describing a person (draft profile)
+  // ---------------------------------------------------------------------------------------------
+
+  async describe(photos: { id: string; bytes: Buffer; ext: string }[], onProgress: (p: Progress) => void, signal: AbortSignal) {
+    await this.stopEngine();
+    const dir = join(this.d.describe, Date.now().toString(36));
+    await mkdir(dir, { recursive: true });
+    try {
+      for (const p of photos) await writeFile(join(dir, `${p.id}.${p.ext}`), p.bytes);
+      const job = join(this.d.describe, `${Date.now().toString(36)}.json`);
+      await writeFile(job, JSON.stringify(captionJob(dir, DESCRIBE_PROMPT, 300), null, 1));
+      onProgress({ stage: 'Looking at your photos' });
+      await this.run(this.venvPython(), ['run.py', job], { cwd: this.d.toolkit, env: toolkitEnv(this.root), signal, log: (l) => onProgress({ log: l }) });
+      await rm(job, { force: true });
+      const out: Record<string, string> = {};
+      for (const p of photos) out[p.id] = await readFile(join(dir, `${p.id}.txt`), 'utf8').catch(() => '');
+      return out;
+    } finally {
+      // The copies are temporary: the originals stay in the library.
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Making images: AI Toolkit's resident image server, started when first needed and stopped after
+  // ten idle minutes so the graphics card is free for games and other apps.
+  // ---------------------------------------------------------------------------------------------
+
+  async generate(input: GenerateInput, signal: AbortSignal) {
+    const { port, token } = await this.ensureEngine(signal);
+    this.touch();
+    let res: Response;
+    try {
+      res = await fetch(`http://127.0.0.1:${port}/generate`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-engine-token': token },
+        body: JSON.stringify(generateBody(input)),
+        signal,
+      });
+    } finally {
+      this.touch();
+    }
+    const info = (await res.json().catch(() => null)) as { status?: string; error?: string; results?: { path: string }[] } | null;
+    if (!res.ok || info?.status !== 'done' || !info.results?.[0]?.path) {
+      throw new LocalAiError(`The image AI on this PC couldn't make the image: ${scrub(String(info?.error ?? res.status)).slice(0, 300)}`);
+    }
+    const path = info.results[0].path;
+    const bytes = await readFile(path);
+    await rm(path, { force: true }).catch(() => {});
+    return bytes;
+  }
+
+  private touch() {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = setTimeout(() => void this.stopEngine(), ENGINE_IDLE_MS);
+    this.idleTimer.unref();
+  }
+
+  private async ensureEngine(signal: AbortSignal) {
+    if (this.engine && this.engine.proc.exitCode === null) return this.engine;
+    this.engineStarting ??= this.startEngine(signal).finally(() => (this.engineStarting = null));
+    return this.engineStarting;
+  }
+
+  private async startEngine(signal: AbortSignal) {
+    await mkdir(this.d.engine, { recursive: true });
+    const endpoint = join(this.d.engine, 'engine.json');
+    await rm(endpoint, { force: true });
+    const token = randomBytes(24).toString('base64url');
+    const jobFile = join(this.d.engine, 'engine-job.json');
+    await writeFile(jobFile, JSON.stringify(engineJob(this.d.engine, token), null, 1));
+    const logFile = join(this.root, 'logs', 'image-server.log');
+    await mkdir(join(this.root, 'logs'), { recursive: true });
+    const proc = spawn(this.venvPython(), ['run.py', jobFile], { cwd: this.d.toolkit, env: toolkitEnv(this.root), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const out = createWriteStream(logFile, { flags: 'a' });
+    proc.stdout?.pipe(out);
+    proc.stderr?.pipe(out);
+    const deadline = Date.now() + 5 * 60_000;
+    while (Date.now() < deadline) {
+      if (signal.aborted) break;
+      if (proc.exitCode !== null) throw new LocalAiError('The image AI on this PC stopped while starting. Open the log folder for details (local-ai\\logs).');
+      const info = await readFile(endpoint, 'utf8').then(JSON.parse).catch(() => null);
+      if (info?.port) {
+        this.engine = { proc, port: Number(info.port), token };
+        return this.engine;
+      }
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    killTree(proc.pid);
+    throw new LocalAiError("The image AI on this PC didn't start in time. Try again; the log folder has details.");
+  }
+
+  async stopEngine() {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    const e = this.engine;
+    this.engine = null;
+    if (e && e.proc.exitCode === null) {
+      killTree(e.proc.pid);
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+
+  private run(
+    cmd: string,
+    args: string[],
+    o: { cwd: string; env?: NodeJS.ProcessEnv; signal: AbortSignal; log: (l: string) => void; onLine?: (l: string) => void; onChunk?: (c: string) => void; keepOutput?: boolean },
+  ) {
+    return new Promise<{ output: string }>((resolve, reject) => {
+      if (o.signal.aborted) return reject(new LocalAiError('Cancelled.'));
+      const logFile = join(this.root, 'logs', 'setup-and-learning.log');
+      const proc = spawn(cmd, args, { cwd: o.cwd, env: o.env ?? toolkitEnv(this.root), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      let output = '';
+      let partial = '';
+      const onData = (b: Buffer) => {
+        const text = b.toString('utf8');
+        if (o.keepOutput) output += text;
+        o.onChunk?.(text);
+        void mkdir(join(this.root, 'logs'), { recursive: true }).then(() => appendFile(logFile, scrub(text)).catch(() => {}));
+        partial += text;
+        const lines = partial.split(/\r?\n|\r/);
+        partial = lines.pop() ?? '';
+        for (const l of lines) {
+          const line = scrub(l.trim());
+          if (!line) continue;
+          o.log(line.slice(0, 400));
+          o.onLine?.(line);
+        }
+      };
+      proc.stdout?.on('data', onData);
+      proc.stderr?.on('data', onData);
+      const abort = () => killTree(proc.pid);
+      o.signal.addEventListener('abort', abort, { once: true });
+      proc.on('error', (e) => reject(new LocalAiError(`Couldn't start ${cmd.split(/[\\/]/).pop()}: ${e.message}`)));
+      proc.on('close', (code) => {
+        o.signal.removeEventListener('abort', abort);
+        if (o.signal.aborted) reject(new LocalAiError('Cancelled.'));
+        else if (code === 0) resolve({ output });
+        else reject(new LocalAiError(`${cmd.split(/[\\/]/).pop()} stopped with an error (code ${code}). The log has the details.`));
+      });
+    });
+  }
+}
+
+function stage(line: string, onProgress: (p: Progress) => void) {
+  const s = stageFromLine(line);
+  if (s) onProgress({ stage: s });
+}
+
+/** Windows' own tar (it reads ZIP files); a Git-for-Windows tar earlier on PATH can't. */
+function systemTar() {
+  const root = process.env.SystemRoot || 'C:\\Windows';
+  const p = join(root, 'System32', 'tar.exe');
+  return existsSync(p) ? p : 'tar';
+}
+
+function killTree(pid: number | undefined) {
+  if (!pid) return;
+  if (process.platform === 'win32') execFile('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true }, () => {});
+  else {
+    try {
+      process.kill(pid, 'SIGTERM');
+    } catch {
+      /* already gone */
+    }
+  }
+}
+
+async function download(url: string, dest: string, signal: AbortSignal) {
+  const res = await fetch(url, { signal, redirect: 'follow' });
+  if (!res.ok || !res.body) throw new LocalAiError(`Download failed (HTTP ${res.status}) from ${new URL(url).host}. Check the internet connection and try again.`);
+  const tmp = `${dest}.part`;
+  await pipeline(Readable.fromWeb(res.body as any), createWriteStream(tmp), { signal });
+  if ((await stat(tmp)).size < 1000) throw new LocalAiError(`The download from ${new URL(url).host} was empty. Try again.`);
+  await rename(tmp, dest);
+}
+
+/** The finished LoRA: "<name>.safetensors" (or "<name>_LoRA…"), else the newest checkpoint. */
+async function findTrained(spec: { name: string; outputDir: string }) {
+  const expected = trainedFile(spec);
+  if (existsSync(expected)) return expected;
+  const dir = join(spec.outputDir, spec.name);
+  const files = (await readdir(dir).catch(() => [] as string[])).filter((f) => f.startsWith(spec.name) && f.endsWith('.safetensors'));
+  const final = files.find((f) => !/_\d{9}\.safetensors$/.test(f));
+  if (final) return join(dir, final);
+  const newest = files.sort().pop();
+  return newest ? join(dir, newest) : null;
+}

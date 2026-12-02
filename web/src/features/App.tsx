@@ -4,12 +4,13 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from
 import { APP_VERSION, MAX_ACTIVE_PHOTOS } from '../../../shared/constants';
 import { Button, Icon, IconButton, errMsg, useOnline, useToast } from '../components/ui';
 import { downloadTicket, get, money, post } from '../lib/api';
-import { useBootstrap, useGalleries, useInvalidate, usePending, usePhotos, useUiState } from '../lib/queries';
+import { useBootstrap, useGalleries, useInvalidate, usePending, usePeople, usePhotos, useUiState } from '../lib/queries';
 import { FinishedPage } from './Finished';
 import { GalleryPage } from './Gallery';
 import { LibraryPage } from './Library';
 import { Loupe } from './Loupe';
 import { NewGalleryDialog } from './NewGallery';
+import { PeoplePage } from './People';
 import { SettingsPage } from './Settings';
 
 export function App() {
@@ -44,6 +45,8 @@ export function App() {
             <Route path="/library/:photoId" element={<LibraryPage />} />
             <Route path="/galleries/:id" element={<GalleryPage onNewGallery={() => setNewGallery(true)} />} />
             <Route path="/galleries/:id/shots/:shotId" element={<GalleryPage onNewGallery={() => setNewGallery(true)} />} />
+            <Route path="/people" element={<PeoplePage />} />
+            <Route path="/people/:personId" element={<PeoplePage />} />
             <Route path="/finished" element={<FinishedPage />} />
             <Route path="/finished/:finishedId" element={<FinishedPage />} />
             <Route path="/settings" element={<Navigate to="/settings/engines" replace />} />
@@ -170,6 +173,7 @@ function Rail({ open, onNewGallery }: { open: boolean; onNewGallery: () => void 
   const b = boot.data;
   const pending = usePending();
   const firstPending = pending.data?.[0];
+  const people = usePeople();
   return (
     <nav className={`rail ${open ? 'open' : ''}`} aria-label="Workspace">
       <Section id="core" title="Core photos" ui={ui} setUi={setUi}>
@@ -189,6 +193,22 @@ function Rail({ open, onNewGallery }: { open: boolean; onNewGallery: () => void 
           <span>Review photos</span>
           {(b?.photos.awaiting ?? 0) > 0 && <span className="n">{b?.photos.awaiting} new</span>}
         </NavLink>
+      </Section>
+      <Section id="people" title="People & likeness" ui={ui} setUi={setUi}>
+        <div style={{ display: 'grid', gap: 2, marginTop: 6 }}>
+          {(people.data ?? []).map((p) => {
+            const learning = p.models.find((m) => m.status === 'queued' || m.status === 'training');
+            const learned = p.models.some((m) => m.in_use);
+            return (
+              <NavLink key={p.id} to={`/people/${p.id}`} className="rail-link">
+                <span>{p.is_self ? 'Me' : p.name}</span>
+                <span className="n">
+                  {learning ? (learning.steps && learning.progress_step ? `learning ${Math.round((learning.progress_step / learning.steps) * 100)}%` : 'learning') : learned ? 'learned' : 'not learned'}
+                </span>
+              </NavLink>
+            );
+          })}
+        </div>
       </Section>
       <Section id="galleries" title="Galleries" ui={ui} setUi={setUi}>
         <div style={{ display: 'grid', gap: 2, marginTop: 6 }}>

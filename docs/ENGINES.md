@@ -15,10 +15,34 @@ Every engine is one adapter implementing `ImageEngine` (`server/engines/types.ts
 | Nano Banana 2.1 | Google Gemini API | `gemini-nano-banana-2.1` | 4 |
 | FLUX 3 Image | Black Forest Labs | `flux-3-image` (FLUX.2 [max]: `flux-2-max`) | 10 (FLUX.2: 8) |
 | Seedream 5 Pro | fal.ai | `bytedance/seedream/v5/pro/edit` (draft: `bytedance/seedream/v5.5/edit`) | 10 |
-| Personal model (LoRA) | fal.ai | `fal-ai/flux-2/lora` (off; hooks only) | — |
+| Personal model on this PC (free) | Your NVIDIA graphics card | Z-Image Turbo + your learned LoRA | none sent |
+| Personal model (LoRA, online) | fal.ai | `fal-ai/flux-2/lora` (off; hooks only) | — |
 
 If a shot has more photos than an engine accepts, the app **blocks** the request and says how many to
 remove. It never trims your selection.
+
+## Personal model on this PC
+
+`server/engines/local.ts`, with the work done by `server/localai/`:
+
+- **Setup** (`real.ts`): downloads [AI Toolkit](https://github.com/ostris/ai-toolkit) at a pinned commit
+  (`toolkit.ts` → `TOOLKIT_COMMIT`), [uv](https://github.com/astral-sh/uv), Python 3.12, then runs AI
+  Toolkit's own `python -m manager install` (PyTorch for the card, its requirements) and downloads
+  `Tongyi-MAI/Z-Image-Turbo`, the `ostris/zimage_turbo_training_adapter` and `Qwen/Qwen3-VL-4B-Instruct`
+  from Hugging Face. Everything goes in `local-ai\` in the data folder. About 50 GB.
+- **Learning**: approved photos of the person are copied to a dataset, captioned by Qwen3-VL (on the PC),
+  and a `diffusion_trainer` job learns a LoRA on `zimage:turbo` with the training adapter, 8-bit
+  quantization and low-VRAM mode for 16 GB cards (2,500 steps by default). The LoRA is kept in
+  `local-ai\models`. Progress is read from AI Toolkit's progress bar; stopping and continuing resume from
+  its last checkpoint.
+- **Images**: AI Toolkit's `InferenceEngine` runs on 127.0.0.1 with a random token, is started on the first
+  request and stopped after 10 idle minutes. 9 steps, guidance 1; 832×1216, 1216×832 or 1024².
+- **Prompt**: `A real, unretouched photograph of <trigger word>, <profile>.` then the gallery and shot
+  prompts. No reference photos are sent.
+- **Isolation**: AI Toolkit runs with a cleaned environment (no database URL, master key or blob secret)
+  and its output is scrubbed before it reaches the log.
+- **One thing at a time**: image jobs wait while a model is learning, because both need the graphics card.
+- `LOCAL_AI_RUNTIME=fake` swaps in a simulation (no downloads, no GPU) for tests and screenshots.
 
 ## Updating a retired model ID
 
@@ -73,6 +97,7 @@ the server.
 | FLUX 3 Image | Per image by resolution; references free; exact cost returned per request | $0.048 (1K), $0.07 (1.5K), $0.10 (2K) |
 | FLUX.2 [max] | $0.07 first MP + $0.03 per extra MP; references $0.03/MP | ~$0.10–0.25 |
 | Seedream 5 Pro | Per image; first reference free, $0.0045 per extra | $0.0675 (≤1536²), $0.135 (≤2048²) |
-| LoRA (later) | Training $6.40 per 1000 steps once; inference $0.021/MP | ~$0.02–0.05 |
+| Personal model on this PC | Nothing: runs on your graphics card | **$0** |
+| LoRA on fal.ai (not used) | Training $6.40 per 1000 steps once; inference $0.021/MP | ~$0.02–0.05 |
 
 

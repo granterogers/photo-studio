@@ -41,6 +41,8 @@ export const dirsFor = (dataDir: string) => ({
   library: join(dataDir, 'library'),
   uploads: join(dataDir, 'uploads'),
   logs: join(dataDir, 'logs'),
+  /** The free on-this-PC image AI: created only when you set it up (Settings → Free on this PC). */
+  localAi: join(dataDir, 'local-ai'),
 });
 
 /** Is `port` free on 127.0.0.1? */
@@ -148,6 +150,8 @@ export async function startBackend(o: BackendOptions): Promise<Backend> {
     MASTER_KEY: o.masterKey,
     LOCAL_BLOB_DIR: d.library,
     UPLOAD_TMP_DIR: d.uploads,
+    LOCAL_AI_DIR: d.localAi,
+    LOCAL_AI_RUNTIME: process.env.PHOTO_STUDIO_LOCAL_AI === 'fake' ? 'fake' : 'auto',
     MIGRATIONS_DIR: join(o.appDir, 'dist', 'migrations'),
     ENABLE_STUB_ENGINES: process.env.PHOTO_STUDIO_STUB_ENGINES === '1' ? '1' : '0',
     LOG_LEVEL: 'info',

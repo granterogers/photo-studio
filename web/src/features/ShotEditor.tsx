@@ -2,9 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ASPECTS, MAX_ACTIVE_PHOTOS } from '../../../shared/constants';
+import { FRAMINGS, SELF_PERSON_ID, inferFraming } from '../../../shared/people';
 import { Button, Confirm, Dialog, ErrorText, Field, IconButton, ImgBox, Segmented, Status, errMsg, useOnline, useToast } from '../components/ui';
 import { ApiError, clientKey, del, money, patch, post } from '../lib/api';
-import { useEngines, useInvalidate, usePhotos, type EngineInfo, type Gallery, type Photo, type Shot } from '../lib/queries';
+import { useBootstrap, useEngines, useInvalidate, usePhotos, type EngineInfo, type Gallery, type Photo, type Shot } from '../lib/queries';
 import { ratioOf } from './Gallery';
 import { capture } from '../lib/pointer';
 
@@ -41,18 +42,25 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
   // Keep server-driven fields (candidates, jobs) fresh without clobbering local edits.
   useEffect(() => setS((cur) => ({ ...cur, candidates: shot.candidates, jobs: shot.jobs, status: shot.status })), [shot]);
 
+  const savedPerson = useRef(shot.person_id);
   const update = (p: Partial<Shot>) => {
     const next = { ...s, ...p };
     setS(next);
     setSaveState('saving');
     clearTimeout(timer.current);
     timer.current = setTimeout(async () => {
+      // A different person gets their own photos: the server picks them, so don't send the old ones.
+      const personChanged = next.person_id !== savedPerson.current;
       try {
-        await patch(`/api/shots/${s.id}`, {
+        const r = await patch<{ shot: Shot }>(`/api/shots/${s.id}`, {
           name: next.name, prompt: next.prompt, kind: next.kind, mode: next.mode, aspect: next.aspect, quality: next.quality,
-          engine_id: next.engine_id, primary_photo_id: next.primary_photo_id, supporting_photo_ids: next.supporting_photo_ids,
-          edit_source_photo_id: next.edit_source_photo_id, protect_regions: next.protect_regions,
+          engine_id: next.engine_id, person_id: next.person_id, framing: next.framing,
+          ...(personChanged ? {} : { primary_photo_id: next.primary_photo_id, supporting_photo_ids: next.supporting_photo_ids, edit_source_photo_id: next.edit_source_photo_id }),
+          protect_regions: next.protect_regions,
         });
+        savedPerson.current = r.shot.person_id;
+        if (personChanged)
+          setS((cur) => ({ ...cur, primary_photo_id: r.shot.primary_photo_id, supporting_photo_ids: r.shot.supporting_photo_ids, edit_source_photo_id: r.shot.edit_source_photo_id }));
         setSaveState('saved');
         setSaveError(null);
         inv(['gallery', gallery.id], ['plan', s.id]);
@@ -66,8 +74,30 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
 
   const engine = engines.data?.find((e) => e.id === s.engine_id);
   const enabled = (engines.data ?? []).filter((e) => e.config.enabled);
-  const active = (photos.data ?? []).filter((p) => p.active);
-  const approved = (photos.data ?? []).filter((p) => p.status === 'approved');
+  const boot = useBootstrap();
+  const people = boot.data?.people ?? [];
+  const personName = s.person_id === SELF_PERSON_ID ? 'me' : people.find((x) => x.id === s.person_id)?.name ?? 'this person';
+  const mine = (photos.data ?? []).filter((p) => (p.person_id ?? SELF_PERSON_ID) === s.person_id);
+  const active = mine.filter((p) => p.active);
+  const approved = mine.filter((p) => p.status === 'approved');
+  const personal = engine?.provider === 'local';
+  const [reasons, setReasons] = useState<string[] | null>(null);
+  const choosePhotos = async () => {
+    clearTimeout(timer.current);
+    setBusy(true);
+    try {
+      await patch(`/api/shots/${s.id}`, { prompt: s.prompt, framing: s.framing, person_id: s.person_id, engine_id: s.engine_id });
+      savedPerson.current = s.person_id;
+      const r = await post<{ shot: Shot; reasons: string[]; framing: string }>(`/api/shots/${s.id}/choose-photos`);
+      setS((cur) => ({ ...cur, primary_photo_id: r.shot.primary_photo_id, supporting_photo_ids: r.shot.supporting_photo_ids }));
+      setReasons(r.reasons);
+      setSaveState('saved');
+      inv(['gallery', gallery.id], ['plan', s.id]);
+    } catch (e) {
+      toast({ message: errMsg(e), kind: 'error' });
+    }
+    setBusy(false);
+  };
   const plan = useQuery({
     queryKey: ['plan', s.id, s.engine_id, draft, saveState === 'saving'],
     enabled: saveState !== 'saving',
@@ -109,7 +139,7 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
         <div className="stack-fields">
           <div className="field">
             <span className="label">Type</span>
-            <Segmented label="Shot type" value={s.kind} onChange={(kind) => update({ kind, ...(kind === 'no_person' ? { mode: 'new_scene' as const } : {}) })} options={[{ id: 'portrait', label: 'Portrait of me' }, { id: 'no_person', label: 'No person' }]} />
+            <Segmented label="Shot type" value={s.kind} onChange={(kind) => update({ kind, ...(kind === 'no_person' ? { mode: 'new_scene' as const } : {}) })} options={[{ id: 'portrait', label: people.length > 1 ? 'Portrait' : 'Portrait of me' }, { id: 'no_person', label: 'No person' }]} />
           </div>
           {s.kind === 'portrait' && (
             <div className="field">
@@ -118,6 +148,22 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
             </div>
           )}
         </div>
+        {s.kind === 'portrait' && (
+          <div className="row-2">
+            {people.length > 1 && (
+              <Field label="Who" htmlFor="shot-person">
+                <select id="shot-person" className="select" value={s.person_id} onChange={(e) => { setReasons(null); update({ person_id: e.target.value }); }}>
+                  {people.map((x) => <option key={x.id} value={x.id}>{x.id === SELF_PERSON_ID ? 'Me' : x.name}</option>)}
+                </select>
+              </Field>
+            )}
+            <Field label="Framing" htmlFor="shot-framing" hint={s.framing === 'auto' ? `Reads as: ${FRAMINGS.find((f) => f.id === inferFraming(s.prompt, 'auto'))?.label.toLowerCase()}` : undefined}>
+              <select id="shot-framing" className="select" value={s.framing} onChange={(e) => update({ framing: e.target.value as Shot['framing'] })}>
+                {FRAMINGS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+              </select>
+            </Field>
+          </div>
+        )}
         <Field label="Shot prompt" htmlFor="shot-prompt" hint="Where you are, what you're doing, framing, and any copy space the layout needs.">
           <textarea id="shot-prompt" className="textarea" rows={5} value={s.prompt} onChange={(e) => update({ prompt: e.target.value })} />
         </Field>
@@ -144,15 +190,30 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
           <Segmented label="Aspect ratio" value={s.aspect} onChange={(aspect) => update({ aspect })} options={ASPECTS.map((a) => ({ id: a.id, label: a.label, disabled: engine ? !engine.capabilities.sizes.includes(a.id) : false }))} />
         </div>
 
-        {s.kind === 'portrait' && s.mode === 'new_scene' && (
-          <ReferencePickers s={s} active={active} update={update} engine={engine} />
+        {s.kind === 'portrait' && s.mode === 'new_scene' && personal && (
+          <p className="hint">
+            {engine?.label} uses the personal model learned from {personName === 'me' ? 'your' : `${personName}'s`} approved photos on this PC. No photos are sent anywhere, and it's free.{' '}
+            <Link to={`/people/${s.person_id}`}>People & likeness</Link>
+          </p>
+        )}
+        {s.kind === 'portrait' && s.mode === 'new_scene' && !personal && (
+          <>
+            <div className="btn-row">
+              <Button size="small" icon="image" busy={busy} disabled={!active.length} onClick={choosePhotos}>Choose photos for me</Button>
+              <span className="xs muted">Picks the best match for the framing and covers different angles.</span>
+            </div>
+            {reasons && reasons.length > 0 && (
+              <ul className="xs muted" style={{ margin: 0, paddingLeft: 18 }}>{reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+            )}
+            <ReferencePickers s={s} active={active} update={update} engine={engine} who={personName} />
+          </>
         )}
         {s.kind === 'portrait' && s.mode === 'edit_photo' && (
           <EditSource s={s} approved={approved} update={update} engine={engine} />
         )}
         {s.kind === 'no_person' && <p className="hint">No person: no likeness photos are sent with this shot.</p>}
 
-        <WillBeSent plan={p} loading={plan.isFetching && !p} kind={s.kind} mode={s.mode} />
+        <WillBeSent plan={p} loading={plan.isFetching && !p} kind={s.kind} mode={s.mode} personal={personal} />
 
         {engine && engine.config.draft_model_id && (
           <label className="toggle">
@@ -249,14 +310,14 @@ function PhotoPick({ photos, selected, onToggle, order, disabledIds = [] }: { ph
   );
 }
 
-function ReferencePickers({ s, active, update, engine }: { s: Shot; active: Photo[]; update: (p: Partial<Shot>) => void; engine?: EngineInfo }) {
+function ReferencePickers({ s, active, update, engine, who }: { s: Shot; active: Photo[]; update: (p: Partial<Shot>) => void; engine?: EngineInfo; who: string }) {
   const [choosingPrimary, setChoosingPrimary] = useState(!s.primary_photo_id);
   const primary = active.find((p) => p.id === s.primary_photo_id);
   const total = (s.primary_photo_id ? 1 : 0) + s.supporting_photo_ids.length;
   if (!active.length)
     return (
       <div className="inline-confirm">
-        <span>No active photos yet. Approve real photos of yourself and make them active to use them here.</span>
+        <span>No active photos {who === 'me' ? 'of you' : `of ${who}`} yet. Approve real photos and make them active to use them here.</span>
         <Link to="/library">Go to Core photos</Link>
       </div>
     );
@@ -351,12 +412,12 @@ function RegionEditor({ photo, regions, onChange }: { photo: Photo; regions: Sho
   );
 }
 
-function WillBeSent({ plan, loading, kind, mode }: { plan?: Plan; loading: boolean; kind: string; mode: string }) {
+function WillBeSent({ plan, loading, kind, mode, personal }: { plan?: Plan; loading: boolean; kind: string; mode: string; personal?: boolean }) {
   if (loading || !plan) return <div className="sent" aria-busy="true"><span className="small muted">Checking what will be sent…</span></div>;
   return (
     <section className="sent" aria-label="Will be sent">
       <div className="section-label">
-        <span style={{ color: 'var(--text)' }}>Will be sent to {plan.engineLabel}</span>
+        <span style={{ color: 'var(--text)' }}>{personal ? `Made on this PC by ${plan.engineLabel}` : `Will be sent to ${plan.engineLabel}`}</span>
         <span className="num">≈ {money(plan.estimateUsd)}</span>
       </div>
       {kind === 'portrait' && plan.references.length > 0 && (
@@ -370,7 +431,8 @@ function WillBeSent({ plan, loading, kind, mode }: { plan?: Plan; loading: boole
         </div>
       )}
       {kind === 'no_person' && <span className="small muted">Prompts only. No photos of you are sent.</span>}
-      {kind === 'portrait' && mode === 'new_scene' && plan.references.length === 0 && !plan.errors.length && <span className="small muted">No photos selected.</span>}
+      {personal && kind === 'portrait' && <span className="small muted">No photos are sent: it uses the personal model learned on this PC. Nothing leaves this PC.</span>}
+      {!personal && kind === 'portrait' && mode === 'new_scene' && plan.references.length === 0 && !plan.errors.length && <span className="small muted">No photos selected.</span>}
       <details>
         <summary className="small muted" style={{ cursor: 'pointer' }}>Show the exact prompt</summary>
         <div className="prompt-block" style={{ marginTop: 8 }}>{plan.finalPrompt}</div>

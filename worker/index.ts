@@ -7,6 +7,7 @@ import { purgeExpired } from '../server/finished/trash';
 import { claimJob, processJob, recoverInterrupted } from '../server/generation/runner';
 import { loggerOptions } from '../server/lib/log';
 import { cleanupStaleUploads } from '../server/library/service';
+import { localTick, recoverLocal, stopLocal } from '../server/localai/worker';
 import { blobs } from '../server/storage';
 
 /**
@@ -26,6 +27,7 @@ await lockClient.query('select pg_advisory_lock(hashtext($1))', ['photo-studio-w
 log.info('worker lock acquired');
 
 await recoverInterrupted(log);
+await recoverLocal(log);
 
 let stopping = false;
 const running = new Set<Promise<void>>();
@@ -40,6 +42,8 @@ async function loop() {
         await cleanupStaleUploads();
         if (purged) log.info({ purged }, 'trash purged');
       }
+      // Setup, learning and describing for the free on-this-PC image AI (one at a time).
+      await localTick(log);
       const job = running.size < 12 ? await claimJob() : null;
       if (job) {
         log.info({ jobId: job.id, engine: job.engine_id }, 'job claimed');
@@ -66,6 +70,7 @@ async function shutdown() {
   }
   try {
     await Promise.race([Promise.allSettled([...running]), new Promise((r) => setTimeout(r, 25_000))]);
+    await stopLocal();
     await lockClient.end().catch(() => {});
     await closeDb();
   } finally {

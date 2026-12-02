@@ -1,8 +1,30 @@
 import { DEFAULT_GALLERY_PROMPT, DEFAULT_SHOT_LIST, slugify } from '../../shared/constants';
+import { SELF_PERSON_ID, inferFraming } from '../../shared/people';
 import { db, many, maybe, one, tx, type Queryable } from '../db/pool';
+import { allEngines, engineConfig, getEngine } from '../engines/registry';
 import { badRequest, fromDbError, notFound } from '../lib/errors';
 import { blobs } from '../storage';
-import { suggestPrimary } from './service';
+import { chooseReferences, type Choice } from './references';
+
+const MAX_AUTO_REFERENCES = 6;
+
+/** The best reference photos of `personId` for a shot, within the engine's limit. */
+export async function pickReferences(q: Queryable, personId: string, engineId: string, prompt: string, framing: string | null): Promise<Choice> {
+  const photos = await many(
+    q,
+    `select id, tags, created_at, low_resolution, original_filename from studio.photos
+     where active and status = 'approved' and deleted_at is null and person_id = $1`,
+    [personId],
+  );
+  let max = MAX_AUTO_REFERENCES;
+  try {
+    const e = getEngine(engineId);
+    if (!e.usesPersonalModel) max = Math.min(max, e.capabilities((await engineConfig(engineId)).model_id).maxPersonReferences);
+  } catch {
+    /* unknown engine: keep the default */
+  }
+  return chooseReferences(photos, inferFraming(prompt, framing), max);
+}
 
 async function uniqueGallerySlug(q: Queryable, name: string) {
   const base = slugify(name);
@@ -34,24 +56,26 @@ export async function createGallery(input: { name: string; prompt: string; templ
     const slug = await uniqueGallerySlug(c, name);
     const g = await one(c, `insert into studio.galleries (name, slug, prompt) values ($1,$2,$3) returning *`, [name, slug, input.prompt ?? '']);
     // Starting shots. An existing-gallery template copies shot settings only: fresh shots, empty history.
-    let shots: { name: string; prompt: string; kind: string; aspect: string; quality?: string; engine_id?: string; mode?: string }[] = [];
+    let shots: { name: string; prompt: string; kind: string; aspect: string; quality?: string; engine_id?: string; mode?: string; person_id?: string; framing?: string }[] = [];
     if (input.template === 'default') shots = DEFAULT_SHOT_LIST;
     else if (input.template !== 'empty') {
       shots = await many(
         c,
-        `select name, prompt, kind, aspect, quality, engine_id, mode from studio.shots where gallery_id = $1 and deleted_at is null order by position`,
+        `select name, prompt, kind, aspect, quality, engine_id, mode, person_id, framing from studio.shots where gallery_id = $1 and deleted_at is null order by position`,
         [input.template],
       );
     }
-    const active = await many(c, `select id, tags, active, created_at from studio.photos where active and deleted_at is null`);
-    const primary = suggestPrimary(active);
+    // Each portrait shot starts with the reference photos that suit its framing (face, or face and body).
     for (const [i, s] of shots.entries()) {
       const shotSlug = await uniqueShotSlug(c, g.id, s.name);
+      const engine = s.engine_id ?? input.defaultEngine;
+      const person = s.person_id ?? SELF_PERSON_ID;
+      const refs = s.kind === 'portrait' ? await pickReferences(c, person, engine, s.prompt, s.framing ?? 'auto') : null;
       await c.query(
-        `insert into studio.shots (gallery_id, position, name, slug, prompt, kind, aspect, quality, engine_id, mode, primary_photo_id)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-        [g.id, i, s.name, shotSlug, s.prompt, s.kind, s.aspect, s.quality ?? (await defaultQuality(c, s.engine_id ?? input.defaultEngine)),
-          s.engine_id ?? input.defaultEngine, s.mode ?? 'new_scene', s.kind === 'portrait' ? primary : null],
+        `insert into studio.shots (gallery_id, position, name, slug, prompt, kind, aspect, quality, engine_id, mode, primary_photo_id, supporting_photo_ids, person_id, framing)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+        [g.id, i, s.name, shotSlug, s.prompt, s.kind, s.aspect, s.quality ?? (await defaultQuality(c, engine)),
+          engine, s.mode ?? 'new_scene', refs?.primary ?? null, refs?.supporting ?? [], person, s.framing ?? 'auto'],
       );
     }
     return g;
@@ -139,7 +163,8 @@ export async function removeGallery(id: string, deleteFinished: boolean) {
   });
 }
 
-const SHOT_FIELDS = ['name', 'prompt', 'kind', 'mode', 'aspect', 'quality', 'engine_id', 'primary_photo_id', 'supporting_photo_ids', 'edit_source_photo_id', 'protect_regions'] as const;
+const SHOT_FIELDS = ['name', 'prompt', 'kind', 'mode', 'aspect', 'quality', 'engine_id', 'primary_photo_id', 'supporting_photo_ids', 'edit_source_photo_id', 'protect_regions', 'person_id', 'framing'] as const;
+const FRAMING_IDS = ['auto', 'close-up', 'half-body', 'full-body'];
 
 export async function createShot(galleryId: string, input: Record<string, any>) {
   const g = await maybe(db(), 'select * from studio.galleries where id = $1 and deleted_at is null', [galleryId]);
@@ -149,14 +174,16 @@ export async function createShot(galleryId: string, input: Record<string, any>) 
   const engine = input.engine_id ?? settings.default_engine;
   return tx(async (c) => {
     const pos = await one(c, 'select coalesce(max(position), -1) + 1 as p from studio.shots where gallery_id = $1', [galleryId]);
-    const active = await many(c, `select id, tags, active, created_at from studio.photos where active and deleted_at is null`);
     const kind = input.kind === 'no_person' ? 'no_person' : 'portrait';
+    const person = typeof input.person_id === 'string' ? input.person_id : SELF_PERSON_ID;
+    const framing = FRAMING_IDS.includes(input.framing) ? input.framing : 'auto';
+    const refs = kind === 'portrait' ? await pickReferences(c, person, engine, input.prompt ?? '', framing) : null;
     return one(
       c,
-      `insert into studio.shots (gallery_id, position, name, slug, prompt, kind, aspect, quality, engine_id, primary_photo_id)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning *`,
+      `insert into studio.shots (gallery_id, position, name, slug, prompt, kind, aspect, quality, engine_id, primary_photo_id, supporting_photo_ids, person_id, framing)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning *`,
       [galleryId, pos.p, name, await uniqueShotSlug(c, galleryId, name), input.prompt ?? '', kind, input.aspect ?? 'portrait',
-        input.quality ?? (await defaultQuality(c, engine)), engine, kind === 'portrait' ? suggestPrimary(active) : null],
+        input.quality ?? (await defaultQuality(c, engine)), engine, refs?.primary ?? null, refs?.supporting ?? [], person, framing],
     ).catch((e) => {
       throw fromDbError(e) ?? e;
     });
@@ -175,6 +202,19 @@ export async function updateShot(id: string, patch: Record<string, any>) {
   next.supporting_photo_ids = [...new Set(next.supporting_photo_ids as string[])].filter((x) => x !== next.primary_photo_id);
   if (next.supporting_photo_ids.length > 15) throw badRequest('TOO_MANY', 'A shot can use at most 16 photos including the primary.');
   if (!Array.isArray(next.protect_regions)) throw badRequest('REGIONS', 'Protected areas must be a list.');
+  if (!FRAMING_IDS.includes(next.framing)) throw badRequest('FRAMING', 'Unknown framing.');
+  if (next.engine_id !== s.engine_id && patch.quality === undefined) {
+    // A new engine: keep the quality if it offers it, otherwise use that engine's default.
+    const e = allEngines().find((x) => x.id === next.engine_id);
+    if (e && !e.capabilities((await engineConfig(e.id)).model_id).qualities.includes(next.quality)) next.quality = (await engineConfig(e.id)).default_quality;
+  }
+  if (next.person_id !== s.person_id) {
+    // A different person: their own photos, chosen afresh. (The old ones are of someone else.)
+    const refs = await pickReferences(db(), next.person_id, next.engine_id, next.prompt, next.framing);
+    next.primary_photo_id = refs.primary;
+    next.supporting_photo_ids = refs.supporting;
+    next.edit_source_photo_id = null;
+  }
   if (next.kind === 'no_person') {
     next.primary_photo_id = null;
     next.supporting_photo_ids = [];
@@ -183,13 +223,23 @@ export async function updateShot(id: string, patch: Record<string, any>) {
     return await one(
       db(),
       `update studio.shots set name=$2, prompt=$3, kind=$4, mode=$5, aspect=$6, quality=$7, engine_id=$8, primary_photo_id=$9,
-         supporting_photo_ids=$10, edit_source_photo_id=$11, protect_regions=$12, updated_at=now() where id=$1 returning *`,
+         supporting_photo_ids=$10, edit_source_photo_id=$11, protect_regions=$12, person_id=$13, framing=$14, updated_at=now() where id=$1 returning *`,
       [id, String(next.name).trim(), next.prompt, next.kind, next.mode, next.aspect, next.quality, next.engine_id, next.primary_photo_id,
-        next.supporting_photo_ids, next.edit_source_photo_id, JSON.stringify(next.protect_regions)],
+        next.supporting_photo_ids, next.edit_source_photo_id, JSON.stringify(next.protect_regions), next.person_id, next.framing],
     );
   } catch (e) {
     throw fromDbError(e) ?? e;
   }
+}
+
+/** "Choose photos for me": replaces the shot's reference photos with the best ones for its framing. */
+export async function autoReferences(id: string) {
+  const s = await maybe(db(), 'select * from studio.shots where id = $1 and deleted_at is null', [id]);
+  if (!s) throw notFound('That shot no longer exists.');
+  if (s.kind !== 'portrait') throw badRequest('NO_PERSON', 'This shot has no person in it.');
+  const refs = await pickReferences(db(), s.person_id, s.engine_id, s.prompt, s.framing);
+  const shot = await updateShot(id, { primary_photo_id: refs.primary, supporting_photo_ids: refs.supporting });
+  return { shot, reasons: refs.reasons, framing: inferFraming(s.prompt, s.framing) };
 }
 
 export async function reorderShots(galleryId: string, ids: string[]) {

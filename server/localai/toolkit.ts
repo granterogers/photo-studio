@@ -1,0 +1,308 @@
+// The free on-this-PC image AI is AI Toolkit (github.com/ostris/ai-toolkit, MIT licence): it learns a
+// personal model (a LoRA) from approved photos and makes images with it, on this PC's NVIDIA card.
+// This file only builds its job files and parses its output; nothing here runs anything.
+import { join } from 'node:path';
+
+/** AI Toolkit is pinned to a reviewed commit, downloaded as a source ZIP (no Git needed). */
+export const TOOLKIT_COMMIT = 'e811eda3e4ab1684542eafc63ad3648d8dc532d9';
+export const TOOLKIT_ZIP_URL = `https://codeload.github.com/ostris/ai-toolkit/zip/${TOOLKIT_COMMIT}`;
+/** uv provides a private Python for AI Toolkit's own setup; nothing is installed system-wide. */
+export const UV_ZIP_URL = 'https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip';
+export const PYTHON_VERSION = '3.12';
+
+/** The image model: Z-Image Turbo (Apache 2.0, photographic, fits a 16 GB card). */
+export const BASE_MODEL = 'Tongyi-MAI/Z-Image-Turbo';
+/** Lets a LoRA be learned on the fast "turbo" model without spoiling it (from AI Toolkit's author). */
+export const TRAINING_ADAPTER_REPO = 'ostris/zimage_turbo_training_adapter';
+export const TRAINING_ADAPTER_FILE = 'zimage_turbo_training_adapter_v2.safetensors';
+/** Reads photos to describe a person and caption training photos. */
+export const VISION_MODEL = 'Qwen/Qwen3-VL-4B-Instruct';
+
+export const MIN_VRAM_MB = 15_000; // a "16 GB" card reports about 16,300 MB
+export const DOWNLOAD_GB = 50;
+
+export const DEFAULT_STEPS = 2500;
+export const MIN_TRAINING_PHOTOS = 8;
+export const RECOMMENDED_TRAINING_PHOTOS = 15;
+export const MAX_TRAINING_PHOTOS = 40;
+
+export const SIZES = { square: [1024, 1024], portrait: [832, 1216], landscape: [1216, 832] } as const;
+
+export function dirs(root: string) {
+  return {
+    root,
+    toolkit: join(root, 'ai-toolkit'),
+    uv: join(root, 'ai-toolkit', '.uv'),
+    pythonInstall: join(root, 'ai-toolkit', '.uv', 'python'),
+    hf: join(root, 'hf-cache'),
+    downloads: join(root, 'downloads'),
+    training: join(root, 'training'),
+    models: join(root, 'models'),
+    engine: join(root, 'engine'),
+    describe: join(root, 'describe'),
+    installedMarker: join(root, 'installed.json'),
+  };
+}
+
+/** Environment for every AI Toolkit process: everything stays inside the local AI folder. */
+export function toolkitEnv(root: string, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const d = dirs(root);
+  const env: NodeJS.ProcessEnv = { ...base };
+  for (const k of ['PYTHONPATH', 'PYTHONHOME', 'PYTHONSTARTUP', 'PYTHONUSERBASE', 'PIP_CONFIG_FILE', 'VIRTUAL_ENV', 'CONDA_PREFIX', 'CONDA_DEFAULT_ENV']) delete env[k];
+  // Electron's "run as Node" switch must not leak into Python's child processes.
+  delete env.ELECTRON_RUN_AS_NODE;
+  // Secrets of this app are never handed to AI Toolkit.
+  delete env.MASTER_KEY;
+  delete env.DATABASE_URL;
+  delete env.BLOB_URL_SECRET;
+  return {
+    ...env,
+    PATH: `${d.uv}${process.platform === 'win32' ? ';' : ':'}${env.PATH ?? env.Path ?? ''}`,
+    UV_PYTHON_INSTALL_DIR: d.pythonInstall,
+    HF_HOME: d.hf,
+    HF_HUB_DISABLE_TELEMETRY: '1',
+    DO_NOT_TRACK: '1',
+    PYTHONUNBUFFERED: '1',
+    PYTHONIOENCODING: 'utf-8',
+  };
+}
+
+/** Python one-liner that downloads every model once, during setup (so nothing downloads later). */
+export function downloadModelsScript(): string {
+  return [
+    'from huggingface_hub import snapshot_download, hf_hub_download',
+    `print("Downloading ${BASE_MODEL}", flush=True)`,
+    `snapshot_download("${BASE_MODEL}", allow_patterns=["model_index.json","scheduler/*","text_encoder/*","tokenizer/*","transformer/*","vae/*"])`,
+    `print("Downloading the training adapter", flush=True)`,
+    `hf_hub_download("${TRAINING_ADAPTER_REPO}", "${TRAINING_ADAPTER_FILE}")`,
+    `print("Downloading ${VISION_MODEL}", flush=True)`,
+    `snapshot_download("${VISION_MODEL}")`,
+    'print("MODELS READY", flush=True)',
+  ].join('\n');
+}
+
+export interface TrainingSpec {
+  name: string;
+  datasetDir: string;
+  outputDir: string;
+  triggerWord: string;
+  steps: number;
+}
+
+/** The AI Toolkit job that learns a personal model on a 16 GB card (quantised, low-VRAM mode). */
+export function trainingJob(s: TrainingSpec) {
+  return {
+    job: 'extension',
+    config: {
+      name: s.name,
+      process: [
+        {
+          type: 'diffusion_trainer',
+          training_folder: s.outputDir,
+          device: 'cuda',
+          trigger_word: s.triggerWord,
+          performance_log_every: 50,
+          network: { type: 'lora', linear: 32, linear_alpha: 32 },
+          save: { dtype: 'bf16', save_every: 250, max_step_saves_to_keep: 2, save_format: 'diffusers', push_to_hub: false },
+          datasets: [
+            {
+              folder_path: s.datasetDir,
+              default_caption: 'a photo of [trigger]',
+              caption_ext: 'txt',
+              caption_dropout_rate: 0.05,
+              cache_latents_to_disk: true,
+              resolution: [768, 1024],
+              num_repeats: 1,
+              flip_x: false,
+            },
+          ],
+          train: {
+            batch_size: 1,
+            steps: s.steps,
+            gradient_accumulation: 1,
+            train_unet: true,
+            train_text_encoder: false,
+            gradient_checkpointing: true,
+            noise_scheduler: 'flowmatch',
+            optimizer: 'adamw8bit',
+            timestep_type: 'weighted',
+            content_or_style: 'balanced',
+            optimizer_params: { weight_decay: 0.0001 },
+            unload_text_encoder: false,
+            cache_text_embeddings: false,
+            lr: 0.0001,
+            ema_config: { use_ema: false, ema_decay: 0.99 },
+            dtype: 'bf16',
+            skip_first_sample: true,
+            disable_sampling: true,
+          },
+          model: {
+            name_or_path: BASE_MODEL,
+            arch: 'zimage:turbo',
+            assistant_lora_path: `${TRAINING_ADAPTER_REPO}/${TRAINING_ADAPTER_FILE}`,
+            quantize: true,
+            qtype: 'qfloat8',
+            quantize_te: true,
+            qtype_te: 'qfloat8',
+            low_vram: true,
+          },
+          sample: {
+            sampler: 'flowmatch',
+            sample_every: 1_000_000,
+            width: 1024,
+            height: 1024,
+            samples: [],
+            neg: '',
+            seed: 42,
+            walk_seed: true,
+            guidance_scale: 1,
+            sample_steps: 8,
+          },
+        },
+      ],
+    },
+    meta: { name: s.name, version: '1.0' },
+  };
+}
+
+/** Where AI Toolkit writes the finished LoRA for a training job. */
+export const trainedFile = (s: Pick<TrainingSpec, 'name' | 'outputDir'>) => join(s.outputDir, s.name, `${s.name}.safetensors`);
+
+/** The resident image server (AI Toolkit's inference engine), bound to 127.0.0.1 with a token. */
+export function engineJob(jobFolder: string, token: string) {
+  return {
+    job: 'extension',
+    config: {
+      name: 'photo_studio_engine',
+      process: [{ type: 'InferenceEngine', device: 'cuda', engine: { job_folder: jobFolder, token, host: '127.0.0.1', port: 0 } }],
+    },
+  };
+}
+
+/** One image request to the inference engine. Turbo: 9 steps, no guidance. */
+export function generateBody(p: { prompt: string; width: number; height: number; seed: number; loraFile: string | null }) {
+  return {
+    wait: true,
+    model: {
+      arch: 'zimage',
+      name_or_path: BASE_MODEL,
+      quantize: true,
+      qtype: 'qfloat8',
+      quantize_te: true,
+      qtype_te: 'qfloat8',
+      low_vram: true,
+      loras: p.loraFile ? [{ path: p.loraFile, strength: 1.0 }] : [],
+    },
+    sample: { prompt: p.prompt, width: p.width, height: p.height, num_inference_steps: 9, guidance_scale: 1.0, seed: p.seed, output_ext: 'png' },
+  };
+}
+
+export const CAPTION_PROMPT =
+  'Describe the clothing, pose, framing, setting and lighting in this photo in one short sentence. ' +
+  "Do not describe the person's face, hair, skin, body shape, age or identity.";
+
+export const DESCRIBE_PROMPT =
+  'Describe only the physical appearance of the main person in this photo, for a photographer who must recognise them. ' +
+  'Answer with exactly these lines, each "label: value", and write "unknown" when the photo does not show it:\n' +
+  'gender: \nage: (approximate, e.g. late 40s)\nheight: (impression, e.g. tall, average)\nbuild: \nface: (shape, jaw, cheekbones)\n' +
+  'eyes: (colour, shape, brows)\nhair: (colour, length, style, hairline)\nfacial hair: \nskin: (tone, texture, freckles, lines)\n' +
+  'posture: \nfeatures: (glasses, tattoos, scars, other distinguishing details)';
+
+/** AI Toolkit's Qwen3-VL captioner, run over a folder; it writes one .txt next to each photo. */
+export function captionJob(folder: string, prompt: string, maxTokens: number) {
+  return {
+    job: 'extension',
+    config: {
+      name: 'photo_studio_caption',
+      process: [
+        {
+          type: 'Qwen3VLCaptioner',
+          device: 'cuda',
+          caption: {
+            model_name_or_path: VISION_MODEL,
+            extensions: ['jpg', 'jpeg', 'png', 'webp'],
+            path_to_caption: folder,
+            caption_extension: 'txt',
+            recaption: true,
+            quantize: true,
+            qtype: 'qfloat8',
+            low_vram: false,
+            max_res: 768,
+            max_new_tokens: maxTokens,
+            caption_prompt: prompt,
+          },
+        },
+      ],
+    },
+  };
+}
+
+const DESCRIBE_KEYS: Record<string, string> = {
+  gender: 'gender',
+  age: 'age',
+  height: 'height',
+  build: 'build',
+  face: 'face',
+  eyes: 'eyes',
+  hair: 'hair',
+  'facial hair': 'facialHair',
+  skin: 'skin',
+  posture: 'posture',
+  features: 'features',
+};
+
+/** Parse one photo's "label: value" description. Unknowns and empty values are dropped. */
+export function parseDescription(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^\s*[-*]?\s*([a-z ]+?)\s*:\s*(.+)$/i.exec(line);
+    if (!m) continue;
+    const key = DESCRIBE_KEYS[m[1].toLowerCase().trim()];
+    const value = m[2].replace(/\s+/g, ' ').replace(/^["']|["']$/g, '').trim();
+    if (!key || !value || /^(unknown|n\/a|none visible|not visible|not shown|unclear)\.?$/i.test(value)) continue;
+    out[key] = value.slice(0, 200);
+  }
+  return out;
+}
+
+/**
+ * Merge per-photo descriptions into one draft profile. Face details come from close-ups first, body
+ * details from full-body photos first; otherwise the most common answer wins.
+ */
+export function mergeDescriptions(items: { framing: string | null; fields: Record<string, string> }[]): Record<string, string> {
+  const faceKeys = new Set(['face', 'eyes', 'hair', 'facialHair', 'skin']);
+  const bodyKeys = new Set(['height', 'build', 'posture']);
+  const keys = new Set(items.flatMap((i) => Object.keys(i.fields)));
+  const out: Record<string, string> = {};
+  for (const k of keys) {
+    const pref = faceKeys.has(k) ? 'close-up' : bodyKeys.has(k) ? 'full-body' : null;
+    const preferred = pref ? items.filter((i) => i.framing === pref && i.fields[k]) : [];
+    const pool = (preferred.length ? preferred : items.filter((i) => i.fields[k])).map((i) => i.fields[k]);
+    const counts = new Map<string, number>();
+    for (const v of pool) counts.set(v.toLowerCase(), (counts.get(v.toLowerCase()) ?? 0) + 1);
+    const best = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (best) out[k] = pool.find((v) => v.toLowerCase() === best)!;
+  }
+  return out;
+}
+
+/** Training progress from AI Toolkit's progress bar ("…| 350/2500 […"). */
+export function parseProgress(chunk: string, total: number): number | null {
+  let last: number | null = null;
+  for (const m of chunk.matchAll(/(\d+)\/(\d+)\s*\[/g)) {
+    if (Number(m[2]) === total) last = Number(m[1]);
+  }
+  return last;
+}
+
+/** Plain-language stage from a line of setup or training output. */
+export function stageFromLine(line: string): string | null {
+  if (/Downloading .*Z-Image/i.test(line)) return 'Downloading the image model (about 25 GB)';
+  if (/Downloading the training adapter/i.test(line)) return 'Downloading the training adapter';
+  if (/Downloading .*Qwen/i.test(line)) return 'Downloading the photo-reading model (about 9 GB)';
+  if (/Loading (transformer|text encoder|model|Qwen)/i.test(line)) return 'Loading the model onto the graphics card';
+  if (/Quantiz/i.test(line)) return 'Preparing the model for a 16 GB card';
+  if (/Caching latents/i.test(line)) return 'Reading your photos';
+  if (/torch/i.test(line) && /install|download/i.test(line)) return 'Installing PyTorch for your graphics card';
+  return null;
+}

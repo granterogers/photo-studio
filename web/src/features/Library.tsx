@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { MAX_ACTIVE_PHOTOS, PHOTO_TAGS } from '../../../shared/constants';
+import { SELF_PERSON_ID } from '../../../shared/people';
 import { Button, Confirm, ErrorText, Icon, IconButton, ImgBox, Segmented, Status, Toggle, errMsg, useToast } from '../components/ui';
 import { ZoomFrame } from '../components/ZoomFrame';
 import { bytes, del, get, openUrl, patch } from '../lib/api';
@@ -21,8 +22,15 @@ export function LibraryPage() {
   const inv = useInvalidate();
   const qc = useQueryClient();
   const toast = useToast();
+  const [search, setSearch] = useSearchParams();
+  const people = boot.data?.people ?? [];
+  const personId = people.some((x) => x.id === search.get('person')) ? search.get('person')! : SELF_PERSON_ID;
+  const personRef = useRef(personId);
+  personRef.current = personId;
+  const many = people.length > 1;
+  const q = many ? `?person=${personId}` : '';
 
-  const all = photos.data ?? [];
+  const all = (photos.data ?? []).filter((p) => !many || (p.person_id ?? SELF_PERSON_ID) === personId);
   const list = useMemo(
     () =>
       all.filter((p) =>
@@ -65,7 +73,7 @@ export function LibraryPage() {
       const ok = files.filter(isAcceptable);
       const skipped = files.length - ok.length;
       if (skipped) toast({ message: `${skipped} file${skipped > 1 ? 's were' : ' was'} skipped: only JPG, PNG, WebP and HEIC photos can be added.` });
-      const items: UploadItem[] = ok.map((f) => ({ id: crypto.randomUUID(), file: f, name: f.name, source, progress: 0, state: 'waiting' }));
+      const items: UploadItem[] = ok.map((f) => ({ id: crypto.randomUUID(), file: f, name: f.name, source, progress: 0, state: 'waiting', personId: personRef.current }));
       setUploads((s) => [...items, ...s.filter((u) => u.state !== 'done' && u.state !== 'duplicate')]);
       queue.current.push(...items);
       pump();
@@ -119,7 +127,7 @@ export function LibraryPage() {
       <div className="page">
         <div className="page-head">
           <div>
-            <h1 className="page-title">Core photos</h1>
+            <h1 className="page-title">Core photos{many && personId !== SELF_PERSON_ID ? ` of ${people.find((x) => x.id === personId)?.name}` : ''}</h1>
             <p className="page-sub num">
               {counts.approved} approved · {counts.active}/{MAX_ACTIVE_PHOTOS} active · {counts.uploaded} awaiting review
             </p>
@@ -130,6 +138,16 @@ export function LibraryPage() {
         {!boot.data?.settings.guidance_dismissed && <Guidance />}
 
         <div className="toolbar">
+          {many && (
+            <label className="small" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              Photos of
+              <select className="input" style={{ width: 'auto' }} value={personId} onChange={(e) => setSearch(e.target.value === SELF_PERSON_ID ? {} : { person: e.target.value })}>
+                {people.map((x) => (
+                  <option key={x.id} value={x.id}>{x.id === SELF_PERSON_ID ? 'Me' : x.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <Segmented
             label="Show"
             value={filter}
@@ -181,7 +199,7 @@ export function LibraryPage() {
             <UploadTile key={u.id} u={u} onRetry={() => retry(u)} />
           ))}
           {list.map((p) => (
-            <PhotoTile key={p.id} p={p} selected={p.id === photoId} onSelect={() => nav(p.id === photoId ? '/library' : `/library/${p.id}`)} />
+            <PhotoTile key={p.id} p={p} selected={p.id === photoId} onSelect={() => nav(p.id === photoId ? `/library${q}` : `/library/${p.id}${q}`)} />
           ))}
         </div>
         {photos.isSuccess && all.length > 0 && list.length === 0 && (
@@ -190,7 +208,7 @@ export function LibraryPage() {
           </p>
         )}
       </div>
-      {selected && <PhotoPanel p={selected} onClose={() => nav('/library')} activeCount={counts.active} />}
+      {selected && <PhotoPanel p={selected} onClose={() => nav(`/library${q}`)} activeCount={counts.active} people={people} />}
       {dragging && <div className="drop-overlay">Drop photos to add them</div>}
     </div>
   );
@@ -317,7 +335,7 @@ function PhotoTile({ p, selected, onSelect }: { p: Photo; selected: boolean; onS
   );
 }
 
-function PhotoPanel({ p, onClose, activeCount }: { p: Photo; onClose: () => void; activeCount: number }) {
+function PhotoPanel({ p, onClose, activeCount, people }: { p: Photo; onClose: () => void; activeCount: number; people: { id: string; name: string }[] }) {
   const inv = useInvalidate();
   const qc = useQueryClient();
   const toast = useToast();
@@ -399,9 +417,20 @@ function PhotoPanel({ p, onClose, activeCount }: { p: Photo; onClose: () => void
           )}
         </div>
 
+        {people.length > 1 && (
+          <label className="field">
+            <span className="small">Who is in this photo</span>
+            <select className="input" value={p.person_id ?? SELF_PERSON_ID} onChange={(e) => save({ person_id: e.target.value })}>
+              {people.map((x) => (
+                <option key={x.id} value={x.id}>{x.id === SELF_PERSON_ID ? 'Me' : x.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
+
         <div style={{ display: 'grid', gap: 8 }}>
           <div className="section-label">
-            Tags <span className="xs">Optional. Used to suggest a primary photo.</span>
+            Tags <span className="xs">Used to choose the right photos for each shot, and to learn your face and body.</span>
           </div>
           <div className="chips">
             {PHOTO_TAGS.map((t) => {

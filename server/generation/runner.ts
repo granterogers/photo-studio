@@ -23,6 +23,8 @@ export async function claimJob(): Promise<any | null> {
        select j.id from studio.jobs j
        left join studio.engine_configs ec on ec.engine_id = j.engine_id
        where j.status = 'queued'
+         -- one graphics card: images made on this PC wait while a personal model is learning
+         and not (j.engine_id = 'local' and exists (select 1 from studio.person_models m where m.status = 'training'))
          and (select count(*) from studio.jobs k where k.engine_id = j.engine_id and k.status in ('sending','generating'))
              < coalesce(ec.max_concurrency, 2)
        order by j.created_at
@@ -40,6 +42,12 @@ export async function claimJob(): Promise<any | null> {
  * (that transition happens immediately before the call), so it goes back to the queue.
  */
 export async function recoverInterrupted(log?: Log) {
+  // Images made on this PC are free, so an interrupted one simply failed and can be retried.
+  await db().query(
+    `update studio.jobs set status = 'failed', error_code = 'INTERRUPTED', finished_at = now(),
+       error_message = 'Photo Studio stopped while this image was being made on this PC. Nothing was charged; retry it.', updated_at = now()
+     where status = 'generating' and engine_id = 'local'`,
+  );
   const unknown = await many(
     db(),
     `update studio.jobs set status = 'unknown', error_code = 'INTERRUPTED',
@@ -147,7 +155,7 @@ export async function processJob(job: any, log?: Log): Promise<void> {
         req.mask = await guidanceMask(m.width!, m.height!, snap.protectRegions);
       }
     }
-    const apiKey = engine.provider === 'stub' ? 'stub' : await getKey(engine.provider);
+    const apiKey = engine.provider === 'stub' || engine.provider === 'local' ? engine.provider : await getKey(engine.provider);
     if (!apiKey) {
       await finishJob(job.id, 'failed', 'MISSING_KEY', `No ${engine.label} API key is saved. Add it in Settings → API keys, then retry.`);
       return;
@@ -158,7 +166,7 @@ export async function processJob(job: any, log?: Log): Promise<void> {
     if (moved.rowCount !== 1) return; // cancelled or claimed elsewhere
     const result = await engine.generate(req, {
       idempotencyKey: job.id,
-      signal: AbortSignal.timeout(config().ENGINE_TIMEOUT_MS),
+      signal: AbortSignal.timeout(engine.timeoutMs ?? config().ENGINE_TIMEOUT_MS),
       apiKey,
       config: cfg,
     });
@@ -209,13 +217,14 @@ export async function processJob(job: any, log?: Log): Promise<void> {
     log?.info({ jobId: job.id, engine: job.engine_id, bytes: finalBytes.length }, 'candidate stored');
   } catch (e: any) {
     if (e instanceof EngineError) {
-      const status = e.outcomeUnknown ? 'unknown' : 'failed';
+      // Nothing made on this PC is ever charged, so it can't be "status unknown".
+      const status = e.outcomeUnknown && engine.provider !== 'local' ? 'unknown' : 'failed';
       log?.warn({ jobId: job.id, engine: job.engine_id, code: e.code, status }, 'engine error');
       await finishJob(job.id, status, e.code, e.message);
     } else {
       // Our own failure. If it happened after the engine answered, the image may be paid for.
       const cur = await maybe(db(), 'select status from studio.jobs where id = $1', [job.id]);
-      const status = cur?.status === 'generating' ? 'unknown' : 'failed';
+      const status = cur?.status === 'generating' && engine.provider !== 'local' ? 'unknown' : 'failed';
       log?.error({ jobId: job.id, err: scrub(String(e?.message)) }, 'job failed');
       await finishJob(
         job.id,

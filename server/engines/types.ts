@@ -1,4 +1,4 @@
-import type { Aspect, ProviderId } from '../../shared/constants';
+import type { Aspect, EngineProvider } from '../../shared/constants';
 
 export interface EngineModel {
   id: string;
@@ -44,6 +44,8 @@ export interface GenerationRequest {
   /** Optional PNG mask (guidance only, never trusted for pixel preservation). */
   mask?: Buffer;
   outputFormat: 'png' | 'jpeg' | 'webp';
+  /** For engines that use a personal model learned from the person's photos instead of reference images. */
+  personalModel?: { id: string; file: string; triggerWord: string } | null;
 }
 
 export interface ValidationError {
@@ -89,7 +91,11 @@ export interface GenerateOptions {
 export interface ImageEngine {
   id: string;
   label: string;
-  provider: ProviderId | 'stub';
+  provider: EngineProvider;
+  /** True when the engine draws the person from their personal model, not from reference photos. */
+  usesPersonalModel?: boolean;
+  /** Overrides the default per-call timeout (a model loading on this PC can take minutes). */
+  timeoutMs?: number;
   /** Model ids are configurable in Settings; these are only the shipped defaults. */
   defaults: Omit<EngineConfig, 'engine_id' | 'enabled' | 'prompt_adapter' | 'max_concurrency'> & { max_concurrency?: number };
   models(config: EngineConfig): EngineModel[];

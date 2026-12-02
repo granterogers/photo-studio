@@ -421,3 +421,18 @@ h1, h2, h3, p { margin: 0; }
 .side-body .preview-frame { width: min(100%, calc(55vh * var(--ratio, 1))); margin-inline: auto; }
 .toolbar .segmented { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
 .toolbar .segmented button { white-space: nowrap; }
+
+/* Free on this PC and People */
+.meter { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--text) 12%, transparent); overflow: hidden; }
+.meter > i { display: block; height: 100%; background: var(--accent); transition: width var(--d-fast) linear; }
+.meter.indeterminate > i { width: 30%; animation: slide 1.4s var(--ease) infinite; }
+.log-tail { font: var(--t-xs)/16px ui-monospace, SFMono-Regular, Consolas, monospace; background: var(--surround); border-radius: var(--r-control); padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow-y: auto; color: var(--text-2); margin: 0; }
+.checklist { display: grid; gap: 6px; padding: 0; margin: 0; list-style: none; font-size: var(--t-sm); }
+.checklist li { display: flex; gap: 8px; align-items: baseline; }
+.people-tabs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 20px; }
+.profile-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.profile-group { font-size: var(--t-sm); color: var(--text-2); font-weight: 600; grid-column: 1 / -1; margin-top: 4px; }
+.prompt-preview { background: var(--surround); border-radius: var(--r-control); padding: 10px 12px; font-size: var(--t-sm); line-height: 20px; }
+.draft-diff { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: var(--t-sm); }
+.two-col { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+@media (max-width: 1100px) { .two-col { grid-template-columns: minmax(0, 1fr); } }

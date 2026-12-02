@@ -7,6 +7,8 @@ import { migrate } from '../server/db/migrate';
 import { db } from '../server/db/pool';
 import { stubCalls, stubControl } from '../server/engines/stub';
 import { claimJob, processJob } from '../server/generation/runner';
+import { fakeControl } from '../server/localai/fake';
+import { localRuntime } from '../server/localai/runtime';
 import { blobs } from '../server/storage';
 
 let app: FastifyInstance | null = null;
@@ -25,6 +27,14 @@ export async function reset() {
   await db().query(`update studio.app_settings set monthly_cap_usd = null, default_engine = 'stub', ui_state = '{}'`);
   await db().query(`delete from studio.likeness_instructions where version > 1`);
   await db().query(`update studio.engine_configs set enabled = true, max_concurrency = 2 where engine_id like 'stub%'`);
+  await db().query(`delete from studio.person_models`);
+  await db().query(`delete from studio.people where id <> '00000000-0000-4000-8000-000000000001'`);
+  await db().query(`update studio.people set name = 'Me', profile = '{}', deleted_at = null`);
+  await db().query(`update studio.local_ai set status = 'not_installed', stage = null, error_message = null, log_tail = '', installed_version = null,
+    describe_person_id = null, describe_status = null, describe_result = null, describe_error = null`);
+  await (await localRuntime())?.uninstall();
+  Object.assign(fakeControl, { stepDelayMs: 2, failInstall: false, failTrain: false, generated: [], trained: [] });
+  fakeControl.gpu = { name: 'NVIDIA RTX PRO 2000 Blackwell (simulated)', memoryMb: 16303, driver: '590.00' };
   stubCalls.length = 0;
   Object.assign(stubControl, { delayMs: 0, failNext: null, hang: false });
 }

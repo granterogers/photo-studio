@@ -12,7 +12,9 @@ import { planRequest } from '../generation/builder';
 import * as jobs from '../generation/jobs';
 import { badRequest, notFound } from '../lib/errors';
 import * as galleries from '../library/galleries';
+import * as people from '../library/people';
 import * as library from '../library/service';
+import * as localAi from '../localai/service';
 import * as settings from '../settings/service';
 import { scorecard, spendingSummary } from '../settings/spending';
 import { blobs } from '../storage';
@@ -50,6 +52,7 @@ export async function apiRoutes(app: FastifyInstance) {
       finishedCount: await finished.finishedCount(),
       monthSpend: spent,
       unread: (await one(db(), 'select count(*)::int as n from studio.notifications where read_at is null')).n,
+      people: await many(db(), `select id, name from studio.people where deleted_at is null order by (id = '00000000-0000-4000-8000-000000000001') desc, created_at`),
     };
   });
 
@@ -65,6 +68,9 @@ export async function apiRoutes(app: FastifyInstance) {
   );
   app.post('/api/uploads/:id/complete', async (req) => {
     const r = await library.completeUpload(params(req).id);
+    // New photos go to the person chosen in Core photos (a duplicate keeps its person).
+    const personId = body(req).personId;
+    if (typeof personId === 'string' && !r.duplicate && r.photo.person_id !== personId) r.photo = await people.assignPhoto(r.photo.id, personId);
     const [photo] = await library.withUrls([r.photo]);
     return { ...r, photo };
   });
@@ -79,6 +85,7 @@ export async function apiRoutes(app: FastifyInstance) {
     }
     if (b.active !== undefined) p = await library.setActive(id, !!b.active);
     if (b.tags !== undefined) p = await library.setTags(id, Array.isArray(b.tags) ? b.tags : []);
+    if (b.person_id !== undefined) p = await people.assignPhoto(id, String(b.person_id));
     if (!p) throw badRequest('NOTHING', 'Nothing to change.');
     const [photo] = await library.withUrls([p]);
     return { photo };
@@ -89,6 +96,28 @@ export async function apiRoutes(app: FastifyInstance) {
     if (!p) throw notFound();
     return { url: await blobs().signedUrl('originals', p.original_key, 300, { download: p.original_filename }) };
   });
+
+  // ---------------------------------------------------------------------------------------- people
+  app.get('/api/people', async () => ({ people: await people.listPeople() }));
+  app.post('/api/people', async (req) => ({ person: await people.createPerson(body(req).name) }));
+  app.patch('/api/people/:id', async (req) => ({ person: await people.updatePerson(params(req).id, body(req)) }));
+  app.delete('/api/people/:id', async (req) => people.removePerson(params(req).id));
+  app.get('/api/people/:id/learn', async (req) => people.trainingPlan(params(req).id));
+  app.post('/api/people/:id/learn', async (req) => ({ model: await people.startTraining(params(req).id, { steps: body(req).steps }) }));
+  app.post('/api/people/:id/describe', async (req) => people.requestDescribe(params(req).id));
+  app.post('/api/models/:id/cancel', async (req) => ({ model: await people.cancelTraining(params(req).id) }));
+  app.post('/api/models/:id/resume', async (req) => ({ model: await people.resumeTraining(params(req).id) }));
+  app.post('/api/models/:id/use', async (req) => ({ model: await people.useModel(params(req).id) }));
+  app.delete('/api/models/:id', async (req) => people.deleteModel(params(req).id));
+
+  // ------------------------------------------------------------------- free image AI on this PC
+  app.get('/api/local-ai', async () => {
+    const status = await localAi.localStatus();
+    const d = await maybe(db(), 'select describe_result from studio.local_ai where id and describe_status = $1', ['done']);
+    return { ...status, describe_result: d?.describe_result ?? null };
+  });
+  app.post('/api/local-ai/install', async () => localAi.requestInstall());
+  app.post('/api/local-ai/cancel', async () => localAi.cancelInstall());
 
   // ------------------------------------------------------------------------------------- galleries
   app.get('/api/galleries', async () => ({ galleries: await galleries.listGalleries() }));
@@ -110,6 +139,7 @@ export async function apiRoutes(app: FastifyInstance) {
   });
   app.patch('/api/shots/:id', async (req) => ({ shot: await galleries.updateShot(params(req).id, body(req)) }));
   app.delete('/api/shots/:id', async (req) => galleries.removeShot(params(req).id));
+  app.post('/api/shots/:id/choose-photos', async (req) => galleries.autoReferences(params(req).id));
   app.get('/api/shots/:id/history', async (req) => ({ candidates: await galleries.shotHistory(params(req).id) }));
   app.post('/api/galleries/:id/trash-rejected', async (req) => trash.trashRejected(params(req).id));
 
@@ -131,7 +161,7 @@ export async function apiRoutes(app: FastifyInstance) {
         errors: p.errors,
         finalPrompt: p.snapshot.finalPrompt,
         references: p.references.map((r) => ({ ...r, thumb_url: photos.find((x) => x.id === r.id)?.thumb_url })),
-        paid: p.engine.provider !== 'stub',
+        paid: !['stub', 'local'].includes(p.engine.provider),
       })),
       totalUsd: plans.reduce((a, p) => a + p.estimate.usd, 0),
     };
@@ -270,7 +300,7 @@ export async function apiRoutes(app: FastifyInstance) {
           config: c,
           models: e.models(c),
           capabilities: caps,
-          keyConfigured: e.provider === 'stub' || !!keys.find((k) => k.provider === e.provider)?.configured,
+          keyConfigured: e.provider === 'stub' || e.provider === 'local' || !!keys.find((k) => k.provider === e.provider)?.configured,
         };
       }),
     };

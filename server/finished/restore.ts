@@ -6,6 +6,7 @@ import { db, many, one, tx } from '../db/pool';
 import { deriveCopies, sniff } from '../library/images';
 import { blobs } from '../storage';
 import type { Bucket } from '../storage/blobstore';
+import { SELF_PERSON_ID } from '../../shared/people';
 import { EXPORT_TABLES } from './export';
 
 function openZip(path: string) {
@@ -119,6 +120,17 @@ export async function restoreWorkspace(file: string, { force = false } = {}) {
       if (t === 'owner') continue; // not used since sign-in was removed
       const rows = tables[t] ?? [];
       if (!rows.length) continue;
+      if (t === 'people') {
+        // "Me" already exists in a fresh library: take the exported name, profile and trigger word.
+        for (const r of rows) {
+          await q.query(
+            `insert into studio.people (id, name, trigger_word, profile, created_at, updated_at, deleted_at) values ($1,$2,$3,$4,$5,$6,$7)
+             on conflict (id) do update set name = excluded.name, trigger_word = excluded.trigger_word, profile = excluded.profile`,
+            [r.id, r.name, r.trigger_word, JSON.stringify(r.profile ?? {}), r.created_at, r.updated_at, r.deleted_at],
+          );
+        }
+        continue;
+      }
       if (t === 'app_settings') {
         const s = rows[0];
         await q.query(
@@ -127,9 +139,14 @@ export async function restoreWorkspace(file: string, { force = false } = {}) {
         );
         continue;
       }
-      for (let i = 0; i < rows.length; i += 500) {
+      // Exports from before people existed: everything belongs to "Me".
+      const fixed =
+        t === 'photos' || t === 'shots'
+          ? rows.map((r) => ({ ...r, person_id: r.person_id ?? SELF_PERSON_ID, ...(t === 'shots' ? { framing: r.framing ?? 'auto' } : {}) }))
+          : rows;
+      for (let i = 0; i < fixed.length; i += 500) {
         await q.query(`insert into studio.${t} select * from json_populate_recordset(null::studio.${t}, $1::json) on conflict do nothing`, [
-          JSON.stringify(rows.slice(i, i + 500)),
+          JSON.stringify(fixed.slice(i, i + 500)),
         ]);
       }
     }

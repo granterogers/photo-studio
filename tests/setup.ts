@@ -15,4 +15,7 @@ Object.assign(process.env, {
   ENABLE_STUB_ENGINES: '1',
   ENGINE_TIMEOUT_MS: '1500',
   LOG_LEVEL: 'silent',
+  // The free on-this-PC image AI, simulated: no downloads, no graphics card.
+  LOCAL_AI_RUNTIME: 'fake',
+  LOCAL_AI_DIR: join(dir, 'local-ai'),
 });

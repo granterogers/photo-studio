@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BASE_MODEL,
+  TOOLKIT_COMMIT,
+  TOOLKIT_ZIP_URL,
+  captionJob,
+  engineJob,
+  generateBody,
+  mergeDescriptions,
+  parseDescription,
+  parseProgress,
+  toolkitEnv,
+  trainedFile,
+  trainingJob,
+} from '../server/localai/toolkit';
+import { gpuVerdict } from '../server/localai/service';
+
+describe('AI Toolkit job files', () => {
+  const spec = { name: 'ps_abc', datasetDir: '/d/dataset', outputDir: '/d/output', triggerWord: 'zxqwerty', steps: 2500 };
+
+  it('learns a LoRA on Z-Image Turbo with the training adapter, sized for a 16 GB card', () => {
+    const p = trainingJob(spec).config.process[0];
+    expect(p.type).toBe('diffusion_trainer');
+    expect(p.trigger_word).toBe('zxqwerty');
+    expect(p.model).toMatchObject({ name_or_path: BASE_MODEL, arch: 'zimage:turbo', quantize: true, quantize_te: true, low_vram: true });
+    expect(p.model.assistant_lora_path).toBe('ostris/zimage_turbo_training_adapter/zimage_turbo_training_adapter_v2.safetensors');
+    expect(p.train).toMatchObject({ steps: 2500, batch_size: 1, gradient_checkpointing: true, disable_sampling: true, train_text_encoder: false });
+    expect(p.datasets[0]).toMatchObject({ folder_path: '/d/dataset', default_caption: 'a photo of [trigger]', caption_ext: 'txt', flip_x: false });
+    expect(p.save.push_to_hub).toBe(false);
+    expect(trainedFile(spec).replace(/\\/g, '/')).toBe('/d/output/ps_abc/ps_abc.safetensors');
+  });
+
+  it('runs the image server on 127.0.0.1 only, with a token, and asks for 9-step turbo images', () => {
+    const e = engineJob('/d/engine', 'tok').config.process[0];
+    expect(e).toMatchObject({ type: 'InferenceEngine', engine: { host: '127.0.0.1', token: 'tok', job_folder: '/d/engine' } });
+    const g = generateBody({ prompt: 'p', width: 832, height: 1216, seed: 7, loraFile: '/m/x.safetensors' });
+    expect(g.model).toMatchObject({ arch: 'zimage', loras: [{ path: '/m/x.safetensors', strength: 1 }] });
+    expect(g.sample).toMatchObject({ num_inference_steps: 9, guidance_scale: 1, width: 832, height: 1216, seed: 7 });
+    expect(generateBody({ prompt: 'p', width: 1, height: 1, seed: 1, loraFile: null }).model.loras).toEqual([]);
+    expect(captionJob('/x', 'prompt', 80).config.process[0]).toMatchObject({ type: 'Qwen3VLCaptioner', caption: { path_to_caption: '/x', recaption: true } });
+  });
+
+  it('downloads AI Toolkit at a pinned commit, and never hands it this app\'s secrets', () => {
+    expect(TOOLKIT_ZIP_URL).toBe(`https://codeload.github.com/ostris/ai-toolkit/zip/${TOOLKIT_COMMIT}`);
+    expect(TOOLKIT_COMMIT).toMatch(/^[0-9a-f]{40}$/);
+    const env = toolkitEnv('/root/local-ai', { PATH: '/usr/bin', MASTER_KEY: 'secret', DATABASE_URL: 'postgres://x', ELECTRON_RUN_AS_NODE: '1', PYTHONPATH: '/evil' });
+    expect(env.MASTER_KEY).toBeUndefined();
+    expect(env.DATABASE_URL).toBeUndefined();
+    expect(env.ELECTRON_RUN_AS_NODE).toBeUndefined();
+    expect(env.PYTHONPATH).toBeUndefined();
+    expect(env.HF_HOME?.replace(/\\/g, '/')).toBe('/root/local-ai/hf-cache');
+    expect(env.HF_HUB_DISABLE_TELEMETRY).toBe('1');
+  });
+});
+
+describe('reading AI Toolkit output', () => {
+  it('reads training progress from the progress bar', () => {
+    expect(parseProgress('ps_abc:  14%|█▍        | 350/2500 [10:01<1:01:00,  1.70s/it, lr: 1.0e-04 loss: 4.1e-01]', 2500)).toBe(350);
+    expect(parseProgress('caching 3/12 [00:01', 2500)).toBeNull();
+    expect(parseProgress('\r 1/2500 [\r 2/2500 [', 2500)).toBe(2);
+  });
+
+  it('turns per-photo descriptions into one draft profile', () => {
+    const close = parseDescription('gender: man\nage: late 40s\nhair: short dark hair\nfacial hair: full beard\nbuild: unknown\nfeatures: Unknown.');
+    expect(close).toEqual({ gender: 'man', age: 'late 40s', hair: 'short dark hair', facialHair: 'full beard' });
+    const full = parseDescription('- gender: man\n- build: slim\n- height: tall\n- hair: dark hair');
+    const merged = mergeDescriptions([
+      { framing: 'close-up', fields: close },
+      { framing: 'full-body', fields: full },
+      { framing: 'half-body', fields: { build: 'athletic', gender: 'man' } },
+    ]);
+    // Face details from the close-up, body details from the full-body photo.
+    expect(merged).toMatchObject({ gender: 'man', hair: 'short dark hair', build: 'slim', height: 'tall', facialHair: 'full beard' });
+  });
+
+  it('explains whether the graphics card can do it', () => {
+    expect(gpuVerdict({ name: 'NVIDIA RTX PRO 2000 Blackwell', memoryMb: 16303, driver: null }).ok).toBe(true);
+    expect(gpuVerdict({ name: 'NVIDIA RTX PRO 2000 Blackwell Laptop GPU', memoryMb: 8188, driver: null })).toMatchObject({ ok: false });
+    expect(gpuVerdict(null).message).toMatch(/No NVIDIA graphics card/);
+  });
+});

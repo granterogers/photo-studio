@@ -33,6 +33,9 @@
 - **Likeness first.** Your real photos are the only evidence of what you look like. Every generation
   is sent with the photos you pick, and nothing is approved automatically: you judge every image against
   your own photos in the **Likeness Loupe**.
+- **It learns your face and body, free.** On a PC with a 16 GB NVIDIA graphics card, Photo Studio learns
+  a personal model from your approved photos and makes images on your own PC: no charge per image, and
+  no photos leave the PC. A written face-and-body profile keeps build and height right with every engine.
 - **The best engine for each shot.** OpenAI GPT Image, Google's Nano Banana, FLUX and Seedream, all in one
   place. Send the same shot to several at once and compare them side by side.
 - **Yours, on your PC.** No account, no cloud, no subscription. Photos, prompts and results stay in a
@@ -53,8 +56,10 @@
 | | |
 | --- | --- |
 | **Core photos** | Upload real photos (JPEG, PNG, HEIC), tag angle, expression and light, approve the ones that look like you, and choose up to 16 to use as references. |
+| **People & likeness** | A face-and-body profile (build, height, hair, features) that goes into every prompt, drafted from your photos if you like. **Learn** turns your approved photos into a personal model on this PC (free, a few hours). Add other people, each with their own photos and model. |
 | **Galleries and shots** | A gallery is a shoot: one overall prompt (light, wardrobe, mood) and a list of shots, each with its own scene, framing, engine, quality and aspect ratio. Start from a template with eight ready-made shots. |
 | **Three kinds of shot** | *New scene* (you, somewhere new), *Edit a real photo* (change part of a real photo; the rest is copied back pixel for pixel and verified) and *No person* (backgrounds, details). |
+| **Choose photos for me** | Each shot gets reference photos matched to its framing (head and shoulders, waist up, full body) and covering different angles, within the engine's limit. |
 | **Compare engines** | Send one shot to two to five engines at once, with the total estimate shown first. |
 | **Likeness Loupe** | Review each result next to your own photo at matched face scale, with synchronized zoom, flip to compare, keyboard shortcuts, and reject reasons (face shape, hairline, beard, age, expression, skin, overall likeness). |
 | **Finished library** | Approved images, byte-identical to what the engine made. Download one, a gallery or everything as ZIP, or copy a link. |
@@ -71,6 +76,7 @@
 | ![Core photos](docs/screenshots/05-library-1440.png) Core photos | ![Finished library](docs/screenshots/15-finished-panel-1440.png) Finished library |
 | ![New gallery](docs/screenshots/04-new-gallery-1440.png) New gallery | ![Compare engines](docs/screenshots/09-compare-dialog-1440.png) Compare engines |
 | ![Engines](docs/screenshots/20-settings-engines-1440.png) Settings → Engines | ![Spending](docs/screenshots/19-settings-spending-1440.png) Settings → Spending |
+| ![People](docs/screenshots/24-people-learning-1440.png) People: learning | ![Free on this PC](docs/screenshots/21-settings-local-1440.png) Settings → Free on this PC |
 
 Every screen in every state, at 390, 1440 and 2560 pixels wide: [docs/screenshots](docs/screenshots/).
 </details>
@@ -87,8 +93,12 @@ You need Windows 10 or 11 (64-bit) and a browser (Edge is fine). Nothing gets in
 3. **Double-click `Photo Studio.exe`.** A small "Starting…" box appears and the studio opens in your
    browser at `http://localhost:8080`. If Windows says *"Windows protected your PC"*, click
    **More info → Run anyway** (it isn't code-signed; certificates cost money every year).
-4. **Add your API keys** in **Settings → API keys** for the engines you want, then upload your photos under
-   **Core photos**.
+4. **Upload 15–30 real photos** under **Core photos**, approve the ones that look like you, and tag a few
+   as head-and-shoulders, waist-up or full-body.
+5. **Choose how images are made** (or both):
+   - **Free, on this PC**: **Settings → Free on this PC → Set it up**, then **People → Learn**. See
+     [Learn your face and body](#learn-your-face-and-body).
+   - **Online engines**: add API keys in **Settings → API keys**. You pay the provider per image.
 
 Tip: right-click Photo Studio.exe → **Send to → Desktop (create shortcut)**, and bookmark
 `http://localhost:8080`. In Edge you can also choose **… → Apps → Install this site as an app** for a window
@@ -103,6 +113,30 @@ and taskbar icon of its own.
   **Open the folder with your images**, **Restore from an export…**, **Open log folder** and **Quit Photo
   Studio**. Quit asks first if images are still being generated.
 - **Queued work survives a restart.** It carries on the next time you open Photo Studio.
+
+## Learn your face and body
+
+The most reliable way to get *you*, including your build and proportions, is a personal model learned from
+your own photos. Photo Studio does this on your PC with [AI Toolkit](https://github.com/ostris/ai-toolkit)
+(open source) and the Z-Image Turbo model (Apache 2.0). It costs nothing per image.
+
+| | |
+| --- | --- |
+| **Graphics card** | NVIDIA with **16 GB** or more (for example RTX PRO 2000 Blackwell desktop, RTX 4060 Ti 16 GB, 4080, 5070 Ti, 5090). Photo Studio checks and tells you. 8 GB laptop cards are not enough. |
+| **Disk and memory** | About **50 GB** free, once. 32 GB of system memory recommended. |
+| **Setup** | **Settings → Free on this PC → Set it up (free)**. Downloads AI Toolkit, Python, PyTorch and the models into Photo Studio's own folder. Nothing is installed into Windows. 30–90 minutes. |
+| **Learning** | **People → Learn**: a few hours. Leave Photo Studio running; if it stops, **Continue learning** carries on from the last save. |
+| **Making images** | Choose the engine **Personal model on this PC (free)** on any shot. Under a minute per image once loaded. |
+
+Steps:
+
+1. Approve 15–30 photos: 5+ head-and-shoulders, and 5+ waist-up or full-body so it learns your build, not
+   just your face. Tag them.
+2. In **People**, fill in your face-and-body profile, or press **Draft it from the photos** (also free and
+   on this PC) and check what it says.
+3. Press **Learn**. When it's done, Photo Studio tells you.
+
+The profile also goes to the online engines, which helps them with height and build.
 
 ## How it works
 
@@ -144,6 +178,7 @@ flowchart LR
 | **Nano Banana 2.1** | Google | up to 4 | $0.03–0.05 |
 | **FLUX 3 Image** | Black Forest Labs | up to 10 | $0.05–0.10 |
 | **Seedream 5 Pro** | fal.ai | up to 10 | $0.07–0.14 |
+| **Personal model on this PC** | Your graphics card | none: it has learned you | **free** |
 
 - **Default engine**: **Settings → Engines → Default engine**. New shots start with it.
 - **Per shot**: every shot has an **Engine** menu.
@@ -179,6 +214,7 @@ What makes the difference between "a photo of you" and AI slop, and how Photo St
 | What connects to the internet | When | What is sent |
 | --- | --- | --- |
 | The image engine you choose | Only when you press a paid button or **Test key** | The photos selected for that shot and the prompt. For fal.ai the photos go to fal's file storage first, under fal's retention policy. |
+| GitHub, Python's package index, PyTorch and Hugging Face | Only during **Free on this PC → Set it up** | Nothing of yours: they're downloads of AI Toolkit, Python, PyTorch and the models. Learning and making images then run offline; your photos never leave the PC. |
 | GitHub | When you download Photo Studio | Nothing of yours. |
 
 Nothing else: no account, no analytics, no tracking, no cloud storage, no update checks. The app's code
@@ -196,7 +232,8 @@ PC.
 | --- | --- |
 | Photo Studio | **Free.** No subscription, hosting or account. |
 | Disk space | Your own. A finished 2K image is about 3–8 MB; 1,000 images ≈ 5 GB. |
-| Image engines | Pay per image from your own provider accounts (table above). 100 images a month with the default engines is roughly **$5–15**. |
+| Personal model on this PC | **Free.** Your electricity and about 50 GB of disk. Needs a 16 GB NVIDIA card. |
+| Online engines (optional) | Pay per image from your own provider accounts (table above). 100 images a month is roughly **$5–15**. Every paid button shows the estimate first. |
 
 ## Where everything is stored
 
@@ -281,13 +318,11 @@ as settled**.
 
 ## Roadmap
 
-- [ ] **Personal model**: train a LoRA on your approved photos (about $6, once) for stronger, more
-      consistent likeness, especially full-body and unusual angles. The engine slot is already in place.
-- [ ] **More than one person**: separate Core photos, likeness instruction and personal model per person.
-- [ ] **A physical profile**: build, height, hair and distinguishing features, written into every prompt,
-      so full-body shots get your proportions right.
-- [ ] **Automatic reference choice**: match reference photos to each shot's angle and framing, within each
-      engine's limit.
+- [x] **Personal model**, learned free on your own PC (1.2.0).
+- [x] **More than one person**, each with their own photos, profile and personal model (1.2.0).
+- [x] **A face-and-body profile** in every prompt (1.2.0).
+- [x] **Automatic reference choice** by framing and angle (1.2.0).
+- [ ] **Personal model on Edit a real photo** shots, and with reference photos as well.
 - [ ] **Realism tuning per engine**: tested prompt additions, OpenAI's input-fidelity option, and a
       likeness check that flags results that drift from your face before you review them.
 
