@@ -1,5 +1,6 @@
-// Photo Studio for Windows: one app. It starts the database, server and worker in the background,
-// shows the studio in its own window, and keeps running in the tray so generations can finish.
+// Photo Studio for Windows: double-click Photo Studio.exe (nothing to install). It starts the database,
+// server and worker in the background, opens the studio in your normal browser (Edge or whichever is the
+// default), and stays in the tray so generations can finish and you can quit cleanly.
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -61,62 +62,27 @@ function saveSettings(patch: Partial<Settings>) {
 }
 
 let backend: Backend | null = null;
-let win: BrowserWindow | null = null;
 let splash: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let quitting = false;
 const setupToken = randomBytes(24).toString('base64url');
 const iconPath = join(app.getAppPath(), 'desktop', 'build', 'icon.png');
 
-function showWindow() {
+/**
+ * Opens the studio in the default browser. Until the account exists, the address carries this run's
+ * one-time set-up key (in the #fragment, which browsers never send to a server); the page keeps it for
+ * that tab only and removes it from the address bar.
+ */
+async function openStudio() {
   if (!backend) return;
-  if (!win) {
-    win = new BrowserWindow({
-      width: 1440,
-      height: 900,
-      minWidth: 380,
-      minHeight: 600,
-      title: PRODUCT,
-      icon: existsSync(iconPath) ? iconPath : undefined,
-      backgroundColor: '#262626',
-      show: false,
-      autoHideMenuBar: true,
-      webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, devTools: !app.isPackaged },
-    });
-    win.removeMenu();
-    const origin = backend.url;
-    // Links to anything other than the studio open in the normal browser.
-    win.webContents.setWindowOpenHandler(({ url }) => {
-      if (!url.startsWith(origin)) void shell.openExternal(url);
-      return { action: url.startsWith(origin) ? 'allow' : 'deny' };
-    });
-    win.webContents.on('will-navigate', (e, url) => {
-      if (!url.startsWith(origin)) {
-        e.preventDefault();
-        void shell.openExternal(url);
-      }
-    });
-    win.once('ready-to-show', () => win?.show());
-    win.on('close', (e) => {
-      if (quitting) return;
-      e.preventDefault();
-      win?.hide();
-      const s = JSON.parse(readFileSync(settingsFile, 'utf8')) as Settings;
-      if (!s.trayHintShown && tray) {
-        tray.displayBalloon({
-          title: PRODUCT,
-          content: 'Photo Studio is still running here, so generations can finish. Right-click this icon to quit.',
-        });
-        saveSettings({ trayHintShown: true });
-      }
-    });
-    win.on('closed', () => (win = null));
-    void win.loadURL(`${origin}/#setup=${setupToken}`);
-  } else {
-    if (win.isMinimized()) win.restore();
-    win.show();
-    win.focus();
+  let setupNeeded = false;
+  try {
+    setupNeeded = (await fetch(`${backend.url}/api/auth/state`).then((r) => r.json())).setupNeeded === true;
+  } catch {
+    /* open the page anyway */
   }
+  // localhost (not 127.0.0.1) so the address is easy to bookmark; the server only listens on this computer.
+  await shell.openExternal(`http://localhost:${backend.port}/${setupNeeded ? `#setup=${setupToken}` : ''}`);
 }
 
 function showSplash() {
@@ -144,7 +110,6 @@ async function quit() {
   }
   quitting = true;
   tray?.destroy();
-  win?.destroy();
   if (backend) await backend.stop().catch(() => {});
   backend = null;
   app.exit(0);
@@ -156,7 +121,7 @@ async function resetSignIn() {
     type: 'question',
     title: PRODUCT,
     message: 'Reset your sign-in?',
-    detail: 'This removes your password and authenticator app and signs out every device. Your photos, galleries and settings are kept. You then create a new sign-in in the Photo Studio window.',
+    detail: 'This removes your password and authenticator app and signs out every device. Your photos, galleries and settings are kept. Photo Studio then opens in your browser so you can create a new sign-in.',
     buttons: ['Cancel', 'Reset sign-in'],
     defaultId: 0,
     cancelId: 0,
@@ -167,9 +132,7 @@ async function resetSignIn() {
     dialog.showErrorBox(PRODUCT, "Couldn't reset the sign-in. Try again, or restart Photo Studio.");
     return;
   }
-  await win?.webContents.session.clearStorageData({ storages: ['cookies'] });
-  if (win) void win.loadURL(`${backend.url}/#setup=${setupToken}`);
-  showWindow();
+  await openStudio();
 }
 
 /** Tray → "Restore from an export…": brings back a workspace export ZIP (Settings → Storage & backup). */
@@ -203,7 +166,7 @@ async function restoreExport() {
     message: r.ok ? 'Restore finished.' : "Couldn't restore that export.",
     detail: (lines.join('\n') || r.output.split('\n').slice(-3).join('\n')).replace(/^Restore failed: /m, ''),
   });
-  if (r.ok) win?.webContents.reload();
+  if (r.ok) await openStudio();
 }
 
 function buildTray() {
@@ -212,7 +175,7 @@ function buildTray() {
   tray.setToolTip(PRODUCT);
   const menu = () =>
     Menu.buildFromTemplate([
-      { label: 'Open Photo Studio', click: showWindow },
+      { label: 'Open Photo Studio', click: () => void openStudio() },
       { label: 'Open the folder with your images', click: () => void shell.openPath(dirsFor(dataDir).library) },
       { type: 'separator' },
       {
@@ -228,7 +191,7 @@ function buildTray() {
       { label: 'Quit Photo Studio', click: () => void quit() },
     ]);
   tray.setContextMenu(menu());
-  tray.on('click', showWindow);
+  tray.on('click', () => void openStudio());
   tray.on('right-click', () => tray?.setContextMenu(menu()));
 }
 
@@ -280,15 +243,24 @@ async function boot() {
   buildTray();
   splash?.destroy();
   splash = null;
-  if (!startHidden) showWindow();
+  if (startHidden) return;
+  await openStudio();
+  const s = JSON.parse(readFileSync(settingsFile, 'utf8')) as Settings;
+  if (!s.trayHintShown && tray) {
+    tray.displayBalloon({
+      title: PRODUCT,
+      content: `Photo Studio is running at http://localhost:${backend.port}. Right-click this icon to open it or quit.`,
+    });
+    saveSettings({ trayHintShown: true });
+  }
 }
 
 if (!app.requestSingleInstanceLock()) {
   app.exit(0);
 } else {
-  app.on('second-instance', showWindow);
+  app.on('second-instance', () => void openStudio());
   app.on('window-all-closed', () => {
-    /* keep running in the tray */
+    /* the splash closing must not quit: Photo Studio runs in the tray */
   });
   app.on('before-quit', (e) => {
     if (!quitting) {

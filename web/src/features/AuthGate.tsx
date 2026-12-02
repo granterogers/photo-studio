@@ -71,7 +71,7 @@ function SetupNeeded({ inApp }: { inApp: boolean }) {
     <>
       <h1>Create your account first</h1>
       {inApp ? (
-        <p className="muted">Open Photo Studio from its icon on this computer to create your account. Then you can sign in here.</p>
+        <p className="muted">On the computer running Photo Studio, click its icon by the clock (or double-click Photo Studio.exe again). It opens this page ready to create your account.</p>
       ) : (
         <p className="muted">
           Photo Studio has no sign-up page. On the computer running it, open a terminal in the Photo Studio folder and run{' '}
@@ -160,7 +160,7 @@ function PasswordStep({ onNext, desktop }: { onNext: (s: AuthStage) => void; des
       </Button>
       <p className="xs muted">
         {desktop
-          ? 'Forgot it? Right-click the Photo Studio icon in the taskbar tray and choose Reset sign-in. Your photos and settings are kept.'
+          ? 'Forgot it? On the computer running Photo Studio, right-click its icon by the clock and choose Reset sign-in. Your photos and settings are kept.'
           : 'Forgot it? Run the account command again on the computer running Photo Studio to set a new password.'}
       </p>
     </form>

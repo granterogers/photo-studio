@@ -1,7 +1,7 @@
 // Runs Photo Studio's background parts on this computer: an embedded Postgres, the API server and the
 // generation worker. No Electron imports, so it can also be exercised with plain Node.
 import { execFile, fork, type ChildProcess } from 'node:child_process';
-import { createWriteStream, existsSync, mkdirSync, type WriteStream } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readdirSync, rmdirSync, type WriteStream } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import EmbeddedPostgres from 'embedded-postgres';
@@ -84,7 +84,9 @@ async function waitFor(url: string, child: ChildProcess, timeoutMs: number) {
 
 export async function startBackend(o: BackendOptions): Promise<Backend> {
   const d = dirsFor(o.dataDir);
-  for (const dir of Object.values(d)) mkdirSync(dir, { recursive: true });
+  // Not the database folder: initdb must create that itself. On Windows, initdb drops administrator rights
+  // and then can't take over a folder the (elevated) app created ("could not change permissions").
+  for (const dir of [o.dataDir, d.library, d.uploads, d.logs]) mkdirSync(dir, { recursive: true });
   const log = (name: string): WriteStream => createWriteStream(join(d.logs, `${name}.log`), { flags: 'a' });
   const dbLog = log('database');
   const stamp = () => new Date().toISOString();
@@ -103,6 +105,13 @@ export async function startBackend(o: BackendOptions): Promise<Backend> {
       }),
     );
   if (!existsSync(join(d.database, 'PG_VERSION'))) {
+    if (existsSync(d.database)) {
+      // Left over from a first start that failed part-way. Only ever remove it when it is empty.
+      if (readdirSync(d.database).length) {
+        throw new Error(`The database folder (${d.database}) isn't a complete database. Move it somewhere else and start Photo Studio again; nothing else is affected.`);
+      }
+      rmdirSync(d.database);
+    }
     const init = new EmbeddedPostgres({
       databaseDir: d.database,
       user: 'postgres',

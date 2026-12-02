@@ -1,4 +1,4 @@
-# Builds the Photo Studio Windows installer: npm run dist:win  →  release/Photo-Studio-Setup-<version>.exe
+# Builds Photo Studio for Windows as a plain folder (nothing to install): npm run dist:win  →  release/win-unpacked
 appId: app.photostudio.desktop
 productName: Photo Studio
 executableName: Photo Studio
@@ -19,18 +19,9 @@ asar: false
 npmRebuild: false
 win:
   target:
-    - target: nsis
+    - target: dir
       arch: [x64]
   icon: desktop/build/icon.png
-nsis:
-  oneClick: true
-  perMachine: false
-  createDesktopShortcut: always
-  createStartMenuShortcut: true
-  shortcutName: Photo Studio
-  runAfterFinish: true
-  deleteAppDataOnUninstall: false
-  artifactName: Photo-Studio-Setup-${version}.exe
 linux:
   target: dir
   icon: desktop/build/icon.png

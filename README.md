@@ -5,32 +5,32 @@ You upload real photos, approve the ones that look like you, and generate new im
 engines, side by side. Nothing is approved by software: you decide in the **Likeness Loupe**, and every
 approved image is kept byte for byte in your finished library.
 
-**It's a Windows app.** Install it like any other program and open it from the Start menu or the desktop
-icon. Its database, server and generation worker run in the background inside the app; there's nothing
-else to install, no commands to type, no hosting and no cloud database. Every photo stays in a folder on
-your PC. The only thing that costs money is each image you choose to generate, paid to that image provider.
+**Nothing to install.** Unzip the Photo Studio folder anywhere on your Windows PC and double-click
+**Photo Studio.exe**. Its database, server and generation worker start in the background and the studio
+opens in your browser (Edge, or whichever is your default) at `http://localhost:8080`. No installer, no
+commands to type, no hosting and no cloud database. Every photo stays in a folder on your PC. The only thing that costs money is each image you choose to generate, paid to that image provider.
 
 ### What connects to the internet
 
 | What | When | Why |
 | --- | --- | --- |
 | The image provider you choose (OpenAI, Google, Black Forest Labs, fal.ai) | Only when you press a paid button or **Test key** | Generation. Your selected photos and the prompt go to that one provider. |
-| GitHub | When you download the installer | Getting the app. Nothing of yours is sent. |
+| GitHub | When you download the app | Getting the app. Nothing of yours is sent. |
 | Tailscale (optional) | If you set up phone access | A private link between your own devices. |
 
 Nothing else: no hosting, no analytics, no email, no cloud storage, no automatic updates. The app's own
 code contacts only the providers' API addresses (checked: `server/engines/*.ts` holds the only external
 addresses).
 
-Version 1.0.0 · TypeScript · React (Vite) + Fastify · Postgres (built in) · Electron for the Windows app.
+Version 1.0.0 · TypeScript · React (Vite) + Fastify · Postgres (built in) · Electron (only to run the background parts and the tray icon on Windows).
 
 ![Gallery](docs/screenshots/07-gallery-1440.png)
 
-- [Install it on Windows](#install-it-on-windows)
+- [Get it running on Windows](#get-it-running-on-windows)
 - [Using it day to day](#using-it-day-to-day)
 - [Choosing an image engine](#choosing-an-image-engine)
 - [Optional: open it from your phone (Tailscale)](#optional-open-it-from-your-phone-tailscale)
-- [Update or uninstall](#update-or-uninstall)
+- [Update or remove](#update-or-remove)
 - [What it costs](#what-it-costs)
 - [Where images are stored](#where-images-are-stored)
 - [Download, export, back up and restore](#download-export-back-up-and-restore)
@@ -44,42 +44,48 @@ Version 1.0.0 · TypeScript · React (Vite) + Fastify · Postgres (built in) · 
 
 ---
 
-## Install it on Windows
+## Get it running on Windows
 
-You need Windows 10 or 11 (64-bit) and an **authenticator app** on your phone (Google Authenticator,
-Microsoft Authenticator, 1Password…).
+You need Windows 10 or 11 (64-bit), Edge or another browser, and an **authenticator app** on your phone
+(Google Authenticator, Microsoft Authenticator, 1Password…).
 
-1. **Download the installer.** On GitHub, open this repository → **Actions** → **Windows app** → the
-   newest run with a green tick → **Artifacts** → **Photo-Studio-Setup**. You get a ZIP; inside it is
-   `Photo-Studio-Setup-1.0.0.exe` (about 150 MB). Every installer there has been installed and started
-   automatically on a clean Windows machine before it's offered.
-2. **Run it.** The installer isn't code-signed (a certificate costs money every year), so Windows shows
-   **"Windows protected your PC"**. Click **More info → Run anyway**. It installs for your Windows account
-   only (no administrator prompt) and puts **Photo Studio** on the desktop and in the Start menu.
-3. **Create your sign-in.** Photo Studio opens on **Welcome to Photo Studio**. Enter your email address
+1. **Download it.** On GitHub, open this repository → **Actions** → **Windows app** → the newest run with a
+   green tick → **Artifacts** → **Photo-Studio-Windows** (a ZIP of about 150 MB). Every download there has
+   been started and checked automatically on a clean Windows machine before it's offered.
+2. **Unblock and unzip.** Right-click the ZIP → **Properties** → tick **Unblock** → **OK** (this stops
+   Windows asking about every file). Then right-click → **Extract All…** and pick a permanent place, e.g.
+   your Documents folder. You get a folder called **Photo Studio**.
+3. **Start it.** Open that folder and double-click **Photo Studio.exe**. It isn't code-signed (a
+   certificate costs money every year), so if Windows shows **"Windows protected your PC"**, click
+   **More info → Run anyway**. Tip: right-click Photo Studio.exe → **Send to → Desktop (create shortcut)**.
+4. **Create your sign-in.** Your browser opens on **Welcome to Photo Studio**. Enter your email address
    (it's your username; nothing is ever emailed) and a password of 12 or more characters.
-4. **Add your authenticator.** Scan the QR code with your authenticator app and type the 6-digit code.
-5. **Add API keys** for the engines you want in **Settings → API keys**, then add your real photos under
+5. **Add your authenticator.** Scan the QR code with your authenticator app and type the 6-digit code.
+6. **Add API keys** for the engines you want in **Settings → API keys**, then add your real photos under
    **Core photos**.
 
-The first start takes a little longer while the database is created. You can only create the account in
-the Photo Studio window on your PC itself, never from a browser or another device.
+The first start takes a little longer while the database is created. The account can only be created
+from the page Photo Studio itself opens on this PC (it carries a one-time key), never from another device.
+Bookmark `http://localhost:8080`; in Edge you can also use **… → Apps → Install this site as an app** for a
+window and taskbar icon of its own.
 
 ![First start: Welcome to Photo Studio](docs/screenshots/desktop-welcome.png)
 
 ## Using it day to day
 
-- **Open it** from the desktop icon or Start menu. If it's already running, that brings its window back.
-- **Closing the window doesn't stop it**: Photo Studio keeps running in the system tray (bottom-right, by
-  the clock; it may be under the **^**), so generations you started can finish. Click the tray icon to
-  open the window again.
+- **Start it** by double-clicking Photo Studio.exe (or your shortcut). If it's already running, that just
+  opens the page again.
+- **Closing the browser tab doesn't stop it**: Photo Studio keeps running in the background, with a small
+  icon in the system tray (bottom-right, by the clock; it may be under the **^**), so generations you
+  started can finish. Click the icon to open the page again.
 - **Right-click the tray icon** for:
   - **Open Photo Studio**
   - **Open the folder with your images**
-  - **Start Photo Studio when I sign in to Windows**: it then starts quietly in the tray at sign-in
+  - **Start Photo Studio when I sign in to Windows**: it then starts quietly in the background at sign-in
+    (if you move the Photo Studio folder later, turn this off and on again)
   - **Restore from an export…** (see [back up and restore](#download-export-back-up-and-restore))
   - **Reset sign-in…**: if you forget your password or lose your authenticator. Removes the password and
-    authenticator and signs out every device, then you create a new sign-in in the window. Your photos,
+    authenticator and signs out every device, then opens the page to create a new sign-in. Your photos,
     galleries, keys and settings are kept.
   - **Open log folder**, for troubleshooting
   - **Quit Photo Studio**. If images are still being generated it asks first: quitting then means the
@@ -100,7 +106,7 @@ Engine choice is built into the app; there's nothing to configure outside it.
 Included: OpenAI GPT Image 2.6, Nano Banana Pro, Nano Banana 2.1 (Google), FLUX 3 Image (Black Forest Labs)
 and Seedream 5 Pro (fal.ai). Each needs that provider's API key. Details in [Engines](#engines).
 
-![Settings → Engines in the Windows app](docs/screenshots/desktop-engines.png)
+![Settings → Engines](docs/screenshots/desktop-engines.png)
 
 ## Optional: open it from your phone (Tailscale)
 
@@ -125,13 +131,13 @@ Only devices signed in to your Tailscale account can open it, and only while the
 is running (turn on **Start Photo Studio when I sign in to Windows**, and set Windows not to sleep while
 plugged in). Don't use **Tailscale Funnel**: that would put the app on the public internet.
 
-## Update or uninstall
+## Update or remove
 
-- **Update**: wait until nothing is generating, quit Photo Studio from the tray, then download the newer
-  installer the same way and run it. Your photos, database and settings are kept. There are no automatic
-  updates.
-- **Uninstall**: Windows Settings → Apps → Photo Studio → Uninstall. Your data folder,
-  `%LOCALAPPDATA%\Photo Studio`, is **kept**; delete it yourself if you really want everything gone.
+- **Update**: wait until nothing is generating, quit Photo Studio from the tray, download the newer ZIP the
+  same way, and replace the old Photo Studio folder with the new one. Your photos, database and settings
+  aren't in that folder, so they're kept. There are no automatic updates.
+- **Remove**: quit it and delete the Photo Studio folder (and your shortcut). Your data folder,
+  `%LOCALAPPDATA%\Photo Studio`, is **kept**; delete it too only if you really want everything gone.
 
 ## What it costs
 
@@ -160,8 +166,8 @@ bar, or use the tray's **Open the folder with your images**):
 | The app's own keys | `settings.json` | The database password and the key that encrypts your API keys, both encrypted by Windows for your Windows account only. |
 | Logs | `logs` | Never contain keys, passwords, session tokens, signed links or image bytes. |
 
-The program itself is in `%LOCALAPPDATA%\Programs\Photo Studio`; reinstalling or updating never touches
-your data folder. (With the Docker version, the same folders are under `data` and the database is the
+The program is just the Photo Studio folder you unzipped; it never writes into it, so replacing it to
+update never touches your data. (With the Docker version, the same folders are under `data` and the database is the
 `photo-studio_db` volume.)
 
 Files are only ever served through links that are signed and expire. Generated images live in their own
@@ -188,8 +194,8 @@ folder or an external drive. Copying the `library` folder as well is a good extr
 modified after they're written.
 
 **Moving to a new PC, or restoring**: use an export, not a copy of the whole data folder (`settings.json`
-can only be read by your Windows account on the PC that made it). Install Photo Studio on the new PC,
-create your sign-in, then right-click the tray icon → **Restore from an export…** and choose the ZIP. If the
+can only be read by your Windows account on the PC that made it). Start Photo Studio on the new PC, create
+your sign-in, then right-click the tray icon → **Restore from an export…** and choose the ZIP. If the
 library already has photos, it asks before adding to it; nothing already there is changed.
 
 The restore checks every file against its recorded SHA-256, regenerates thumbnails and previews, and
@@ -277,8 +283,8 @@ the server.
   fal's own file storage (that's how fal receives files), under fal's retention policy. Nothing else is
   sent anywhere: no analytics, no third-party scripts, fonts are bundled, and no email is ever sent.
 - **Who can get in**: one account, its password and an authenticator-app code. There's no sign-up page:
-  in the Windows app the account can only be created (or reset) from the Photo Studio window on the PC
-  itself, which holds a one-time key that changes every time the app starts; on a Docker server, only with
+  on Windows the account can only be created from the page Photo Studio opens on the PC itself (it carries
+  a one-time key that changes every time Photo Studio starts) and reset only from its tray icon; on a Docker server, only with
   a command run on the server (`ALLOWED_EMAIL`). Five wrong
   passwords or codes lock sign-in for 15 minutes; a code can't be used twice. The app is only reachable
   from this computer and, through Tailscale, your own devices.
@@ -342,13 +348,14 @@ docker compose up -d db        # just the database, on 127.0.0.1:5432
 # in .env: put POSTGRES_PASSWORD into DATABASE_URL, and ENABLE_STUB_ENGINES=1 for free test engines
 npm run create-user
 npm run dev                    # API :8080, worker, web app with hot reload on http://localhost:5173
-npm run app                    # or: build and open the Windows app itself (Electron), with its own database
+npm run app                    # or: build and start the Windows app itself (built-in database, tray icon, opens the browser)
 ```
 
-The Windows installer is built by GitHub Actions (`.github/workflows/windows-app.yml`) on every push: it
-runs `npm run build` and `electron-builder --win`, installs the result silently on a clean Windows machine,
-starts it twice with `--smoke-test` (database, server, worker and page all checked, then a clean quit) and
-fails if any process is left running. `npm run dist:win` builds it locally on Windows.
+The Windows folder is built by GitHub Actions (`.github/workflows/windows-app.yml`) on every push: it runs
+`npm run build` and `electron-builder --win` (a plain folder, no installer), starts Photo Studio.exe from it
+twice on a clean Windows machine with `--smoke-test` (database, server, worker and page all checked, then a
+clean quit), fails if any process is left running or anything was written into the app folder, and keeps
+the folder as the download. `npm run dist:win` builds it locally on Windows.
 
 ```powershell
 npm test               # 53 unit and integration tests (needs Postgres; uses a separate photo_studio_test database)
@@ -368,8 +375,8 @@ each, scored in the loupe) needs your photos and your authorisation to spend; it
 
 Choices the brief left open, and why.
 
-1. **A Windows app on your own PC, free.** One installer; the app runs Postgres, the server and the worker
-   itself, in the background. The earlier Supabase + Railway deployment was replaced because both cost
+1. **Runs on your own PC, free, with nothing to install.** Unzip and run; Photo Studio.exe runs Postgres,
+   the server and the worker in the background and the studio opens in your browser. The earlier Supabase + Railway deployment was replaced because both cost
    money beyond their free tiers, which are too small for a photo library (Supabase Free: 1 GB of files,
    pauses when idle), and you asked for everything to be local. A Docker Compose version of the same app
    remains for an always-on server.
@@ -378,7 +385,7 @@ Choices the brief left open, and why.
 3. **Built-in sign-in** (password + authenticator app) instead of emailed magic links: no email service to
    set up or pay for, works offline. scrypt password hashes, TOTP (RFC 6238, ±30 s, no code reuse), lockout
    after 5 failures, HttpOnly SameSite=Strict session cookie, origin check on every change. The account
-   can only be created or reset on the computer itself (app window or server command line).
+   can only be created or reset on the computer itself (tray icon and the page it opens, or the server's command line).
 4. **Files on disk** behind a storage interface (`server/storage`); links are HMAC-signed, expire, and are
    relative so they work at any address (localhost or Tailscale).
 5. **Job queue**: a Postgres table claimed with `FOR UPDATE SKIP LOCKED`. Jobs survive restarts; a job row
@@ -408,11 +415,13 @@ Choices the brief left open, and why.
 22. **Screenshots** use generated placeholder portraits, never real photos.
 23. **Verified in the development container**: the Docker image was built and the Compose stack run end to
     end, and the Windows app's own code (Electron, built-in Postgres, server, worker) was run on Linux:
-    first start, second start, recovery after being killed, account creation and authenticator in the
-    window, close-to-tray, restore. The Windows build itself is verified by the GitHub Actions run above.
-24. **Electron** for the Windows app: the studio is already a web app, so Electron shows it in its own
-    window and runs the existing server and worker as background processes (`ELECTRON_RUN_AS_NODE`), with
-    no second copy of the UI. The window is sandboxed; links elsewhere open in your normal browser.
+    first start, second start (reopens the page), recovery after being killed, account creation from the
+    page it opens, restore, and a clean quit that leaves nothing running. The Windows build itself is verified by the GitHub Actions run above.
+24. **The browser is the interface; Electron only runs the background.** The studio is already a web
+    app, so it opens in your own browser (bookmarks, Edge's "install as app", zoom, password manager all
+    work). Photo Studio.exe is Electron used headless: it runs the existing server and worker as background
+    processes (`ELECTRON_RUN_AS_NODE`), provides the tray icon for opening and quitting cleanly, and
+    encrypts the app's secrets with Windows. It shows no window of its own except a brief "Starting…".
 25. **Built-in Postgres** (the `embedded-postgres` binaries, Postgres 17) rather than SQLite, so the queue,
     row-level security and every query are the same as on a server. It's created with `initdb` on first
     run and started and stopped with Postgres's own `pg_ctl`, which shuts it down cleanly and works when
@@ -421,19 +430,23 @@ Choices the brief left open, and why.
     password. A database left running after a crash is stopped cleanly at the next start.
 26. **Microsoft's Visual C++ runtime** is shipped next to Postgres inside the app, so nothing else has to
     be installed on the PC.
-27. **Per-user installer, no administrator prompt**, into `%LOCALAPPDATA%\Programs`; data in
-    `%LOCALAPPDATA%\Photo Studio` (local, not roaming: the library can be large) and kept on uninstall.
+27. **No installer**: a plain folder (`electron-builder` `dir` target) that can live anywhere and is never
+    written to. Data lives in `%LOCALAPPDATA%\Photo Studio` (local, not roaming: the library can be large),
+    so updating is replacing the folder.
 28. **Not code-signed**: a certificate costs money every year, so Windows SmartScreen asks once
-    ("More info → Run anyway"). Installers come only from this repository's GitHub Actions.
-29. **First-run account in the window**: the app passes a one-time key, new at every start, to its own
-    window only (in the address fragment, never sent to the server in a request line or logged). Only a
-    request carrying that key can create or reset the account, so no browser or other device can.
-30. **Closing the window keeps it running** in the tray, because a generation can take minutes and quitting
-    mid-request would leave it **Status unknown**. Quitting asks first when anything is in flight.
+    ("More info → Run anyway"), or not at all if the ZIP is unblocked first. Downloads come only from this
+    repository's GitHub Actions.
+29. **First-run account from the page Photo Studio opens**: Photo Studio.exe opens the browser with a
+    one-time key, new at every start, in the address fragment (`#setup=…`), which browsers never send to a
+    server; the page keeps it for that tab only and removes it from the address bar. Only a request
+    carrying that key can create the account, and only the tray icon can reset it, so no other device can.
+30. **Closing the tab doesn't stop it**, because a generation can take minutes and quitting mid-request
+    would leave it **Status unknown**. The tray icon quits cleanly, and asks first when anything is in
+    flight.
 31. **Secrets in the Windows app** (master key, database password) are generated on first run and encrypted
     with Windows' data protection for your account (Electron `safeStorage`), so moving PCs uses an export.
 32. **No automatic updates**: an updater would contact a server in the background. You download newer
-    installers yourself.
+    versions yourself.
 
 ## Screenshots
 

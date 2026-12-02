@@ -1,13 +1,14 @@
 name: Windows app
-# Builds the Photo Studio installer on a Windows machine, installs it silently, checks that the
-# installed app starts its database, server and worker, and keeps the installer as a download.
+# Builds Photo Studio for Windows as a folder you unzip and run (no installer), starts it from that folder
+# twice to check the database, server and worker all come up and shut down cleanly, and keeps the folder
+# as a download (Artifacts → Photo-Studio-Windows).
 on:
   push:
     branches: [main, 'claude/**']
   workflow_dispatch:
 
 jobs:
-  installer:
+  app:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -29,34 +30,37 @@ jobs:
       - run: npm run build
       - run: npx electron-builder --win --x64 --publish never
 
-      - name: Install silently and start the installed app (self-test)
+      - name: Package as a "Photo Studio" folder
         shell: pwsh
         run: |
-          $setup = Get-ChildItem release -Filter 'Photo-Studio-Setup-*.exe' | Select-Object -First 1
-          Write-Host "Installer: $($setup.Name) ($([math]::Round($setup.Length / 1MB)) MB)"
-          Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
-          $found = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -Recurse -Filter 'Photo Studio.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $found) { Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -ErrorAction SilentlyContinue; throw 'Photo Studio.exe was not installed' }
-          $exe = $found.FullName
-          Write-Host "Installed at: $exe"
-          Get-ChildItem "$env:USERPROFILE\Desktop", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter 'Photo Studio*.lnk' -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "Shortcut: $($_.FullName)" }
+          New-Item -ItemType Directory upload | Out-Null
+          Move-Item release/win-unpacked "upload/Photo Studio"
+          $size = (Get-ChildItem "upload/Photo Studio" -Recurse | Measure-Object Length -Sum).Sum
+          Write-Host "Folder size: $([math]::Round($size / 1MB)) MB"
+
+      - name: Start it from the folder (self-test, twice)
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path "upload/Photo Studio/Photo Studio.exe"
           $env:PHOTO_STUDIO_DATA_DIR = Join-Path $env:RUNNER_TEMP 'Photo Studio data'
           foreach ($run in 'first start (creates the database)', 'second start (existing database)') {
             Write-Host "== $run"
             $p = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -Wait -PassThru -RedirectStandardOutput out.txt -RedirectStandardError err.txt
             Get-Content out.txt | Select-String 'SMOKE'
             if ($p.ExitCode -ne 0) {
-              Get-Content err.txt -Tail 20
-              Get-ChildItem (Join-Path $env:PHOTO_STUDIO_DATA_DIR 'logs') | ForEach-Object { Write-Host "== $($_.Name)"; Get-Content $_.FullName -Tail 40 }
+              Get-Content out.txt, err.txt -Tail 30
+              Get-ChildItem (Join-Path $env:PHOTO_STUDIO_DATA_DIR 'logs') -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "== $($_.Name)"; Get-Content $_.FullName -Tail 40 }
               throw "Self-test failed ($run), exit code $($p.ExitCode)"
             }
           }
           $left = Get-Process | Where-Object { $_.Path -like '*Photo Studio*' -or $_.ProcessName -eq 'postgres' }
           if ($left) { $left | Format-Table Id, ProcessName, Path; throw 'Processes were left running after quitting' }
+          # The self-test must not leave anything in the app folder (it stays read-only and portable).
+          if (Test-Path "upload/Photo Studio/database") { throw 'Data was written into the app folder' }
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Photo-Studio-Setup
-          path: release/Photo-Studio-Setup-*.exe
+          name: Photo-Studio-Windows
+          path: upload/
           if-no-files-found: error
           retention-days: 30
