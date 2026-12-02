@@ -76,13 +76,13 @@ jobs:
           $env:PHOTO_STUDIO_ZIP = "install-test.zip"
           $env:PHOTO_STUDIO_NO_START = '1'
           ./install.ps1
-          $app = Join-Path $env:LOCALAPPDATA 'Programs\Photo Studio'
+          $app = Join-Path (Get-Location).ProviderPath 'Photo Studio'
           if (-not (Test-Path (Join-Path $app 'Photo Studio.exe'))) { throw 'install.ps1 did not put Photo Studio.exe in place' }
-          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Photo Studio.lnk'))) { throw 'No Start menu shortcut' }
+          if (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Photo Studio.lnk')) { throw 'It should not make shortcuts' }
           # Run it again: an update replaces the folder in place.
           ./install.ps1
           if ((Get-Content (Join-Path $app 'version.txt') -Raw).Trim() -ne 'local') { throw 'version.txt missing after update' }
-          Remove-Item install-test.zip
+          Remove-Item install-test.zip, $app -Recurse -Force
 
       - uses: actions/upload-artifact@v4
         with:
@@ -109,7 +109,8 @@ jobs:
           irm https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/main/install.ps1 | iex
           ``````
 
-          It downloads this version, puts it in the Start menu and on the desktop, and starts it. Run it again to update.
+          It puts a **Photo Studio** folder in the folder PowerShell is in (normally your user folder) and starts it.
+          Next time, double-click **Photo Studio.exe** in that folder. To update, run the line again from the same place.
 
           Or by hand: download **$zip** below, right-click it → **Properties** → tick **Unblock** → **OK**,
           **Extract All…** somewhere permanent, and double-click **Photo Studio.exe** in the folder.
