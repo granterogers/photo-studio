@@ -135,6 +135,44 @@ describe('finished library', () => {
     await app.close();
   });
 
+  it('restores an export into a fresh deployment, byte for byte, with in-flight jobs cancelled', async () => {
+    await approvedImages(1);
+    const before = (await api('GET', '/api/finished')).json.images[0];
+    const original = await blobs().get('finished', before.blob_key);
+    // a queued job must not come back as queued (that could send a paid request)
+    const { shot } = await galleryWithShot();
+    await db().query(`insert into studio.jobs (shot_id, engine_id, model_id, client_key, request_hash, request_snapshot, status, estimated_cost_usd)
+      values ($1, 'stub', 'stub-1', 'restore-test-key', 'hash-restore', '{}', 'queued', 0.01)`, [shot.id]);
+    const t = await api('POST', '/api/downloads/ticket', { kind: 'export' });
+    const res = await (await import('../server/app')).buildApp({ logger: false }).then((a) => a.inject({ url: t.json.url }));
+    const { mkdtemp, writeFile } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = await mkdtemp(join(tmpdir(), 'ps-restore-'));
+    await writeFile(join(dir, 'export.zip'), res.rawPayload);
+
+    // fresh deployment: empty database rows and an empty blob store
+    await reset();
+    const { LocalBlobStore } = await import('../server/storage/local');
+    const { setBlobStore } = await import('../server/storage');
+    const prev = blobs();
+    setBlobStore(new LocalBlobStore(join(dir, 'blobs'), 'http://localhost', 'x'.repeat(32)));
+    try {
+      const { restoreWorkspace } = await import('../server/finished/restore');
+      const r = await restoreWorkspace(join(dir, 'export.zip'));
+      expect(r.counts['finished images']).toBe(1);
+      const after = (await api('GET', '/api/finished')).json.images[0];
+      expect(after.filename).toBe(before.filename);
+      expect(sha(await blobs().get('finished', after.blob_key))).toBe(sha(original));
+      const photo = (await api('GET', '/api/photos')).json.photos[0];
+      expect(await blobs().exists('working', photo.thumb_key)).toBe(true);
+      const job = await db().query(`select status from studio.jobs where client_key = 'restore-test-key'`);
+      expect(job.rows[0].status).toBe('cancelled');
+    } finally {
+      setBlobStore(prev);
+    }
+  });
+
   it('scorecard reports approval rates without selecting anything', async () => {
     await approvedImages(2);
     const s = await api('GET', '/api/scorecard');

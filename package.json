@@ -17,7 +17,7 @@
     "build:server": "node scripts/build-server.mjs",
     "start": "node dist/server.js",
     "start:worker": "node dist/worker.js",
-    "db:migrate": "tsx --env-file-if-exists=.env server/db/migrate.ts",
+    "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
     "create-user": "tsx --env-file-if-exists=.env scripts/create-user.ts",
     "restore": "tsx --env-file-if-exists=.env scripts/restore.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",

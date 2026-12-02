@@ -25,7 +25,6 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     bodyLimit: 2 * 1024 * 1024,
     trustProxy: true,
     routerOptions: { maxParamLength: 2000 },
-    disableRequestLogging: false,
   });
 
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 8 * 1024 * 1024 }, (_req, b, done) => done(null, b));

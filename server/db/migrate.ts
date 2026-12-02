@@ -19,7 +19,7 @@ do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
 end $$;`;
 
-export async function migrate(dir = join(here, 'migrations')) {
+export async function migrate(dir = process.env.MIGRATIONS_DIR ?? join(here, 'migrations')) {
   const pool = db();
   const client = await pool.connect();
   try {
@@ -54,15 +54,4 @@ export async function migrate(dir = join(here, 'migrations')) {
     client.release();
   }
   await seed();
-}
-
-if (import.meta.url === `file://${process.argv[1]}`) {
-  loadConfig();
-  migrate()
-    .then(() => closeDb())
-    .catch(async (e) => {
-      console.error(e.message);
-      await closeDb();
-      process.exit(1);
-    });
 }

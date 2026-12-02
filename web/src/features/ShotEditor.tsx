@@ -1,0 +1,467 @@
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ASPECTS, MAX_ACTIVE_PHOTOS } from '../../../shared/constants';
+import { Button, Confirm, Dialog, ErrorText, Field, IconButton, ImgBox, Segmented, Status, errMsg, useOnline, useToast } from '../components/ui';
+import { ApiError, clientKey, del, money, patch, post } from '../lib/api';
+import { useEngines, useInvalidate, usePhotos, type EngineInfo, type Gallery, type Photo, type Shot } from '../lib/queries';
+import { ratioOf } from './Gallery';
+
+type Plan = {
+  engineId: string;
+  engineLabel: string;
+  modelId: string;
+  estimateUsd: number;
+  estimateBasis: string;
+  errors: { code: string; message: string }[];
+  finalPrompt: string;
+  references: { id: string; role: string; filename: string; thumb_url?: string }[];
+  paid: boolean;
+};
+
+export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Gallery; onClose: () => void }) {
+  const inv = useInvalidate();
+  const photos = usePhotos();
+  const engines = useEngines();
+  const toast = useToast();
+  const nav = useNavigate();
+  const online = useOnline();
+  const [s, setS] = useState(shot);
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [genError, setGenError] = useState<ApiError | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState(false);
+  const [comparing, setComparing] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [resend, setResend] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  // Keep server-driven fields (candidates, jobs) fresh without clobbering local edits.
+  useEffect(() => setS((cur) => ({ ...cur, candidates: shot.candidates, jobs: shot.jobs, status: shot.status })), [shot]);
+
+  const update = (p: Partial<Shot>) => {
+    const next = { ...s, ...p };
+    setS(next);
+    setSaveState('saving');
+    clearTimeout(timer.current);
+    timer.current = setTimeout(async () => {
+      try {
+        await patch(`/api/shots/${s.id}`, {
+          name: next.name, prompt: next.prompt, kind: next.kind, mode: next.mode, aspect: next.aspect, quality: next.quality,
+          engine_id: next.engine_id, primary_photo_id: next.primary_photo_id, supporting_photo_ids: next.supporting_photo_ids,
+          edit_source_photo_id: next.edit_source_photo_id, protect_regions: next.protect_regions,
+        });
+        setSaveState('saved');
+        setSaveError(null);
+        inv(['gallery', gallery.id], ['plan', s.id]);
+      } catch (e) {
+        setSaveState('error');
+        setSaveError(errMsg(e));
+      }
+    }, 450);
+  };
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const engine = engines.data?.find((e) => e.id === s.engine_id);
+  const enabled = (engines.data ?? []).filter((e) => e.config.enabled);
+  const active = (photos.data ?? []).filter((p) => p.active);
+  const approved = (photos.data ?? []).filter((p) => p.status === 'approved');
+  const plan = useQuery({
+    queryKey: ['plan', s.id, s.engine_id, draft, saveState === 'saving'],
+    enabled: saveState !== 'saving',
+    queryFn: async () => (await post<{ plans: Plan[] }>(`/api/shots/${s.id}/plan`, { engineIds: [s.engine_id], draft })).plans[0],
+  });
+  const inflight = s.jobs.some((j) => j.engine_id === s.engine_id && ['queued', 'sending', 'generating'].includes(j.status));
+  const unknownJob = s.jobs.find((j) => j.status === 'unknown');
+  const failedJob = s.jobs.find((j) => j.status === 'failed');
+  const p = plan.data;
+
+  const generate = async () => {
+    setBusy(true);
+    setGenError(null);
+    try {
+      clearTimeout(timer.current);
+      await post(`/api/shots/${s.id}/generate`, { engineIds: [s.engine_id], clientKey: clientKey(), draft });
+      await inv(['gallery', gallery.id], ['bootstrap']);
+      toast({ message: `Generating with ${engine?.label}. You can leave this page.` });
+    } catch (e) {
+      setGenError(e as ApiError);
+    }
+    setBusy(false);
+  };
+
+  const qualities = engine?.capabilities.qualities ?? [];
+  return (
+    <aside className="side-panel" aria-label="Shot editor">
+      <div className="side-head">
+        <h2>{s.name || 'Untitled shot'}</h2>
+        <div className="btn-row" style={{ flexWrap: 'nowrap' }}>
+          <span className="xs muted" aria-live="polite">{saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? 'Saved' : ''}</span>
+          <IconButton icon="close" label="Close shot" onClick={onClose} />
+        </div>
+      </div>
+      <div className="side-body">
+        <Field label="Name" htmlFor="shot-name">
+          <input id="shot-name" className="input" value={s.name} onChange={(e) => update({ name: e.target.value })} />
+        </Field>
+        <div className="row-2">
+          <div className="field">
+            <span className="label">Type</span>
+            <Segmented label="Shot type" value={s.kind} onChange={(kind) => update({ kind, ...(kind === 'no_person' ? { mode: 'new_scene' as const } : {}) })} options={[{ id: 'portrait', label: 'Portrait of me' }, { id: 'no_person', label: 'No person' }]} />
+          </div>
+          {s.kind === 'portrait' && (
+            <div className="field">
+              <span className="label">Mode</span>
+              <Segmented label="Generation mode" value={s.mode} onChange={(mode) => update({ mode })} options={[{ id: 'new_scene', label: 'New scene' }, { id: 'edit_photo', label: 'Edit a real photo' }]} />
+            </div>
+          )}
+        </div>
+        <Field label="Shot prompt" htmlFor="shot-prompt" hint="Where you are, what you're doing, framing, and any copy space the layout needs.">
+          <textarea id="shot-prompt" className="textarea" rows={5} value={s.prompt} onChange={(e) => update({ prompt: e.target.value })} />
+        </Field>
+
+        <div className="row-2">
+          <Field label="Engine" htmlFor="shot-engine">
+            <select id="shot-engine" className="select" value={s.engine_id} onChange={(e) => {
+              const ne = engines.data?.find((x) => x.id === e.target.value);
+              update({ engine_id: e.target.value, quality: ne?.capabilities.qualities.includes(s.quality) ? s.quality : ne?.config.default_quality ?? s.quality });
+            }}>
+              {enabled.map((e) => <option key={e.id} value={e.id}>{e.label}{e.keyConfigured ? '' : ' (no key)'}</option>)}
+              {engine && !engine.config.enabled && <option value={engine.id}>{engine.label} (turned off)</option>}
+            </select>
+          </Field>
+          <Field label="Quality" htmlFor="shot-quality">
+            <select id="shot-quality" className="select" value={s.quality} onChange={(e) => update({ quality: e.target.value })}>
+              {qualities.map((q) => <option key={q} value={q}>{q}</option>)}
+              {!qualities.includes(s.quality) && <option value={s.quality}>{s.quality} (not supported)</option>}
+            </select>
+          </Field>
+        </div>
+        <div className="field">
+          <span className="label">Aspect ratio</span>
+          <Segmented label="Aspect ratio" value={s.aspect} onChange={(aspect) => update({ aspect })} options={ASPECTS.map((a) => ({ id: a.id, label: a.label, disabled: engine ? !engine.capabilities.sizes.includes(a.id) : false }))} />
+        </div>
+
+        {s.kind === 'portrait' && s.mode === 'new_scene' && (
+          <ReferencePickers s={s} active={active} update={update} engine={engine} />
+        )}
+        {s.kind === 'portrait' && s.mode === 'edit_photo' && (
+          <EditSource s={s} approved={approved} update={update} engine={engine} />
+        )}
+        {s.kind === 'no_person' && <p className="hint">No person: no likeness photos are sent with this shot.</p>}
+
+        <WillBeSent plan={p} loading={plan.isFetching && !p} kind={s.kind} mode={s.mode} />
+
+        {engine && engine.config.draft_model_id && (
+          <label className="toggle">
+            <input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} />
+            <span className="track" />
+            <span>Draft model <span className="muted">({engine.config.draft_model_id})</span></span>
+          </label>
+        )}
+
+        <div style={{ display: 'grid', gap: 10 }}>
+          <div className="btn-row">
+            <Button
+              variant="primary"
+              size="large"
+              busy={busy}
+              disabled={inflight || !online || !p || p.errors.length > 0 || saveState === 'saving' || !!unknownJob}
+              cost={p?.estimateUsd}
+              onClick={generate}
+            >
+              {inflight ? 'Generating…' : s.candidates.length ? 'Generate another version' : 'Generate'}
+            </Button>
+            <Button size="large" icon="compare" disabled={!online || saveState === 'saving'} onClick={() => setComparing(true)}>
+              Compare engines
+            </Button>
+          </div>
+          {engine && !engine.keyConfigured && <ErrorText><span>{engine.label} has no API key yet. <Link to="/settings/keys">Add it in Settings</Link>.</span></ErrorText>}
+          {genError && <ErrorText>{genError.message}</ErrorText>}
+          {saveError && <ErrorText>{saveError}</ErrorText>}
+          {inflight && <p className="hint">You can close the browser. The server keeps working and the result appears here.</p>}
+          {unknownJob && (
+            <div className="inline-confirm">
+              <span><Status kind="unknown" />{' '}{unknownJob.error_message ?? 'The engine did not answer in time. It may have made and charged for the image.'}</span>
+              <div className="btn-row">
+                <Button size="small" variant="danger" onClick={() => setResend(unknownJob.id)}>Send again (may be charged twice)</Button>
+                <Button size="small" onClick={async () => { await post(`/api/jobs/${unknownJob.id}/dismiss`); inv(['gallery', gallery.id]); }}>Mark as settled</Button>
+              </div>
+            </div>
+          )}
+          {failedJob && !inflight && s.status === 'failed' && (
+            <div className="inline-confirm">
+              <ErrorText>{failedJob.error_message}</ErrorText>
+              <div className="btn-row">
+                <Button size="small" icon="retry" onClick={async () => {
+                  try { await post(`/api/jobs/${failedJob.id}/retry`, { clientKey: clientKey() }); inv(['gallery', gallery.id]); }
+                  catch (e) { toast({ message: errMsg(e), kind: 'error' }); }
+                }}>Retry this shot</Button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <Versions shot={s} engines={engines.data ?? []} onOpen={(id) => nav(`/review/${id}`)} />
+
+        <hr className="divider" />
+        <div className="btn-row">
+          <Button variant="quiet" className="danger" onClick={() => setConfirmRemove(true)}>Remove shot</Button>
+        </div>
+      </div>
+
+      {comparing && <CompareDialog shot={s} engines={enabled} onClose={() => setComparing(false)} onStarted={() => inv(['gallery', gallery.id], ['bootstrap'])} />}
+      {confirmRemove && (
+        <Confirm title={`Remove “${s.name}”?`} confirmLabel="Remove shot" danger onClose={() => setConfirmRemove(false)} onConfirm={async () => {
+          await del(`/api/shots/${s.id}`);
+          await inv(['gallery', gallery.id]);
+          onClose();
+        }}>
+          <p className="muted">The shot and its unapproved versions disappear from this gallery. Approved images stay in the finished library.</p>
+        </Confirm>
+      )}
+      {resend && (
+        <Confirm title="Send this request again?" confirmLabel="Send again (may be charged twice)" danger cost={Number(s.jobs.find((j) => j.id === resend)?.estimated_cost_usd ?? 0)} onClose={() => setResend(null)} onConfirm={async () => {
+          await post(`/api/jobs/${resend}/resend`, { confirm: 'SEND_AGAIN', clientKey: clientKey() });
+          await inv(['gallery', gallery.id], ['bootstrap']);
+        }}>
+          <p className="muted">The first request timed out, so we can't tell whether the engine made (and charged for) the image. Sending again may charge you twice. Check the provider's usage page first if you want to be sure.</p>
+        </Confirm>
+      )}
+    </aside>
+  );
+}
+
+function PhotoPick({ photos, selected, onToggle, order, disabledIds = [] }: { photos: Photo[]; selected: string[]; onToggle: (id: string) => void; order?: (id: string) => number; disabledIds?: string[] }) {
+  return (
+    <div className="picker">
+      {photos.map((p) => {
+        const on = selected.includes(p.id);
+        return (
+          <button key={p.id} aria-pressed={on} disabled={disabledIds.includes(p.id)} data-order={order ? order(p.id) : ''} onClick={() => onToggle(p.id)} aria-label={`${p.original_filename}${p.tags.length ? `, ${p.tags.join(', ')}` : ''}`} title={p.original_filename}>
+            <img src={p.thumb_url} alt="" loading="lazy" />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function ReferencePickers({ s, active, update, engine }: { s: Shot; active: Photo[]; update: (p: Partial<Shot>) => void; engine?: EngineInfo }) {
+  const [choosingPrimary, setChoosingPrimary] = useState(!s.primary_photo_id);
+  const primary = active.find((p) => p.id === s.primary_photo_id);
+  const total = (s.primary_photo_id ? 1 : 0) + s.supporting_photo_ids.length;
+  if (!active.length)
+    return (
+      <div className="inline-confirm">
+        <span>No active photos yet. Approve real photos of yourself and make them active to use them here.</span>
+        <Link to="/library">Go to Core photos</Link>
+      </div>
+    );
+  return (
+    <>
+      <div className="field">
+        <div className="section-label">
+          <span>Primary photo</span>
+          {primary && <button className="link-btn small" onClick={() => setChoosingPrimary(!choosingPrimary)}>{choosingPrimary ? 'Done' : 'Change'}</button>}
+        </div>
+        {primary && !choosingPrimary ? (
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+            <div style={{ width: 72, flex: 'none' }}><ImgBox src={primary.thumb_url} alt={primary.original_filename} ratio={4 / 5} /></div>
+            <div className="small" style={{ minWidth: 0 }}>
+              <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{primary.original_filename}</div>
+              <div className="muted">{primary.tags.length ? primary.tags.join(', ') : 'No tags'}</div>
+            </div>
+          </div>
+        ) : (
+          <>
+            <PhotoPick photos={active} selected={s.primary_photo_id ? [s.primary_photo_id] : []} onToggle={(id) => { update({ primary_photo_id: id, supporting_photo_ids: s.supporting_photo_ids.filter((x) => x !== id) }); setChoosingPrimary(false); }} order={() => 1} />
+            <p className="hint">The clearest, most recent front or three-quarter photo usually works best. Tags help suggest one.</p>
+          </>
+        )}
+      </div>
+      <div className="field">
+        <div className="section-label">
+          <span>Supporting photos</span>
+          <span className="xs num">{total} of up to {engine ? Math.min(engine.capabilities.maxPersonReferences, MAX_ACTIVE_PHOTOS) : MAX_ACTIVE_PHOTOS} for {engine?.label ?? 'this engine'}</span>
+        </div>
+        <PhotoPick
+          photos={active.filter((p) => p.id !== s.primary_photo_id)}
+          selected={s.supporting_photo_ids}
+          order={(id) => s.supporting_photo_ids.indexOf(id) + 2}
+          onToggle={(id) => update({ supporting_photo_ids: s.supporting_photo_ids.includes(id) ? s.supporting_photo_ids.filter((x) => x !== id) : [...s.supporting_photo_ids, id] })}
+        />
+        <p className="hint">2–4 supporting photos usually work best. The primary photo is sent once, as image 1.</p>
+      </div>
+    </>
+  );
+}
+
+function EditSource({ s, approved, update, engine }: { s: Shot; approved: Photo[]; update: (p: Partial<Shot>) => void; engine?: EngineInfo }) {
+  const src = approved.find((p) => p.id === s.edit_source_photo_id);
+  return (
+    <>
+      <div className="field">
+        <span className="label">Real photo to edit</span>
+        <PhotoPick photos={approved} selected={s.edit_source_photo_id ? [s.edit_source_photo_id] : []} onToggle={(id) => update({ edit_source_photo_id: id, protect_regions: [] })} order={() => 1} />
+      </div>
+      {src && (
+        <div className="field">
+          <div className="section-label">
+            <span>Preserve selected area</span>
+            {s.protect_regions.length > 0 && <button className="link-btn small" onClick={() => update({ protect_regions: [] })}>Clear</button>}
+          </div>
+          <RegionEditor photo={src} regions={s.protect_regions} onChange={(protect_regions) => update({ protect_regions })} />
+          <p className="hint">
+            Drag over your face to protect it. After the engine answers, the original pixels are copied back into this area on the server and checked byte for byte.
+            {engine?.capabilities.supportsMask ? ` ${engine.label} also gets a mask, but engine masks are guidance, not guaranteed.` : ''}
+          </p>
+        </div>
+      )}
+    </>
+  );
+}
+
+function RegionEditor({ photo, regions, onChange }: { photo: Photo; regions: Shot['protect_regions']; onChange: (r: Shot['protect_regions']) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [draw, setDraw] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const toPx = (e: React.PointerEvent) => {
+    const r = ref.current!.getBoundingClientRect();
+    return { x: ((e.clientX - r.left) / r.width) * photo.width, y: ((e.clientY - r.top) / r.height) * photo.height };
+  };
+  const rect = (d: NonNullable<typeof draw>) => ({ x: Math.min(d.x0, d.x1), y: Math.min(d.y0, d.y1), w: Math.abs(d.x1 - d.x0), h: Math.abs(d.y1 - d.y0) });
+  const all = draw ? [...regions, rect(draw)] : regions;
+  return (
+    <div
+      ref={ref}
+      style={{ position: 'relative', aspectRatio: `${photo.width}/${photo.height}`, background: 'var(--deep)', cursor: 'crosshair', touchAction: 'none' }}
+      onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); const p = toPx(e); setDraw({ x0: p.x, y0: p.y, x1: p.x, y1: p.y }); }}
+      onPointerMove={(e) => draw && setDraw({ ...draw, x1: toPx(e).x, y1: toPx(e).y })}
+      onPointerUp={() => { if (draw) { const r = rect(draw); if (r.w > 8 && r.h > 8) onChange([...regions, r].map((x) => ({ x: Math.round(x.x), y: Math.round(x.y), w: Math.round(x.w), h: Math.round(x.h) }))); setDraw(null); } }}
+      role="application"
+      aria-label="Draw protected areas on the photo"
+    >
+      <img src={photo.preview_url} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'fill', pointerEvents: 'none' }} />
+      {all.map((r, i) => (
+        <div key={i} style={{ position: 'absolute', left: `${(r.x / photo.width) * 100}%`, top: `${(r.y / photo.height) * 100}%`, width: `${(r.w / photo.width) * 100}%`, height: `${(r.h / photo.height) * 100}%`, outline: '2px solid var(--accent)', background: 'color-mix(in srgb, var(--accent) 18%, transparent)' }} />
+      ))}
+    </div>
+  );
+}
+
+function WillBeSent({ plan, loading, kind, mode }: { plan?: Plan; loading: boolean; kind: string; mode: string }) {
+  if (loading || !plan) return <div className="sent" aria-busy="true"><span className="small muted">Checking what will be sent…</span></div>;
+  return (
+    <section className="sent" aria-label="Will be sent">
+      <div className="section-label">
+        <span style={{ color: 'var(--text)' }}>Will be sent to {plan.engineLabel}</span>
+        <span className="num">≈ {money(plan.estimateUsd)}</span>
+      </div>
+      {kind === 'portrait' && plan.references.length > 0 && (
+        <div className="sent-list">
+          {plan.references.map((r, i) => (
+            <div key={r.id} className={`sent-item ${i === 0 ? 'primary' : ''}`}>
+              <div className="img">{r.thumb_url && <img src={r.thumb_url} alt="" />}</div>
+              <div className="cap"><strong>Image {i + 1}</strong> — {r.role === 'edit-source' ? 'photo to edit' : r.role}</div>
+            </div>
+          ))}
+        </div>
+      )}
+      {kind === 'no_person' && <span className="small muted">Prompts only. No photos of you are sent.</span>}
+      {kind === 'portrait' && mode === 'new_scene' && plan.references.length === 0 && !plan.errors.length && <span className="small muted">No photos selected.</span>}
+      <details>
+        <summary className="small muted" style={{ cursor: 'pointer' }}>Show the exact prompt</summary>
+        <div className="prompt-block" style={{ marginTop: 8 }}>{plan.finalPrompt}</div>
+      </details>
+      <span className="xs muted">{plan.modelId} · {plan.estimateBasis}</span>
+      {plan.errors.map((e) => <ErrorText key={e.code + e.message}>{e.message}</ErrorText>)}
+    </section>
+  );
+}
+
+function Versions({ shot, engines, onOpen }: { shot: Shot; engines: EngineInfo[]; onOpen: (id: string) => void }) {
+  if (!shot.candidates.length) return null;
+  const label = (id: string) => engines.find((e) => e.id === id)?.label ?? id;
+  return (
+    <div className="field">
+      <span className="label">Versions</span>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 10 }}>
+        {shot.candidates.map((c) => (
+          <button key={c.id} onClick={() => onOpen(c.id)} style={{ padding: 0, border: 0, background: 'none', textAlign: 'left', cursor: 'pointer', display: 'grid', gap: 4 }} aria-label={`Version ${c.version}, ${label(c.engine_id)}, ${c.status}`}>
+            <ImgBox src={c.url} alt="" ratio={c.width / c.height || ratioOf(shot.aspect)} />
+            <span className="xs num">v{c.version} · {label(c.engine_id)}</span>
+            <Status kind={c.status === 'pending' ? 'pending' : c.status}>{c.status === 'pending' ? 'To review' : undefined}</Status>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function CompareDialog({ shot, engines, onClose, onStarted }: { shot: Shot; engines: EngineInfo[]; onClose: () => void; onStarted: () => void }) {
+  const [chosen, setChosen] = useState<string[]>(() => engines.filter((e) => e.id === shot.engine_id || ['openai', 'gemini-pro', 'bfl'].includes(e.id)).map((e) => e.id).slice(0, 3));
+  const [plans, setPlans] = useState<Plan[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const nav = useNavigate();
+  const toast = useToast();
+  useEffect(() => {
+    if (chosen.length === 0) return setPlans([]);
+    let live = true;
+    post<{ plans: Plan[] }>(`/api/shots/${shot.id}/plan`, { engineIds: chosen }).then((r) => live && setPlans(r.plans)).catch((e) => setError(errMsg(e)));
+    return () => { live = false; };
+  }, [chosen, shot.id]);
+  const total = useMemo(() => (plans ?? []).reduce((a, p) => a + p.estimateUsd, 0), [plans]);
+  const blocked = (plans ?? []).filter((p) => p.errors.length);
+  return (
+    <Dialog
+      title={`Compare engines · ${shot.name}`}
+      onClose={onClose}
+      footer={
+        <>
+          <span className="small muted num">{chosen.length} engines · total ≈ {money(total)}</span>
+          <div className="btn-row">
+            <Button onClick={onClose}>Cancel</Button>
+            <Button variant="primary" busy={busy} cost={total} disabled={chosen.length < 2 || chosen.length > 5 || !plans || blocked.length > 0} onClick={async () => {
+              setBusy(true);
+              setError(null);
+              try {
+                await post(`/api/shots/${shot.id}/generate`, { engineIds: chosen, comparison: true, clientKey: clientKey() });
+                onStarted();
+                onClose();
+                toast({ message: `Comparing ${chosen.length} engines. Results appear on the shot as they finish.` });
+                nav(`/galleries/${shot.gallery_id}/shots/${shot.id}`);
+              } catch (e) {
+                setError(errMsg(e));
+                setBusy(false);
+              }
+            }}>Send to {chosen.length} engines</Button>
+          </div>
+        </>
+      }
+    >
+      <p className="muted">Every engine gets the same reference photos and prompts. Choose 2 to 5.</p>
+      <div style={{ display: 'grid', gap: 2 }}>
+        {engines.map((e) => {
+          const on = chosen.includes(e.id);
+          const plan = plans?.find((p) => p.engineId === e.id);
+          return (
+            <div key={e.id} style={{ display: 'grid', gridTemplateColumns: 'auto 1fr auto', gap: 12, alignItems: 'start', padding: '10px 0', borderBottom: '1px solid var(--hairline)' }}>
+              <input type="checkbox" id={`cmp-${e.id}`} checked={on} disabled={!on && chosen.length >= 5} onChange={() => setChosen(on ? chosen.filter((x) => x !== e.id) : [...chosen, e.id])} style={{ marginTop: 3, accentColor: 'var(--accent)' }} />
+              <label htmlFor={`cmp-${e.id}`} style={{ display: 'grid', gap: 2, cursor: 'pointer' }}>
+                <span>{e.label} <span className="xs muted">{e.config.model_id}</span></span>
+                {!e.keyConfigured && <span className="error-text">No API key saved.</span>}
+                {on && plan?.errors.map((x) => <span key={x.message} className="error-text">{x.message}</span>)}
+                <span className="xs muted">Up to {e.capabilities.maxPersonReferences} photos of a person</span>
+              </label>
+              <span className="small num">{on && plan ? money(plan.estimateUsd) : ''}</span>
+            </div>
+          );
+        })}
+      </div>
+      {blocked.length > 0 && <ErrorText>{blocked.length === 1 ? 'One engine' : `${blocked.length} engines`} can't take this selection. Nothing is trimmed automatically: remove photos or untick those engines.</ErrorText>}
+      {error && <ErrorText>{error}</ErrorText>}
+    </Dialog>
+  );
+}
