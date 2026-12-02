@@ -1,6 +1,8 @@
-# Photo Studio: download (or update) and start, in one line. In PowerShell:
+# Photo Studio: download (or update) and start, in one line. In Command Prompt or PowerShell:
 #
-#   irm https://raw.githubusercontent.com/granterogers/photo-studio/main/install.ps1 | iex
+#   powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/granterogers/photo-studio/main/install.ps1 | iex"
+#
+# (Inside PowerShell the short form also works: irm https://raw.githubusercontent.com/granterogers/photo-studio/main/install.ps1 | iex)
 #
 # What it does: downloads the latest release ZIP from GitHub into a "Photo Studio" folder in the folder
 # you run it from, and starts it. No shortcuts, nothing registered with Windows, no administrator rights.

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, ErrorText, Status, errMsg } from '../components/ui';
+import { Button, Confirm, ErrorText, Status, errMsg } from '../components/ui';
 import { post } from '../lib/api';
 import { useInvalidate, useLocalAi } from '../lib/queries';
 
@@ -10,12 +10,13 @@ export function LocalAiSettings() {
   const inv = useInvalidate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmTry, setConfirmTry] = useState(false);
   const s = q.data;
-  const act = async (path: string) => {
+  const act = async (path: string, data?: unknown) => {
     setBusy(true);
     setError(null);
     try {
-      await post(path);
+      await post(path, data);
       await inv(['local-ai'], ['engines']);
     } catch (e) {
       setError(errMsg(e));
@@ -24,6 +25,8 @@ export function LocalAiSettings() {
   };
   if (!s) return <section className="card"><p className="muted small">Checking this PC…</p></section>;
   const running = s.status === 'queued' || s.status === 'installing';
+  // An NVIDIA card with less than 16 GB: allowed, in low-memory mode, if the user chooses to try.
+  const lowMemory = !!s.gpuCheck && !s.gpuCheck.ok && !!s.gpuCheck.canTry;
   return (
     <>
       <section className="card" aria-labelledby="local-title">
@@ -42,7 +45,7 @@ export function LocalAiSettings() {
           <>
             <ul className="checklist">
               <li>
-                <span aria-hidden="true">{s.gpuCheck?.ok ? '✓' : '✕'}</span>
+                <span aria-hidden="true">{s.gpuCheck?.ok ? '✓' : lowMemory ? '!' : '✕'}</span>
                 <span>
                   <strong>Graphics card:</strong> {s.gpuCheck?.message}
                 </span>
@@ -78,14 +81,37 @@ export function LocalAiSettings() {
             )}
             <div className="btn-row">
               {!running && s.status !== 'ready' && (
-                <Button variant="primary" busy={busy} disabled={!s.gpuCheck?.ok} onClick={() => act('/api/local-ai/install')}>
-                  {s.status === 'failed' || s.status === 'cancelled' ? 'Try again' : 'Set it up (free)'}
-                </Button>
+                lowMemory ? (
+                  <Button variant="primary" busy={busy} onClick={() => setConfirmTry(true)}>
+                    {s.status === 'failed' || s.status === 'cancelled' ? 'Try again (low-memory mode)' : 'Try anyway (low-memory mode)'}
+                  </Button>
+                ) : (
+                  <Button variant="primary" busy={busy} disabled={!s.gpuCheck?.ok} onClick={() => act('/api/local-ai/install')}>
+                    {s.status === 'failed' || s.status === 'cancelled' ? 'Try again' : 'Set it up (free)'}
+                  </Button>
+                )
               )}
               {running && <Button busy={busy} onClick={() => act('/api/local-ai/cancel')}>Stop setup</Button>}
               {s.status === 'ready' && <Link className="btn" to="/people">Learn a face and body</Link>}
             </div>
             {error && <ErrorText>{error}</ErrorText>}
+            {confirmTry && (
+              <Confirm
+                title="Try anyway in low-memory mode?"
+                confirmLabel="Try anyway"
+                onClose={() => setConfirmTry(false)}
+                onConfirm={() => {
+                  setConfirmTry(false);
+                  act('/api/local-ai/install', { anyway: true });
+                }}
+              >
+                <p className="small">
+                  This card has less than the recommended 16 GB of graphics memory. Photo Studio will keep parts of the model in the PC's normal memory
+                  instead, which works but is much slower: learning can take overnight, and it may still run out of memory. It downloads about{' '}
+                  {s.downloadGb} GB. Nothing is charged either way.
+                </p>
+              </Confirm>
+            )}
           </>
         )}
       </section>

@@ -116,7 +116,7 @@ export async function apiRoutes(app: FastifyInstance) {
     const d = await maybe(db(), 'select describe_result from studio.local_ai where id and describe_status = $1', ['done']);
     return { ...status, describe_result: d?.describe_result ?? null };
   });
-  app.post('/api/local-ai/install', async () => localAi.requestInstall());
+  app.post('/api/local-ai/install', async (req) => localAi.requestInstall(body(req).anyway === true));
   app.post('/api/local-ai/cancel', async () => localAi.cancelInstall());
 
   // ------------------------------------------------------------------------------------- galleries

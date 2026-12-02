@@ -75,7 +75,22 @@ describe('reading AI Toolkit output', () => {
 
   it('explains whether the graphics card can do it', () => {
     expect(gpuVerdict({ name: 'NVIDIA RTX PRO 2000 Blackwell', memoryMb: 16303, driver: null }).ok).toBe(true);
-    expect(gpuVerdict({ name: 'NVIDIA RTX PRO 2000 Blackwell Laptop GPU', memoryMb: 8188, driver: null })).toMatchObject({ ok: false });
+    expect(gpuVerdict({ name: 'NVIDIA RTX PRO 2000 Blackwell Laptop GPU', memoryMb: 8188, driver: null })).toMatchObject({ ok: false, canTry: true });
+    expect(gpuVerdict(null)).toMatchObject({ ok: false, canTry: false });
     expect(gpuVerdict(null).message).toMatch(/No NVIDIA graphics card/);
+  });
+
+  it('runs in low-memory mode on cards under 16 GB', () => {
+    const spec = { name: 'ps_x', datasetDir: 'd', outputDir: 'o', triggerWord: 'ohwx', steps: 2500 };
+    const normal = trainingJob(spec).config.process[0];
+    expect(normal.model.layer_offloading).toBeUndefined();
+    expect(normal.datasets[0].resolution).toEqual([768, 1024]);
+    const low = trainingJob({ ...spec, lowMemory: true }).config.process[0];
+    expect(low.model).toMatchObject({ layer_offloading: true, layer_offloading_transformer_percent: 1, low_vram: true });
+    expect(low.datasets[0].resolution).toEqual([512, 768]);
+    const img = { prompt: 'p', width: 832, height: 1216, seed: 1, loraFile: null };
+    expect(generateBody(img).model.layer_offloading).toBeUndefined();
+    expect(generateBody({ ...img, lowMemory: true }).model).toMatchObject({ layer_offloading: true, layer_offloading_text_encoder_percent: 1 });
+    expect(captionJob('d', 'x', 80, true).config.process[0].caption.low_vram).toBe(true);
   });
 });

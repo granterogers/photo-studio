@@ -14,12 +14,20 @@ async function gpu() {
   return gpuCache.gpu;
 }
 
-export function gpuVerdict(g: GpuInfo | null): { ok: boolean; message: string } {
-  if (!g) return { ok: false, message: "No NVIDIA graphics card was found (or its driver isn't installed). The free image AI needs one with 16 GB of memory." };
+/**
+ * ok: the card has the recommended 16 GB. canTry: it has less, but it's an NVIDIA card, so it can try in
+ * low-memory mode (slower, and learning may still run out of memory). No NVIDIA card: no way to run it.
+ */
+export function gpuVerdict(g: GpuInfo | null): { ok: boolean; canTry: boolean; message: string } {
+  if (!g) return { ok: false, canTry: false, message: "No NVIDIA graphics card was found (or its driver isn't installed). The free image AI needs one, ideally with 16 GB of memory." };
   const gb = (g.memoryMb / 1024).toFixed(0);
   if (g.memoryMb < MIN_VRAM_MB)
-    return { ok: false, message: `${g.name} has ${gb} GB of graphics memory; learning a face and body needs 16 GB. The online engines still work.` };
-  return { ok: true, message: `${g.name}, ${gb} GB: good to go.` };
+    return {
+      ok: false,
+      canTry: true,
+      message: `${g.name} has ${gb} GB of graphics memory; 16 GB is recommended. You can try anyway in low-memory mode: it's much slower (learning can take overnight) and may still run out of memory.`,
+    };
+  return { ok: true, canTry: true, message: `${g.name}, ${gb} GB: good to go.` };
 }
 
 export async function localStatus() {
@@ -44,12 +52,13 @@ export async function localStatus() {
   };
 }
 
-export async function requestInstall() {
+/** anyway: set up on a card with less than 16 GB (low-memory mode). */
+export async function requestInstall(anyway = false) {
   const rt = await localRuntime();
   if (!rt) throw conflict('UNAVAILABLE', 'The free image AI runs on Windows PCs with an NVIDIA graphics card.');
   gpuCache = null;
   const verdict = gpuVerdict(await gpu());
-  if (!verdict.ok) throw conflict('GPU', verdict.message);
+  if (!verdict.ok && !(anyway && verdict.canTry)) throw conflict('GPU', verdict.message);
   const r = await maybe(
     db(),
     `update studio.local_ai set status = 'queued', stage = 'Waiting to start', error_message = null, updated_at = now()

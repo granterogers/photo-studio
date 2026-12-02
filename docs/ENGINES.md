@@ -32,7 +32,9 @@ remove. It never trims your selection.
   from Hugging Face. Everything goes in `local-ai\` in the data folder. About 50 GB.
 - **Learning**: approved photos of the person are copied to a dataset, captioned by Qwen3-VL (on the PC),
   and a `diffusion_trainer` job learns a LoRA on `zimage:turbo` with the training adapter, 8-bit
-  quantization and low-VRAM mode for 16 GB cards (2,500 steps by default). The LoRA is kept in
+  quantization and low-VRAM mode for 16 GB cards (2,500 steps by default). On a smaller card, after the user
+  presses *Try anyway*, it adds AI Toolkit's layer offloading (all transformer and text-encoder layers kept in
+  system memory, moved to the card one at a time) and trains at 512–768 px; image making offloads the same way. The LoRA is kept in
   `local-ai\models`. Progress is read from AI Toolkit's progress bar; stopping and continuing resume from
   its last checkpoint.
 - **Images**: AI Toolkit's `InferenceEngine` runs on 127.0.0.1 with a random token, is started on the first

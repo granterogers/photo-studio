@@ -86,14 +86,14 @@ Every screen in every state, at 390, 1440 and 2560 pixels wide: [docs/screenshot
 
 You need Windows 10 or 11 (64-bit) and a browser (Edge is fine). Nothing is registered with Windows.
 
-1. **Download and start it** with one line. Open **PowerShell** (Start → type *PowerShell* → Enter), paste
-   this and press Enter:
+1. **Download and start it** with one line. Open **Command Prompt** or **PowerShell** (Start → type *cmd*
+   or *PowerShell* → Enter), paste this and press Enter:
 
-   ```powershell
-   irm https://raw.githubusercontent.com/granterogers/photo-studio/main/install.ps1 | iex
+   ```
+   powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/granterogers/photo-studio/main/install.ps1 | iex"
    ```
 
-   It downloads the latest release (about 220 MB) into a **Photo Studio** folder in the folder PowerShell
+   It downloads the latest release (about 220 MB) into a **Photo Studio** folder in the folder the window
    is in (normally `C:\Users\<you>`; type `cd Documents` first to put it there instead), and starts it. No
    shortcuts, no administrator rights, nothing registered with Windows. Next time, open that folder and
    double-click **Photo Studio.exe**. **To update, run the same line again from the same place.**
@@ -131,7 +131,7 @@ your own photos. Photo Studio does this on your PC with [AI Toolkit](https://git
 
 | | |
 | --- | --- |
-| **Graphics card** | NVIDIA with **16 GB** or more (for example RTX PRO 2000 Blackwell desktop, RTX 4060 Ti 16 GB, 4080, 5070 Ti, 5090). Photo Studio checks and tells you. 8 GB laptop cards are not enough. |
+| **Graphics card** | NVIDIA with **16 GB** or more (for example RTX PRO 2000 Blackwell desktop, RTX 4060 Ti 16 GB, 4080, 5070 Ti, 5090). Photo Studio checks and tells you. With less (for example an 8 GB laptop card) you can press **Try anyway**: it runs in low-memory mode, much slower, and learning may run out of memory. |
 | **Disk and memory** | About **50 GB** free, once. 32 GB of system memory recommended. |
 | **Setup** | **Settings → Free on this PC → Set it up (free)**. Downloads AI Toolkit, Python, PyTorch and the models into Photo Studio's own folder. Nothing is installed into Windows. 30–90 minutes. |
 | **Learning** | **People → Learn**: a few hours. Leave Photo Studio running; if it stops, **Continue learning** carries on from the last save. |
@@ -241,7 +241,7 @@ PC.
 | --- | --- |
 | Photo Studio | **Free.** No subscription, hosting or account. |
 | Disk space | Your own. A finished 2K image is about 3–8 MB; 1,000 images ≈ 5 GB. |
-| Personal model on this PC | **Free.** Your electricity and about 50 GB of disk. Needs a 16 GB NVIDIA card. |
+| Personal model on this PC | **Free.** Your electricity and about 50 GB of disk. Needs an NVIDIA card: 16 GB recommended, less works in a slower low-memory mode. |
 | Online engines (optional) | Pay per image from your own provider accounts (table above). 100 images a month is roughly **$5–15**. Every paid button shows the estimate first. |
 
 ## Where everything is stored

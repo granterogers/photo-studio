@@ -82,7 +82,19 @@ jobs:
           # Run it again: an update replaces the folder in place.
           ./install.ps1
           if ((Get-Content (Join-Path $app 'version.txt') -Raw).Trim() -ne 'local') { throw 'version.txt missing after update' }
-          Remove-Item install-test.zip, $app -Recurse -Force
+          Remove-Item $app -Recurse -Force
+
+      - name: One-line install, the way people run it (Command Prompt → Windows PowerShell 5.1)
+        shell: cmd
+        env:
+          PHOTO_STUDIO_ZIP: install-test.zip
+          PHOTO_STUDIO_NO_START: '1'
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Content install.ps1 -Raw | iex"
+          if errorlevel 1 exit /b 1
+          if not exist "Photo Studio\Photo Studio.exe" (echo install.ps1 did not put Photo Studio.exe in place & exit /b 1)
+          rmdir /s /q "Photo Studio"
+          del install-test.zip
 
       - uses: actions/upload-artifact@v4
         with:
@@ -103,13 +115,13 @@ jobs:
           @"
           ## Download and run
 
-          In PowerShell (Start → type *PowerShell* → Enter), paste this and press Enter:
+          In Command Prompt or PowerShell (Start → type *cmd* → Enter), paste this and press Enter:
 
           ``````
-          irm https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/main/install.ps1 | iex
+          powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/main/install.ps1 | iex"
           ``````
 
-          It puts a **Photo Studio** folder in the folder PowerShell is in (normally your user folder) and starts it.
+          It puts a **Photo Studio** folder in the folder the window is in (normally your user folder) and starts it.
           Next time, double-click **Photo Studio.exe** in that folder. To update, run the line again from the same place.
 
           Or by hand: download **$zip** below, right-click it → **Properties** → tick **Unblock** → **OK**,
