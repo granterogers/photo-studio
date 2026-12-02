@@ -84,6 +84,7 @@ jobs:
 
       - name: Start it the way people do (self-test)
         shell: pwsh
+        timeout-minutes: 20
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -97,7 +98,8 @@ jobs:
           function Dump { Get-ChildItem (Join-Path $data 'logs') -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "== $($_.Name)"; Get-Content $_.FullName -Tail 40 } }
           function Start-Test($what, $app = $exe, $more = @()) {
             Write-Host "== $what"
-            $p = Start-Process -FilePath $app -ArgumentList (@('--smoke-test') + $more) -Wait -PassThru
+            $p = Start-Process -FilePath $app -ArgumentList (@('--smoke-test') + $more) -PassThru
+            if (-not $p.WaitForExit(300000)) { Dump; Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($root) } | Format-Table Id, ProcessName, Path; throw "Self-test hung ($what)" }
             Get-Content (Join-Path (Join-Path (Split-Path $app) 'Photo Studio Data') 'logs\smoke.log') -Tail 2 -ErrorAction SilentlyContinue
             if ($p.ExitCode -ne 0) { Dump; throw "Self-test failed ($what), exit code $($p.ExitCode)" }
           }
@@ -140,6 +142,7 @@ jobs:
 
       - name: Updating from the folder version (v1.4.36 and before) turns it into the single file
         shell: pwsh
+        timeout-minutes: 15
         run: |
           # An installed folder version, with its photos in %LOCALAPPDATA%\Photo Studio.
           $root = Join-Path $env:RUNNER_TEMP 'legacy'
@@ -148,10 +151,15 @@ jobs:
           Copy-Item release/win-unpacked $target -Recurse
           Set-Content (Join-Path $target 'version.txt') 'v1.4.36'
           $fakeLocal = Join-Path $root 'LocalAppData'
+          function Dump { Get-ChildItem $root -Recurse -Filter *.log -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "== $($_.FullName)"; Get-Content $_.FullName -Tail 30 } }
+          function Start-Bounded($what) {
+            $p = Start-Process -FilePath (Join-Path $target 'Photo Studio.exe') -ArgumentList '--smoke-test' -PassThru
+            if (-not $p.WaitForExit(300000)) { Dump; Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($root) } | Format-Table Id, ProcessName, Path; throw "$what hung" }
+            if ($p.ExitCode -ne 0) { Dump; throw "$what failed, exit code $($p.ExitCode)" }
+          }
           $env:PHOTO_STUDIO_DATA_DIR = Join-Path $fakeLocal 'Photo Studio'
-          $p = Start-Process -FilePath (Join-Path $target 'Photo Studio.exe') -ArgumentList '--smoke-test' -Wait -PassThru
+          Start-Bounded 'The folder version'
           $env:PHOTO_STUDIO_DATA_DIR = ''
-          if ($p.ExitCode -ne 0) { throw 'The folder version did not start' }
 
           # Its update: the ZIP published for it, which holds just the single-file Photo Studio.exe.
           New-Item -ItemType Directory -Force (Join-Path $root 'zip\Photo Studio') | Out-Null
@@ -170,9 +178,8 @@ jobs:
           # Its restart: the single file moves the photos next to itself.
           $realLocal = $env:LOCALAPPDATA
           $env:LOCALAPPDATA = $fakeLocal
-          try { $p = Start-Process -FilePath (Join-Path $target 'Photo Studio.exe') -ArgumentList '--smoke-test' -Wait -PassThru } finally { $env:LOCALAPPDATA = $realLocal }
+          try { Start-Bounded 'The single file, after the update' } finally { $env:LOCALAPPDATA = $realLocal }
           Get-Content (Join-Path $target 'Photo Studio Data\logs\smoke.log') -Tail 1 -ErrorAction SilentlyContinue
-          if ($p.ExitCode -ne 0) { Get-Content (Join-Path $target 'Photo Studio Data\logs\startup.log') -Tail 20 -ErrorAction SilentlyContinue; throw 'The single file did not start after the update' }
           if (-not (Test-Path (Join-Path $target 'Photo Studio Data\database\PG_VERSION'))) { throw 'The photos and database were not moved next to Photo Studio.exe' }
           if (Test-Path (Join-Path $fakeLocal 'Photo Studio')) { throw 'The old data folder was left behind' }
           if (Test-Path (Join-Path $target 'version.txt')) { throw 'version.txt was left next to Photo Studio.exe' }

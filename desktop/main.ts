@@ -547,7 +547,20 @@ void waitForPrevious().then(() => {
     void app.whenReady().then(() => {
       Menu.setApplicationMenu(null);
       nativeTheme.themeSource = 'dark'; // a dark title bar, to match the studio
-      return boot();
+      return boot().catch((e: Error) => {
+        logLine('startup.log', `start-up failed: ${e.stack ?? e.message}`);
+        if (smokeTest) {
+          logLine('smoke.log', `SMOKE FAIL: ${e.message}`);
+          app.exit(1);
+        }
+      });
     });
+    // The self-test never waits forever: whatever happens, it ends with a failure after 4 minutes.
+    if (smokeTest) {
+      setTimeout(() => {
+        logLine('smoke.log', 'SMOKE FAIL: timed out after 4 minutes');
+        app.exit(3);
+      }, 240_000);
+    }
   }
 });
