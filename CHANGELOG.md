@@ -5,6 +5,24 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-02
+
+### Added
+- **One line to download and start it** in PowerShell:
+  `irm https://raw.githubusercontent.com/granterogers/photo-studio/main/install.ps1 | iex`. Run it again to
+  update. Adds Start menu and desktop shortcuts; no administrator rights.
+- **New gallery from a prompt.** Paste one prompt: a numbered list becomes one photo per item (name, tall,
+  wide or square, and "no people" read from each item); otherwise choose how many photos. Lines meant for a
+  chat assistant ("one at a time", "wait for next") are left out, and shown. The photos start straight away
+  on the free engine; a paid engine shows the estimate first.
+- **View photos**: browse a gallery one photo at a time with arrows, the keyboard or a swipe, and Keep,
+  download or change each one.
+
+### Changed
+- Framing is read correctly for lying down, swimming, climbing, torso and over-the-shoulder shots.
+- Publishing a release on GitHub attaches the Windows ZIP to it automatically.
+
+
 ## [1.2.0] - 2026-12-02
 
 ### Added
@@ -68,6 +86,7 @@ First complete version (not published as a release).
 - Spending estimates, a server-enforced monthly cap, a per-engine scorecard, and "Status unknown" handling
   that never resends a paid request automatically.
 
-[Unreleased]: https://github.com/granterogers/photo-studio/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/granterogers/photo-studio/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/granterogers/photo-studio/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/granterogers/photo-studio/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/granterogers/photo-studio/releases/tag/v1.1.0

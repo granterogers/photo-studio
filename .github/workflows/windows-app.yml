@@ -1,13 +1,20 @@
 name: Windows app
 # Builds Photo Studio for Windows as a folder you unzip and run (no installer), starts it from that folder
 # twice to check the database, server and worker all come up and shut down cleanly, and keeps the folder
-# as a download (Artifacts → Photo-Studio-Windows). Pushing a version tag (v1.2.3) also publishes it as a
-# GitHub release, which doesn't expire.
+# as a download (Artifacts → Photo-Studio-Windows). A version tag (v1.2.3), pushed or made by publishing a
+# release on GitHub, also attaches the ZIP to that release, which is what install.ps1 downloads.
 on:
   push:
     branches: [main, 'claude/**']
     tags: ['v*']
+  release:
+    types: [published]
   workflow_dispatch:
+
+# A release published on GitHub can also send a tag push: run them one after the other, not side by side.
+concurrency:
+  group: windows-app-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   app:
@@ -62,6 +69,21 @@ jobs:
           # The self-test must not leave anything in the app folder (it stays read-only and portable).
           if (Test-Path "upload/Photo Studio/database") { throw 'Data was written into the app folder' }
 
+      - name: One-line install script (from the folder just built)
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "upload/Photo Studio" -DestinationPath install-test.zip
+          $env:PHOTO_STUDIO_ZIP = "install-test.zip"
+          $env:PHOTO_STUDIO_NO_START = '1'
+          ./install.ps1
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\Photo Studio'
+          if (-not (Test-Path (Join-Path $app 'Photo Studio.exe'))) { throw 'install.ps1 did not put Photo Studio.exe in place' }
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Photo Studio.lnk'))) { throw 'No Start menu shortcut' }
+          # Run it again: an update replaces the folder in place.
+          ./install.ps1
+          if ((Get-Content (Join-Path $app 'version.txt') -Raw).Trim() -ne 'local') { throw 'version.txt missing after update' }
+          Remove-Item install-test.zip
+
       - uses: actions/upload-artifact@v4
         with:
           name: Photo-Studio-Windows
@@ -81,13 +103,27 @@ jobs:
           @"
           ## Download and run
 
-          1. Download **$zip** below.
-          2. Right-click it → **Properties** → tick **Unblock** → **OK**, then **Extract All…** somewhere permanent.
-          3. Open the **Photo Studio** folder and double-click **Photo Studio.exe**. The studio opens in your browser.
+          In PowerShell (Start → type *PowerShell* → Enter), paste this and press Enter:
+
+          ``````
+          irm https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/main/install.ps1 | iex
+          ``````
+
+          It downloads this version, puts it in the Start menu and on the desktop, and starts it. Run it again to update.
+
+          Or by hand: download **$zip** below, right-click it → **Properties** → tick **Unblock** → **OK**,
+          **Extract All…** somewhere permanent, and double-click **Photo Studio.exe** in the folder.
 
           Nothing is installed. Your photos and settings are kept in ``%LOCALAPPDATA%\Photo Studio``, so to update,
           quit Photo Studio from the tray icon and replace the folder.
 
           What's new: see [CHANGELOG.md](https://github.com/$env:GITHUB_REPOSITORY/blob/$tag/CHANGELOG.md).
           "@ | Set-Content release-notes.md
-          gh release create $tag $zip --title "Photo Studio $tag" --notes-file release-notes.md --verify-tag
+          # Published on GitHub already (the usual way): attach the ZIP. Otherwise create the release.
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $zip --clobber
+            if (-not (gh release view $tag --json body --jq .body)) { gh release edit $tag --notes-file release-notes.md }
+          } else {
+            gh release create $tag $zip --title "Photo Studio $tag" --notes-file release-notes.md --verify-tag
+          }
