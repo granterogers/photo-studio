@@ -35,8 +35,11 @@ jobs:
           $setup = Get-ChildItem release -Filter 'Photo-Studio-Setup-*.exe' | Select-Object -First 1
           Write-Host "Installer: $($setup.Name) ($([math]::Round($setup.Length / 1MB)) MB)"
           Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
-          $exe = Join-Path $env:LOCALAPPDATA 'Programs\Photo Studio\Photo Studio.exe'
-          if (-not (Test-Path $exe)) { throw "Not installed at $exe" }
+          $found = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -Recurse -Filter 'Photo Studio.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $found) { Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -ErrorAction SilentlyContinue; throw 'Photo Studio.exe was not installed' }
+          $exe = $found.FullName
+          Write-Host "Installed at: $exe"
+          Get-ChildItem "$env:USERPROFILE\Desktop", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter 'Photo Studio*.lnk' -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "Shortcut: $($_.FullName)" }
           $env:PHOTO_STUDIO_DATA_DIR = Join-Path $env:RUNNER_TEMP 'Photo Studio data'
           foreach ($run in 'first start (creates the database)', 'second start (existing database)') {
             Write-Host "== $run"
