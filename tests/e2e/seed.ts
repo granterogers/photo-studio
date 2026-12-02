@@ -36,7 +36,7 @@ export async function resetData() {
   await sql(`update studio.engine_configs set enabled = (engine_id like 'stub%' or engine_id = 'local')`);
   await sql(`delete from studio.person_models`);
   await sql(`delete from studio.people where id <> '00000000-0000-4000-8000-000000000001'`);
-  await sql(`update studio.people set name = 'Me', profile = '{}', deleted_at = null`);
+  await sql(`update studio.people set name = 'Me', profile = '{}', profile_auto = '{}', deleted_at = null`);
   await sql(`update studio.local_ai set status = 'not_installed', stage = null, error_message = null, log_tail = '', installed_version = null,
     describe_person_id = null, describe_status = null, describe_result = null, describe_error = null`);
   await rm(join(E2E.dataDir, 'local-ai'), { recursive: true, force: true });

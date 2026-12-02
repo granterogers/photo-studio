@@ -41,13 +41,15 @@ const schema = z.object({
    * (no downloads, no graphics card). off: hide it.
    */
   LOCAL_AI_RUNTIME: z.enum(['auto', 'real', 'fake', 'off']).default('auto'),
+  /** Filling in face-and-body profiles from photos with an online engine: 'auto', 'fake' (tests) or 'off'. */
+  PROFILE_DESCRIBER: z.enum(['auto', 'fake', 'off']).default('auto'),
 
   /** Where to look for new versions: GitHub's latest release, 'fake' (tests) or 'off'. */
   UPDATE_FEED: z.string().default('https://api.github.com/repos/granterogers/photo-studio/releases/latest'),
   /** Downloaded updates wait here until installed. */
   UPDATE_DIR: z.string().default('.data/updates'),
-  /** Set by the Windows app: the folder it runs from, which an update replaces. Empty elsewhere. */
-  APP_INSTALL_DIR: z.string().default(''),
+  /** Set by the Windows app: the single-file Photo Studio.exe, which an update replaces. Empty elsewhere. */
+  APP_LAUNCHER: z.string().default(''),
 });
 
 export type Config = z.infer<typeof schema>;

@@ -606,7 +606,7 @@ function Updates() {
           <span className="small">Installing {u.latest} and restarting Photo Studio. It closes and opens again on the new version, usually within a minute.</span>
           <div className="meter indeterminate" role="progressbar" aria-label="Updating"><i /></div>
           {restarting === 'slow' && (
-            <span className="small muted">It's taking longer than usual. If Photo Studio doesn't come back, double-click Photo Studio.exe in its folder; the log folder has an update.log.</span>
+            <span className="small muted">It's taking longer than usual. If Photo Studio doesn't come back, double-click Photo Studio.exe; the log folder has an update.log.</span>
           )}
         </div>
       ) : (

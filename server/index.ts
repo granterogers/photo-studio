@@ -2,12 +2,14 @@ import { loadConfig } from './config';
 import { buildApp } from './app';
 import { migrate } from './db/migrate';
 import { closeDb } from './db/pool';
+import { relinkModelFiles } from './localai/service';
 import { blobs } from './storage';
 import { startUpdateChecks } from './updates';
 
 const c = loadConfig();
 await migrate();
 await blobs().ensureBuckets();
+await relinkModelFiles().catch((e) => console.warn(`couldn't relink learned models: ${(e as Error).message}`));
 const app = await buildApp();
 await app.listen({ port: c.PORT, host: c.HOST });
 startUpdateChecks();

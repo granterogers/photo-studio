@@ -1,8 +1,6 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PassThrough } from 'node:stream';
-import { ZipArchive } from 'archiver';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP_VERSION } from '../shared/constants';
 import { loadConfig } from '../server/config';
@@ -13,20 +11,13 @@ import { api, reset, setup } from './helpers';
 const FEED = 'https://api.github.test/releases/latest';
 const realFetch = globalThis.fetch;
 const realSend = process.send;
-const env = { UPDATE_FEED: process.env.UPDATE_FEED, UPDATE_DIR: process.env.UPDATE_DIR, APP_INSTALL_DIR: process.env.APP_INSTALL_DIR };
+const env = { UPDATE_FEED: process.env.UPDATE_FEED, UPDATE_DIR: process.env.UPDATE_DIR, APP_LAUNCHER: process.env.APP_LAUNCHER };
 
-/** A ZIP shaped like the Windows build: a "Photo Studio" folder with the app in it. */
-async function appZip(withExe = true) {
-  const zip = new ZipArchive({ store: true });
-  const out = new PassThrough();
-  const chunks: Buffer[] = [];
-  out.on('data', (c) => chunks.push(c));
-  zip.pipe(out);
-  const ended = new Promise((r) => out.on('end', r));
-  zip.append('not really an exe', { name: withExe ? 'Photo Studio/Photo Studio.exe' : 'Photo Studio/readme.txt' });
-  await zip.finalize();
-  await ended;
-  return Buffer.concat(chunks);
+/** Shaped like the single-file Photo Studio.exe: a Windows program with its name in its version details. */
+async function appZip(real = true) {
+  return real
+    ? Buffer.concat([Buffer.from('MZ'), Buffer.alloc(200), Buffer.from('Photo Studio', 'utf16le'), Buffer.alloc(200)])
+    : Buffer.from('<html>Not Found</html>'.padEnd(300));
 }
 
 function release(tag: string, zip: Buffer | null) {
@@ -35,7 +26,13 @@ function release(tag: string, zip: Buffer | null) {
     html_url: `https://github.com/granterogers/photo-studio/releases/tag/${tag}`,
     published_at: '2026-12-02T18:00:00Z',
     body: "## What's changed\n\nSettings opens as a pop-up (#8)\n\n## Download and run\n\npowershell …",
-    assets: zip ? [{ name: `Photo-Studio-Windows-${tag}.zip`, size: zip.length, browser_download_url: `https://downloads.test/${tag}.zip` }] : [],
+    assets: zip
+      ? [
+          // The ZIP older versions used: ignored.
+          { name: `Photo-Studio-Windows-${tag}.zip`, size: 5, browser_download_url: `https://downloads.test/${tag}.zip` },
+          { name: 'Photo-Studio.exe', size: zip.length, browser_download_url: `https://downloads.test/${tag}.exe` },
+        ]
+      : [],
   };
 }
 
@@ -45,7 +42,7 @@ function mockGitHub(latest: ReturnType<typeof release> | null, zip?: Buffer, sta
   globalThis.fetch = vi.fn(async (url: any) => {
     calls.push(String(url));
     if (String(url) === FEED) return latest ? new Response(JSON.stringify(latest), { status }) : new Response('{}', { status: 404 });
-    if (zip && String(url).startsWith('https://downloads.test/')) return new Response(new Uint8Array(zip), { status: 200 });
+    if (zip && String(url).startsWith('https://downloads.test/') && String(url).endsWith('.exe')) return new Response(new Uint8Array(zip), { status: 200 });
     return new Response('nope', { status: 500 });
   }) as any;
   return calls;
@@ -58,7 +55,7 @@ async function settle() {
 function configure(canInstall: boolean) {
   process.env.UPDATE_FEED = FEED;
   process.env.UPDATE_DIR = mkdtempSync(join(tmpdir(), 'photo-studio-updates-'));
-  process.env.APP_INSTALL_DIR = canInstall ? 'C:\\Users\\someone\\Photo Studio' : '';
+  process.env.APP_LAUNCHER = canInstall ? 'C:\\Photo Studio\\Photo Studio.exe' : '';
   process.send = canInstall ? (vi.fn(() => true) as any) : undefined;
   loadConfig();
   resetUpdates();
@@ -151,7 +148,7 @@ describe('updates', () => {
     const ok = await api('POST', '/api/updates/install');
     expect(ok.status).toBe(200);
     expect(ok.json.status).toBe('installing');
-    expect(process.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'install-update', tag: 'v99.0.0', zip: expect.stringMatching(/Photo-Studio-Windows-v99\.0\.0\.zip$/) }));
+    expect(process.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'install-update', tag: 'v99.0.0', file: expect.stringMatching(/Photo-Studio-v99\.0\.0\.exe$/) }));
   });
 
   it('rejects a download that is not Photo Studio', async () => {
@@ -160,6 +157,6 @@ describe('updates', () => {
     await checkForUpdates();
     await settle();
     expect(updateStatus().status).toBe('failed');
-    expect(updateStatus().error).toMatch(/doesn't contain Photo Studio/);
+    expect(updateStatus().error).toMatch(/isn't Photo Studio/);
   });
 });

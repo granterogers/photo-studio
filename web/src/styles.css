@@ -506,3 +506,4 @@ h1, h2, h3, p { margin: 0; }
 
 .auto-refs { display: flex; gap: 6px; flex-wrap: wrap; }
 .auto-refs img { width: 48px; height: 60px; object-fit: cover; border-radius: var(--r-control); border: 1px solid var(--hairline); }
+.auto-profile { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: var(--r-control); font-size: 13px; }

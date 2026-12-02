@@ -1,5 +1,8 @@
 // What the browser sees of the free on-this-PC image AI, and the requests it can make. The work itself
 // (downloading, learning, making images) happens in the worker.
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { config } from '../config';
 import { db, many, maybe, one } from '../db/pool';
 import { conflict } from '../lib/errors';
 import { localRuntime, type GpuInfo } from './runtime';
@@ -76,4 +79,24 @@ export async function cancelInstall() {
 /** Every personal model, for Settings → Free on this PC. */
 export async function allModels() {
   return many(db(), `select m.id, m.person_id, m.status, m.in_use, m.created_at, p.name as person_name from studio.person_models m join studio.people p on p.id = m.person_id order by m.created_at desc`);
+}
+
+/**
+ * Learned models are recorded with their full path. When the data folder moves (the single-file app keeps
+ * it next to Photo Studio.exe), point them at the same file under the current free-AI folder.
+ */
+export async function relinkModelFiles() {
+  const root = config().LOCAL_AI_DIR;
+  const rows = await many<{ id: string; lora_file: string }>(db(), `select id, lora_file from studio.person_models where lora_file is not null`);
+  let fixed = 0;
+  for (const r of rows) {
+    if (existsSync(r.lora_file)) continue;
+    const m = r.lora_file.match(/[\\/]local-ai[\\/](.+)$/i);
+    const moved = m && join(root, ...m[1].split(/[\\/]/));
+    if (moved && existsSync(moved)) {
+      await db().query(`update studio.person_models set lora_file = $2 where id = $1`, [r.id, moved]);
+      fixed++;
+    }
+  }
+  return fixed;
 }

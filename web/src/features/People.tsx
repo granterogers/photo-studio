@@ -13,6 +13,8 @@ export function PeoplePage() {
   const inv = useInvalidate();
   const toast = useToast();
   const [adding, setAdding] = useState(false);
+  // Kept here so it stays open when the card reloads after saving.
+  const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
   const list = people.data ?? [];
   const person = list.find((p) => p.id === personId) ?? list[0];
@@ -22,7 +24,7 @@ export function PeoplePage() {
       <div className="page-head">
         <div>
           <h1 className="page-title">People</h1>
-          <p className="page-sub">How Photo Studio understands each person's face and body: a written profile, and a personal model learned from their approved photos.</p>
+          <p className="page-sub">How Photo Studio understands each person's face and body: a description it writes from their approved photos, and (optionally) a personal model learned on this PC.</p>
         </div>
       </div>
       <div className="people-tabs" role="tablist" aria-label="People">
@@ -58,7 +60,7 @@ export function PeoplePage() {
       </div>
       {person && (
         <div className="two-col">
-          <ProfileCard key={`${person.id}:${person.name}:${JSON.stringify(person.profile)}`} person={person} />
+          <ProfileCard key={`${person.id}:${person.name}:${JSON.stringify(person.profile)}`} person={person} editing={editing} setEditing={setEditing} />
           <LearnCard person={person} />
         </div>
       )}
@@ -68,7 +70,7 @@ export function PeoplePage() {
 
 // ---------------------------------------------------------------------------------- profile
 
-function ProfileCard({ person }: { person: Person }) {
+function ProfileCard({ person, editing, setEditing }: { person: Person; editing: boolean; setEditing: (v: boolean) => void }) {
   const inv = useInvalidate();
   const toast = useToast();
   const local = useLocalAi();
@@ -96,14 +98,30 @@ function ProfileCard({ person }: { person: Person }) {
     setBusy(null);
   };
 
+  const auto = person.profile_auto ?? {};
+  const providerName = (id?: string | null) => (id === 'gemini' ? 'Google' : id === 'openai' ? 'OpenAI' : 'an online engine');
+  const fillAgain = async () => {
+    setBusy('auto');
+    setError(null);
+    try {
+      await post(`/api/people/${person.id}/auto-profile`);
+      await inv(['people'], ['bootstrap']);
+    } catch (x) {
+      setError(errMsg(x));
+    }
+    setBusy(null);
+  };
+  const who = person.is_self ? 'you' : person.name;
+
   return (
     <section className="card" aria-labelledby="profile-title">
       <div className="card-head">
         <h3 id="profile-title">Face and body profile</h3>
-        <span className="small muted num">{person.completeness.filled}/{person.completeness.total} filled in</span>
+        <span className="small muted">Optional</span>
       </div>
       <p className="small muted">
-        Describe what a photographer would need to get right. Every engine gets this with each image, so builds, heights and features stay consistent from shot to shot.
+        A short description of {person.is_self ? 'your' : `${person.name}'s`} face and build that goes with every image, so builds and features stay consistent. Optional:
+        images are made from the photos either way. Press the button and Photo Studio writes it from the approved photos.
       </p>
       {!person.is_self && (
         <Field label="Name" htmlFor="person-name">
@@ -111,6 +129,48 @@ function ProfileCard({ person }: { person: Person }) {
         </Field>
       )}
 
+      <div className="auto-profile" role="status">
+        {auto.status === 'running' || busy === 'auto' ? (
+          <span>Looking at the photos of {who} and writing the description…</span>
+        ) : auto.status === 'done' ? (
+          <span>
+            Written from {auto.photos} photos by {providerName(auto.provider)}
+            {auto.cost ? ` (about ${auto.cost < 0.01 ? '1¢' : `${Math.round(auto.cost * 100)}¢`}, in Spend)` : ''}.
+          </span>
+        ) : auto.status === 'failed' ? (
+          <span className="error-text">Couldn't write it: {auto.error}</span>
+        ) : auto.status === 'skipped' ? (
+          <span>Not written: {auto.error}</span>
+        ) : !person.auto_profile_provider ? (
+          <span>
+            {s?.status === 'ready' ? 'Draft it free on this PC (Change it yourself, below), or add' : 'Add'} a Google or OpenAI key (
+            <Link to="/settings/keys">Settings → API keys</Link>) and Photo Studio can write it from the photos.
+          </span>
+        ) : person.approved_count < 3 ? (
+          <span>Approve 3 or more photos of {who} and Photo Studio can write it from them ({person.approved_count} so far).</span>
+        ) : (
+          <span>
+            Photo Studio can write it from {Math.min(6, person.approved_count)} of the approved photos, with{' '}
+            {person.auto_profile_provider === 'gemini' ? 'Google (free on its free tier, otherwise under 1¢)' : 'OpenAI (about 1¢, shown in Spend)'}.
+          </span>
+        )}
+        {person.auto_profile_provider && person.approved_count >= 3 && auto.status !== 'running' && (
+          <Button size="small" variant={auto.status === 'done' ? 'quiet' : 'primary'} icon="image" busy={busy === 'auto'} onClick={fillAgain}>
+            {auto.status === 'done' ? 'Write it again from the photos' : 'Write it from the photos'}
+          </Button>
+        )}
+      </div>
+
+      <div className="section-label">In every prompt for {who}</div>
+      <div className="prompt-preview">{sentence || <span className="muted">Nothing yet.</span>}</div>
+
+      {!editing ? (
+        <div className="btn-row" style={{ justifyContent: 'space-between' }}>
+          <button className="link-btn small" onClick={() => setEditing(true)}>Change it yourself (optional)</button>
+          {!person.is_self && <Button variant="quiet" size="small" onClick={() => setRemove(true)}>Remove {person.name}</Button>}
+        </div>
+      ) : (
+        <>
       {s?.status === 'ready' ? (
         <div className="btn-row">
           <Button
@@ -134,9 +194,7 @@ function ProfileCard({ person }: { person: Person }) {
           {s.describe_status === 'failed' && s.describe_person_id === person.id && <span className="error-text">{s.describe_error}</span>}
         </div>
       ) : (
-        <p className="xs muted">
-          Photo Studio can draft this from the photos once the <Link to="/settings/local">free image AI</Link> is set up.
-        </p>
+        null
       )}
 
       {draft && Object.keys(draft).length > 0 && (
@@ -161,13 +219,16 @@ function ProfileCard({ person }: { person: Person }) {
       </div>
       <datalist id="build-suggestions">{BUILD_SUGGESTIONS.map((b) => <option key={b} value={b} />)}</datalist>
 
-      <div className="section-label">In every prompt for {person.is_self ? 'you' : person.name}</div>
-      <div className="prompt-preview">{sentence || <span className="muted">Nothing yet. Fill in a few fields above.</span>}</div>
-      {error && <ErrorText>{error}</ErrorText>}
       <div className="btn-row" style={{ justifyContent: 'space-between' }}>
-        <Button variant="primary" busy={busy === 'save'} disabled={!dirty} onClick={() => save()}>Save profile</Button>
+        <div className="btn-row">
+          <Button variant="primary" busy={busy === 'save'} disabled={!dirty} onClick={() => save()}>Save profile</Button>
+          <Button variant="quiet" onClick={() => { setP(person.profile ?? {}); setEditing(false); }}>Close</Button>
+        </div>
         {!person.is_self && <Button variant="quiet" size="small" onClick={() => setRemove(true)}>Remove {person.name}</Button>}
       </div>
+        </>
+      )}
+      {error && <ErrorText>{error}</ErrorText>}
       {remove && (
         <Confirm
           title={`Remove ${person.name}?`}

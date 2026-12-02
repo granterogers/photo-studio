@@ -11,6 +11,7 @@ import * as trash from '../finished/trash';
 import { planRequest } from '../generation/builder';
 import * as jobs from '../generation/jobs';
 import { badRequest, notFound } from '../lib/errors';
+import { autoProfile } from '../library/autoProfile';
 import * as galleries from '../library/galleries';
 import * as people from '../library/people';
 import * as library from '../library/service';
@@ -114,6 +115,12 @@ export async function apiRoutes(app: FastifyInstance) {
   app.get('/api/people/:id/learn', async (req) => people.trainingPlan(params(req).id));
   app.post('/api/people/:id/learn', async (req) => ({ model: await people.startTraining(params(req).id, { steps: body(req).steps }) }));
   app.post('/api/people/:id/describe', async (req) => people.requestDescribe(params(req).id));
+  // "Write it from the photos": describe the person with an online engine (a small paid call, only when
+  // pressed). Waits for the answer.
+  app.post('/api/people/:id/auto-profile', async (req) => {
+    await autoProfile(params(req).id);
+    return { person: (await people.listPeople()).find((p) => p.id === params(req).id) ?? null };
+  });
   app.post('/api/models/:id/cancel', async (req) => ({ model: await people.cancelTraining(params(req).id) }));
   app.post('/api/models/:id/resume', async (req) => ({ model: await people.resumeTraining(params(req).id) }));
   app.post('/api/models/:id/use', async (req) => ({ model: await people.useModel(params(req).id) }));

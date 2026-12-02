@@ -1,6 +1,6 @@
 // Runs Photo Studio's background parts on this computer: an embedded Postgres, the API server and the
 // generation worker. No Electron imports, so it can also be exercised with plain Node.
-import { execFile, fork, type ChildProcess } from 'node:child_process';
+import { fork, spawn as spawnProcess, type ChildProcess } from 'node:child_process';
 import { createWriteStream, existsSync, mkdirSync, readdirSync, rmdirSync, type WriteStream } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
@@ -19,7 +19,8 @@ export interface BackendOptions {
   /** Preferred app port (stable, so bookmarks keep working). */
   port: number;
   /** The folder the Windows app runs from; set only when it can update itself. */
-  installDir?: string | null;
+  /** The single-file Photo Studio.exe, which updates replace (none in development). */
+  launcher?: string | null;
   /** Where to look for updates ('off' to never look). */
   updateFeed?: string;
   /** Reports each start-up step (shown on the splash window and written to startup.log). */
@@ -105,14 +106,36 @@ export async function startBackend(o: BackendOptions): Promise<Backend> {
   // refuses to run as an administrator) and shuts down cleanly instead of being killed.
   const dbPort = await freePort();
   const { pg_ctl } = await postgresBinaries();
+  // Done when pg_ctl exits, not when its output closes: the database it starts inherits that output and
+  // keeps it open, so waiting for it to close cost every start a full timeout (90 seconds).
   const ctl = (args: string[], timeoutMs = 90_000) =>
-    new Promise<{ ok: boolean; out: string }>((resolve) =>
-      execFile(pg_ctl, args, { windowsHide: true, timeout: timeoutMs, env: { ...process.env, LC_MESSAGES: 'C' } }, (err, stdout, stderr) => {
-        const out = `${stdout}${stderr}`.trim();
-        dbLog.write(`${stamp()} pg_ctl ${args[0]}: ${err ? 'failed' : 'ok'} ${out}\n`);
-        resolve({ ok: !err, out });
-      }),
-    );
+    new Promise<{ ok: boolean; out: string }>((resolve) => {
+      const child = spawnProcess(pg_ctl, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, LC_MESSAGES: 'C' } });
+      let out = '';
+      child.stdout!.on('data', (c) => (out += c));
+      child.stderr!.on('data', (c) => (out += c));
+      let settled = false;
+      const finish = (ok: boolean, why = '') => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        // Let go of the output: the database may hold it open for as long as it runs.
+        setTimeout(() => {
+          child.stdout?.destroy();
+          child.stderr?.destroy();
+        }, 200).unref();
+        const text = `${out}${why}`.trim();
+        dbLog.write(`${stamp()} pg_ctl ${args[0]}: ${ok ? 'ok' : 'failed'} ${text}\n`);
+        resolve({ ok, out: text });
+      };
+      const timer = setTimeout(() => {
+        child.kill();
+        finish(false, ' (timed out)');
+      }, timeoutMs);
+      child.on('error', (e) => finish(false, ` ${e.message}`));
+      // A moment for its last lines to arrive.
+      child.on('exit', (code) => setTimeout(() => finish(code === 0, code === 0 ? '' : ` (exit code ${code})`), 100));
+    });
   const stepTo = o.onStep ?? (() => {});
   if (!existsSync(join(d.database, 'PG_VERSION'))) {
     stepTo('database', 'Creating your database (first start only)');
@@ -169,7 +192,7 @@ export async function startBackend(o: BackendOptions): Promise<Backend> {
     LOCAL_AI_DIR: d.localAi,
     LOCAL_AI_RUNTIME: process.env.PHOTO_STUDIO_LOCAL_AI === 'fake' ? 'fake' : 'auto',
     UPDATE_DIR: d.updates,
-    APP_INSTALL_DIR: o.installDir ?? '',
+    APP_LAUNCHER: o.launcher ?? '',
     ...(o.updateFeed ? { UPDATE_FEED: o.updateFeed } : {}),
     MIGRATIONS_DIR: join(o.appDir, 'dist', 'migrations'),
     ENABLE_STUB_ENGINES: process.env.PHOTO_STUDIO_STUB_ENGINES === '1' ? '1' : '0',

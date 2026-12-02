@@ -18,11 +18,11 @@ earlier decision was reversed, the entry says so.
 3. **Only runs when you open it.** No "start with Windows", no background service (updates: see 39–41).
    Closing the window or browser tab doesn't stop it (a generation can take minutes and quitting mid-request would leave it
    **Status unknown**); the tray icon's **Quit** stops everything and asks first if anything is in flight.
-4. **No installer**: a plain folder (`electron-builder` `dir` target) that can live anywhere and is never
-   written to. Data lives in `%LOCALAPPDATA%\Photo Studio` (local, not roaming: the library can be large),
-   so updating is replacing the folder.
+4. **No installer, one file** (since 1.4; see 44): Photo Studio.exe, with everything it keeps in a
+   **Photo Studio Data** folder next to it. (Before: a plain folder of program files, with data in
+   `%LOCALAPPDATA%\Photo Studio`.)
 5. **Not code-signed**: a certificate costs money every year, so Windows SmartScreen may ask once
-   ("More info → Run anyway"). Unblocking the ZIP before extracting avoids it. Builds come only from this
+   ("More info → Run anyway"). Builds come only from this
    repository's GitHub Actions.
 
 ## Privacy and access
@@ -125,12 +125,11 @@ earlier decision was reversed, the entry says so.
 39. **Every merge to main is a release**, numbered major.minor.<Windows build number>, so the user never
     publishes by hand and versions only go up. Manual tags still work.
 40. **The server checks and downloads; the Windows app installs.** The server (which the web page talks to)
-    asks GitHub's latest-release API hourly and on request, downloads the ZIP to the data folder and checks
-    it contains Photo Studio.exe. Installing needs the app's own process to quit, so the server asks its
-    parent over the IPC channel. The app then hands over to `apply-update.ps1`, which reuses `install.ps1`
-    (already tested on Windows) to swap the folder in place, keeping the old one until the new one is in.
-    No auto-updater framework: the app ships as a plain folder, and this keeps one code path for install
-    and update.
+    asks GitHub's latest-release API hourly and on request, downloads Photo-Studio.exe to the data folder
+    and checks it's a Windows program carrying Photo Studio's name. Installing needs the app's own process
+    to quit, so the server asks its parent over the IPC channel; the app then swaps the new exe in place of
+    the old one (keeping the old one until the new one is in) and starts it. No auto-updater framework.
+    (Until 1.4.36 the app was a folder and `apply-update.ps1` swapped the folder; see 44.)
 41. **Updates install only when the user says so** (Update and restart, or Quit), never in the middle of
     making images, learning or setting up the local AI. Data lives outside the app folder, so an update
     can't touch it.
@@ -141,3 +140,30 @@ earlier decision was reversed, the entry says so.
     `http://localhost:<port>`, the exact page a browser gets, so there is one interface and nothing to keep
     in step. The browser keeps working. The window is sandboxed (no Node in the page); other sites open in
     the default browser. Closing the window leaves it running in the tray, as closing the tab did.
+44. **One file, with the data beside it.** You asked for a single exe you download, with your photos next
+    to it. Photo Studio.exe is a small NSIS launcher (`desktop/launcher.nsi`) carrying the app folder,
+    LZMA-compressed. Electron with Postgres, the server, worker and sharp can't run from inside one file,
+    so the launcher unpacks the app into `Photo Studio Data\program\<version>` the first time each version
+    starts (about a minute, with a progress window) and afterwards starts it straight away with no window
+    of its own. electron-builder's "portable" target was rejected: it unpacks to a temp folder on every
+    start. Data lives in `Photo Studio Data` beside the exe, so the two move together.
+    - **Moving from the old place**: the first single-file start moves `%LOCALAPPDATA%\Photo Studio` into
+      the new folder (a rename on the same drive; a copy to another drive), database first so a still-running
+      older Photo Studio is noticed before anything moves, and settings last so an interrupted move carries on.
+      Learned models (stored with full paths) and the private Python's `pyvenv.cfg` are repointed.
+    - **Poor places**: the first start warns before using a OneDrive-synced folder (it would upload
+      gigabytes and can damage a database in use), Downloads or the Desktop, and refuses a folder it can't
+      write to (Program Files).
+    - **Folder versions update into the single file**: each release also carries a ZIP holding just
+      Photo Studio.exe, because v1.4.36 and before can only install a ZIP. Their own update scripts
+      (kept in `tests/fixtures/legacy-update` and tested in CI) swap their folder for one holding the exe,
+      which then moves the data. The ZIP can be dropped once no folder versions are left.
+45. **The profile is written from the photos at the press of a button.** Typing a description of yourself
+    is exactly the manual work the studio should do, but it's a paid call, so it waits for **Write it from
+    the photos** (an automatic version was tried and reversed: no silent spending). The server describes
+    the person from up to six approved photos (768 px, "low detail") with Google if there's a key (its free
+    tier costs nothing, though Google may use free-tier inputs to improve its products), else OpenAI (about
+    a cent). Recorded in Spend as an estimate, within the monthly cap; never overwrites a typed field. The
+    free on-this-PC AI can still draft it. Text models change faster than image models, so it tries the
+    newest first and falls back (`gemini-flash-latest`, `gemini-2.5-flash`; `gpt-5-mini`, `gpt-4.1-mini`,
+    `gpt-4o-mini`).

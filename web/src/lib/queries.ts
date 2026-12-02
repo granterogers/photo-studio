@@ -145,6 +145,10 @@ export interface Person {
   body_count: number;
   active_count: number;
   models: PersonalModel[];
+  /** Filling the profile in from photos: how it went. */
+  profile_auto: { status?: 'running' | 'done' | 'failed' | 'skipped'; at?: string; provider?: string; photos?: number; cost?: number; error?: string; filled?: number };
+  /** The online engine that can fill profiles in (null: no OpenAI or Google key). */
+  auto_profile_provider: string | null;
 }
 
 export interface LocalAiStatus {
@@ -170,7 +174,8 @@ export const usePeople = () =>
   useQuery({
     queryKey: ['people'],
     queryFn: async () => (await get<{ people: Person[] }>('/api/people')).people,
-    refetchInterval: (q) => (q.state.data?.some((p) => p.models.some((m) => m.status === 'queued' || m.status === 'training')) ? 3000 : false),
+    refetchInterval: (q) =>
+      q.state.data?.some((p) => p.profile_auto?.status === 'running' || p.models.some((m) => m.status === 'queued' || m.status === 'training')) ? 3000 : false,
   });
 
 export interface UpdateState {

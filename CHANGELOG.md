@@ -6,6 +6,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Write the face-and-body profile from your photos, with one button.** In People, **Write it from the
+  photos** describes you from up to six approved photos (hair, build, age and so on) with your Google key
+  (free on Google's free tier) or OpenAI key (about 1¢, in Spend, within your monthly cap). Nothing runs
+  until you press it. It fills in only empty fields, so anything you typed stays. The form itself is
+  tucked away under **Change it yourself (optional)**: images are made from your photos either way.
 - **Its own window.** Photo Studio.exe now opens the studio in an app window instead of your browser. It
   remembers its size and place, has a dark title bar, and opening Photo Studio again brings it to the
   front. Closing it keeps Photo Studio running in the tray (as closing the browser tab did); quit from the
@@ -20,6 +25,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
   "Awaiting review" is now "Not checked yet".
 
 ### Changed
+- **One file: Photo Studio.exe.** Download one exe, put it in a folder of its own and double-click it.
+  Your photos, database and settings go in a **Photo Studio Data** folder next to it (keep the two
+  together). The first start of each version takes about a minute while it unpacks itself; after that it
+  starts straight away. It warns before using a OneDrive-synced folder, Downloads or the Desktop.
+  - **Coming from an earlier version**: **Settings → Updates → Update and restart** turns the old Photo
+    Studio folder into just Photo Studio.exe, and the first start moves everything from
+    `%LOCALAPPDATA%\Photo Studio` next to it (instant on the same drive). Learned models keep working.
+  - Updates now replace Photo Studio.exe (no PowerShell any more). The one-line install downloads the exe
+    and tidies up an old Photo Studio folder.
 - **No more choosing a primary photo.** Saying yes to a photo now also makes it available for making
   images (up to 16 per person), and every portrait shot picks its own reference photos when it's made, so
   a gallery never stops to ask for one. Photos approved before this update are switched on automatically.
@@ -30,6 +44,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
   After 40 seconds it explains that the first start after an update can be slow; after 2 minutes it offers
   **Open log folder**. Every start writes `logs\startup.log` with how long each step took. The database
   connection now gives up after 30 seconds instead of waiting forever.
+
+### Fixed
+- **Starting is about 90 seconds quicker.** Photo Studio waited for the database launcher's output to
+  close, which on Windows only happened when a 90-second timeout ran out, so every start sat on "Starting
+  the database". It now carries on as soon as the database is up.
 
 ## [1.4.0] - 2026-12-02
 

@@ -53,7 +53,10 @@ export function cleanProfile(input: unknown): PersonProfile {
  */
 export function profileSentence(p: PersonProfile): string {
   if (!PROFILE_FIELDS.some((f) => p[f.id])) return '';
-  const who = [p.gender || 'person', p.age, p.height ? `${p.height} tall` : '', p.build].filter(Boolean).join(', ');
+  // "about 183 cm" → "about 183 cm tall"; "tall" or "average height" as they are; "average" → "average height".
+  const h = p.height?.trim();
+  const height = !h ? '' : /\d/.test(h) ? `${h} tall` : /\b(tall|short|height|petite)\b/i.test(h) ? h : `${h} height`;
+  const who = [p.gender || 'person', p.age, height, p.build].filter(Boolean).join(', ');
   return [who, p.face, p.eyes, p.hair, p.facialHair, p.skin, p.posture, p.features].filter((x) => !!x && !!x.trim()).join('; ');
 }
 
