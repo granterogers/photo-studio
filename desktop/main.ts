@@ -4,10 +4,11 @@
 // quit cleanly. Nothing runs when you haven't started it.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { app, BrowserWindow, dialog, Menu, nativeImage, safeStorage, shell, Tray } from 'electron';
 import { dirsFor, startBackend, type Backend } from './backend';
+import { splashHtml, type StepId } from './splash';
 
 const PRODUCT = 'Photo Studio';
 const DEFAULT_PORT = 8080;
@@ -106,11 +107,30 @@ async function openStudio() {
   if (backend) await shell.openExternal(`http://localhost:${backend.port}/`);
 }
 
+/** Shows which start-up step Photo Studio is on, and how long each takes. */
 function showSplash() {
-  splash = new BrowserWindow({ width: 360, height: 200, frame: false, resizable: false, backgroundColor: '#262626', show: true, skipTaskbar: false, title: PRODUCT });
-  const html = `<html><body style="margin:0;display:grid;place-items:center;height:100vh;background:#262626;color:#e8e8e8;font:15px system-ui,sans-serif">
-    <div style="text-align:center"><div style="font-weight:600;font-size:18px;margin-bottom:8px">Photo Studio</div><div style="opacity:.7">Starting…</div></div></body></html>`;
-  void splash.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+  splash = new BrowserWindow({ width: 460, height: 300, frame: false, resizable: false, backgroundColor: '#262626', show: true, skipTaskbar: false, title: PRODUCT });
+  splash.webContents.on('will-navigate', (e, url) => {
+    e.preventDefault();
+    if (url === 'photostudio://open-logs') void shell.openPath(dirsFor(dataDir).logs);
+  });
+  void splash.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(splashHtml(app.getVersion()))}`);
+}
+
+const bootStarted = Date.now();
+/** Each start-up step goes to the splash and to logs\startup.log (with how long it took to get there). */
+function step(id: StepId, detail?: string) {
+  try {
+    mkdirSync(dirsFor(dataDir).logs, { recursive: true });
+    appendFileSync(join(dirsFor(dataDir).logs, 'startup.log'), `${new Date().toISOString()} +${((Date.now() - bootStarted) / 1000).toFixed(1)}s ${id}${detail ? `: ${detail}` : ''}\n`);
+  } catch {
+    /* logging must never stop start-up */
+  }
+  const w = splash;
+  if (!w || w.isDestroyed()) return;
+  const run = () => void w.webContents.executeJavaScript(`window.update && update(${JSON.stringify(id)}, ${JSON.stringify(detail ?? '')})`).catch(() => {});
+  if (w.webContents.isLoading()) w.webContents.once('did-finish-load', run);
+  else run();
 }
 
 async function quit(opts: { restart?: boolean } = {}) {
@@ -196,10 +216,11 @@ function buildTray() {
 }
 
 async function boot() {
+  if (!smokeTest) showSplash();
+  step('database', `Photo Studio ${app.getVersion()} starting`);
   const settings = await loadSettings();
   // Photo Studio only runs when you start it. (Earlier test builds offered "start with Windows"; undo that.)
   if (process.platform === 'win32' && app.getLoginItemSettings().openAtLogin) app.setLoginItemSettings({ openAtLogin: false });
-  if (!smokeTest) showSplash();
   try {
     backend = await startBackend({
       dataDir,
@@ -211,10 +232,12 @@ async function boot() {
       installDir,
       // The self-test must never download anything.
       updateFeed: smokeTest ? 'off' : undefined,
+      onStep: step,
     });
     backend.onServerMessage(onServerMessage);
     if (backend.port !== settings.port) saveSettings({ port: backend.port });
   } catch (e) {
+    step('browser', `failed: ${(e as Error).message}`);
     splash?.destroy();
     if (smokeTest) {
       console.error(`SMOKE FAIL: ${(e as Error).message}`);
@@ -247,9 +270,11 @@ async function boot() {
   }
 
   buildTray();
+  step('browser');
+  await openStudio();
+  step('browser', `ready after ${((Date.now() - bootStarted) / 1000).toFixed(1)}s`);
   splash?.destroy();
   splash = null;
-  await openStudio();
   const s = JSON.parse(readFileSync(settingsFile, 'utf8')) as Settings;
   if (!s.trayHintShown && tray) {
     tray.displayBalloon({

@@ -22,6 +22,8 @@ export interface BackendOptions {
   installDir?: string | null;
   /** Where to look for updates ('off' to never look). */
   updateFeed?: string;
+  /** Reports each start-up step (shown on the splash window and written to startup.log). */
+  onStep?: (step: 'database' | 'server' | 'worker', detail?: string) => void;
 }
 
 export interface Backend {
@@ -111,7 +113,9 @@ export async function startBackend(o: BackendOptions): Promise<Backend> {
         resolve({ ok: !err, out });
       }),
     );
+  const stepTo = o.onStep ?? (() => {});
   if (!existsSync(join(d.database, 'PG_VERSION'))) {
+    stepTo('database', 'Creating your database (first start only)');
     if (existsSync(d.database)) {
       // Left over from a first start that failed part-way. Only ever remove it when it is empty.
       if (readdirSync(d.database).length) {
@@ -132,12 +136,16 @@ export async function startBackend(o: BackendOptions): Promise<Backend> {
     await init.initialise();
   }
   // A database left running by an earlier session that ended abruptly: stop it cleanly first.
-  if (existsSync(join(d.database, 'postmaster.pid'))) await ctl(['stop', '-D', d.database, '-m', 'fast', '-w', '-t', '60']);
+  if (existsSync(join(d.database, 'postmaster.pid'))) {
+    stepTo('database', 'Tidying up after Photo Studio was last closed unexpectedly');
+    await ctl(['stop', '-D', d.database, '-m', 'fast', '-w', '-t', '60']);
+  }
+  stepTo('database', 'Starting it');
   const started = await ctl(['start', '-D', d.database, '-w', '-t', '60', '-l', join(d.logs, 'postgres.log'), '-o', `-p ${dbPort} -c listen_addresses=127.0.0.1`]);
   if (!started.ok) throw new Error(`The database didn't start. ${started.out.split('\n').slice(-2).join(' ')}`);
   const pgServer = { stop: () => ctl(['stop', '-D', d.database, '-m', 'fast', '-w', '-t', '60']) };
   const adminUrl = `postgresql://postgres:${encodeURIComponent(o.dbPassword)}@127.0.0.1:${dbPort}/postgres`;
-  const admin = new pg.Client({ connectionString: adminUrl });
+  const admin = new pg.Client({ connectionString: adminUrl, connectionTimeoutMillis: 30_000 });
   await admin.connect();
   const exists = await admin.query(`select 1 from pg_database where datname = 'photo_studio'`);
   if (!exists.rowCount) await admin.query('create database photo_studio');
@@ -174,6 +182,7 @@ export async function startBackend(o: BackendOptions): Promise<Backend> {
     child.stderr?.pipe(out);
     return child;
   };
+  stepTo('server');
   const server = spawn('server.js', 'server');
   const url = `http://127.0.0.1:${port}`;
   try {
@@ -183,6 +192,7 @@ export async function startBackend(o: BackendOptions): Promise<Backend> {
     await pgServer.stop().catch(() => {});
     throw e;
   }
+  stepTo('worker');
   const worker = spawn('worker.js', 'worker');
 
   return {
