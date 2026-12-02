@@ -202,8 +202,9 @@ test('people and the free image AI on this PC', async ({ page }) => {
   for (const [i, id] of photos.entries()) await api('PATCH', `/api/photos/${id}`, { tags: [i < 5 ? 'close-up' : i < 9 ? 'half-body' : 'full-body'] });
   await shoot(page, '21-settings-local', '/settings/local', undefined, [390, 1440]);
   await shoot(page, '22-people-start', '/people', undefined, [390, 1440]);
-  // With an OpenAI key the profile writes itself from the photos (simulated here: nothing is sent).
+  // With an OpenAI key, "Write it from the photos" (simulated here: nothing is sent).
   await api('POST', '/api/keys/openai', { key: 'sk-placeholder-for-screenshots' });
+  await shoot(page, '22a-people-write-button', '/people', undefined, [1440]);
   await api('POST', '/api/people/00000000-0000-4000-8000-000000000001/auto-profile');
   await shoot(page, '22b-people-auto-profile', '/people', undefined, [390, 1440]);
   await api('DELETE', '/api/keys/openai');

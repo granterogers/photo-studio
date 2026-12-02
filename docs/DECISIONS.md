@@ -158,11 +158,12 @@ earlier decision was reversed, the entry says so.
       Photo Studio.exe, because v1.4.36 and before can only install a ZIP. Their own update scripts
       (kept in `tests/fixtures/legacy-update` and tested in CI) swap their folder for one holding the exe,
       which then moves the data. The ZIP can be dropped once no folder versions are left.
-45. **The profile writes itself, and that's a small automatic spend.** Typing a description of yourself is
-    exactly the manual work the studio should do. With an OpenAI (else Google) key, the server describes
-    the person from up to six approved photos (768 px, "low detail") once they have 3 or more, a few
-    seconds after the last approval, and on start-up or when a key is added for anyone not done yet. It
-    costs about a cent and is the one paid call that doesn't wait for a button: it runs once per person,
-    is recorded in Spend as an estimate, respects the monthly cap, and never overwrites a field the person
-    typed. Text models change faster than image models, so it tries the newest first and falls back
-    (`gpt-5-mini`, `gpt-4.1-mini`, `gpt-4o-mini`; `gemini-flash-latest`, `gemini-2.5-flash`).
+45. **The profile is written from the photos at the press of a button.** Typing a description of yourself
+    is exactly the manual work the studio should do, but it's a paid call, so it waits for **Write it from
+    the photos** (an automatic version was tried and reversed: no silent spending). The server describes
+    the person from up to six approved photos (768 px, "low detail") with Google if there's a key (its free
+    tier costs nothing, though Google may use free-tier inputs to improve its products), else OpenAI (about
+    a cent). Recorded in Spend as an estimate, within the monthly cap; never overwrites a typed field. The
+    free on-this-PC AI can still draft it. Text models change faster than image models, so it tries the
+    newest first and falls back (`gemini-flash-latest`, `gemini-2.5-flash`; `gpt-5-mini`, `gpt-4.1-mini`,
+    `gpt-4o-mini`).

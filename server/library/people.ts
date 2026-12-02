@@ -21,8 +21,8 @@ export async function listPeople() {
     [SELF_PERSON_ID],
   );
   const models = await many(db(), `select * from studio.person_models where status <> 'cancelled' order by created_at desc`);
-  // Can profiles fill themselves in from photos? (An OpenAI or Google key.)
-  const reader = await maybe(db(), `select provider from studio.api_keys where provider in ('openai', 'gemini') order by provider desc limit 1`);
+  // Can "Write it from the photos" use an online engine? (A Google or OpenAI key; Google first.)
+  const reader = await maybe(db(), `select provider from studio.api_keys where provider in ('openai', 'gemini') order by provider asc limit 1`);
   return people.map((p) => ({
     ...p,
     auto_profile_provider: config().PROFILE_DESCRIBER === 'off' ? null : (reader?.provider ?? null),

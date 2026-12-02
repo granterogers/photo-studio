@@ -56,7 +56,7 @@
 | | |
 | --- | --- |
 | **Core photos** | Upload real photos (JPEG, PNG, HEIC), tag angle, expression and light, approve the ones that look like you, and choose up to 16 to use as references. |
-| **People & likeness** | A face-and-body profile (build, height, hair, features) that goes into every prompt. It writes itself from your approved photos (about 1¢ with your OpenAI or Google key); you can change it, but don't have to. **Learn** turns your approved photos into a personal model on this PC (free, a few hours). Add other people, each with their own photos and model. |
+| **People & likeness** | A face-and-body profile (build, height, hair, features) that goes into every prompt. Press **Write it from the photos** and Photo Studio writes it from your approved photos (free with a Google free-tier key, about 1¢ with OpenAI, or free on this PC with the local AI); you can also type it, but don't have to. **Learn** turns your approved photos into a personal model on this PC (free, a few hours). Add other people, each with their own photos and model. |
 | **Gallery from a prompt** | Paste one prompt and get a gallery. A numbered list makes one photo per item (name, tall/wide/square and "no people" are read from each); otherwise choose how many. The photos are made straight away (free engine) or after you see the cost (paid), and you browse them one at a time. |
 | **Galleries and shots** | A gallery is a shoot: one overall prompt (light, wardrobe, mood) and a list of shots, each with its own scene, framing, engine, quality and aspect ratio. Start from a template with eight ready-made shots. |
 | **Three kinds of shot** | *New scene* (you, somewhere new), *Edit a real photo* (change part of a real photo; the rest is copied back pixel for pixel and verified) and *No person* (backgrounds, details). |
@@ -147,8 +147,8 @@ Steps:
 
 1. Approve 15–30 photos: 5+ head-and-shoulders, and 5+ waist-up or full-body so it learns your build, not
    just your face. Tag them.
-2. Your face-and-body profile in **People** writes itself if you have an OpenAI or Google key. Without
-   one, open **Change it yourself** and press **Draft it from the photos** (free, on this PC).
+2. In **People**, press **Write it from the photos** (needs a Google or OpenAI key), or open **Change it
+   yourself** and press **Draft it from the photos** (free, on this PC).
 3. Press **Learn**. When it's done, Photo Studio tells you.
 
 The profile also goes to the online engines, which helps them with height and build.

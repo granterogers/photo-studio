@@ -11,7 +11,7 @@ import * as trash from '../finished/trash';
 import { planRequest } from '../generation/builder';
 import * as jobs from '../generation/jobs';
 import { badRequest, notFound } from '../lib/errors';
-import { autoProfile, autoProfileEveryone, scheduleAutoProfile } from '../library/autoProfile';
+import { autoProfile } from '../library/autoProfile';
 import * as galleries from '../library/galleries';
 import * as people from '../library/people';
 import * as library from '../library/service';
@@ -92,8 +92,6 @@ export async function apiRoutes(app: FastifyInstance) {
     if (b.status !== undefined) {
       if (!['approved', 'rejected', 'uploaded'].includes(b.status)) throw badRequest('STATUS', 'Unknown status.');
       p = await library.setStatus(id, b.status);
-      // Once they've finished saying yes to photos, the person's profile fills itself in.
-      if (b.status === 'approved' && p.person_id) scheduleAutoProfile(p.person_id);
     }
     if (b.active !== undefined) p = await library.setActive(id, !!b.active);
     if (b.tags !== undefined) p = await library.setTags(id, Array.isArray(b.tags) ? b.tags : []);
@@ -117,9 +115,10 @@ export async function apiRoutes(app: FastifyInstance) {
   app.get('/api/people/:id/learn', async (req) => people.trainingPlan(params(req).id));
   app.post('/api/people/:id/learn', async (req) => ({ model: await people.startTraining(params(req).id, { steps: body(req).steps }) }));
   app.post('/api/people/:id/describe', async (req) => people.requestDescribe(params(req).id));
-  // Fill in (again) from the photos with an online engine, now. Waits for the answer.
+  // "Write it from the photos": describe the person with an online engine (a small paid call, only when
+  // pressed). Waits for the answer.
   app.post('/api/people/:id/auto-profile', async (req) => {
-    await autoProfile(params(req).id, { force: true });
+    await autoProfile(params(req).id);
     return { person: (await people.listPeople()).find((p) => p.id === params(req).id) ?? null };
   });
   app.post('/api/models/:id/cancel', async (req) => ({ model: await people.cancelTraining(params(req).id) }));
@@ -362,10 +361,7 @@ export async function apiRoutes(app: FastifyInstance) {
     if (!PROVIDERS.some((p) => p.id === provider)) throw notFound();
     const b = body(req);
     const key = b.fileContent !== undefined ? settings.parseKeyFile(provider, String(b.fileContent)) : String(b.key ?? '');
-    const keys = await settings.saveKey(provider, key);
-    // A key that can read photos: describe anyone not described yet.
-    void autoProfileEveryone().catch(() => {});
-    return { keys };
+    return { keys: await settings.saveKey(provider, key) };
   });
   app.delete('/api/keys/:provider', async (req) => ({ keys: await settings.deleteKey(params(req).provider as ProviderId) }));
   app.post('/api/keys/:provider/test', async (req) => {

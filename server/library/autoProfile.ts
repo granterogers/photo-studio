@@ -1,8 +1,8 @@
-// Fills in a person's face-and-body profile from their approved photos, by itself: nobody should have to
-// type "short dark-brown hair" into a form. It uses an online engine the user already has a key for
-// (OpenAI, else Google), once per person, a few seconds after they finish approving photos. It costs about
-// a cent, which goes into Spend like everything else, and it respects the monthly cap. Fields the person
-// typed themselves are never overwritten.
+// Writes a person's face-and-body profile from their approved photos, so nobody has to type "short
+// dark-brown hair" into a form. Only when the "Write it from the photos" button is pressed: it uses an
+// online engine the user already has a key for (Google first, which can be free, else OpenAI) and costs
+// about a cent at most, which goes into Spend like everything else, within the monthly cap. Fields the
+// person typed themselves are never overwritten.
 import sharp from 'sharp';
 import { cleanProfile, type PersonProfile } from '../../shared/people';
 import type { ProviderId } from '../../shared/constants';
@@ -17,7 +17,6 @@ import { describePhotos } from './people';
 export const MIN_PHOTOS = 3;
 /** What one description costs at most (a handful of small images and a short answer). */
 const ESTIMATE_USD = 0.02;
-const RETRY_AFTER_MS = 60 * 60_000;
 
 const PROMPT =
   'These are photos of the same person, for a photographer who will make new photos of them and must get ' +
@@ -103,9 +102,9 @@ const fake: Describer = async () => ({
   usage: {},
 });
 
-/** The provider to use: the first one with a key that can read photos. */
+/** The provider to use: Google (its free tier costs nothing), else OpenAI. */
 async function pickProvider(): Promise<{ provider: ProviderId; key: string; describe: Describer } | null> {
-  for (const provider of ['openai', 'gemini'] as const) {
+  for (const provider of ['gemini', 'openai'] as const) {
     const key = await getKey(provider);
     if (key) return { provider, key, describe: config().PROFILE_DESCRIBER === 'fake' ? fake : provider === 'openai' ? openai : gemini };
   }
@@ -121,21 +120,11 @@ async function underCap() {
 
 const running = new Set<string>();
 
-/**
- * Describes `personId` from their photos and fills in the empty fields of their profile.
- * `force` re-runs it (the "Fill in again" button); otherwise it runs once per person.
- */
-export async function autoProfile(personId: string, opts: { force?: boolean } = {}) {
+/** Describes `personId` from their photos and fills in the empty fields of their profile. */
+export async function autoProfile(personId: string) {
   if (config().PROFILE_DESCRIBER === 'off' || running.has(personId)) return null;
-  const person = await maybe(db(), 'select * from studio.people where id = $1 and deleted_at is null', [personId]);
+  const person = await maybe(db(), 'select id from studio.people where id = $1 and deleted_at is null', [personId]);
   if (!person) return null;
-  const state = person.profile_auto ?? {};
-  if (!opts.force) {
-    if (state.status === 'done') return null;
-    // (A run left "running" by a restart is stale after ten minutes.)
-    if (state.status === 'running' && Date.now() - new Date(state.at).getTime() < 10 * 60_000) return null;
-    if (state.status === 'failed' && Date.now() - new Date(state.at).getTime() < RETRY_AFTER_MS) return null;
-  }
   const photos = await describePhotos(personId);
   if (photos.length < MIN_PHOTOS) return null;
   const p = await pickProvider();
@@ -174,25 +163,4 @@ export async function autoProfile(personId: string, opts: { force?: boolean } = 
   } finally {
     running.delete(personId);
   }
-}
-
-const timers = new Map<string, NodeJS.Timeout>();
-
-/** After photos are approved: describe the person once they've stopped approving for a few seconds. */
-export function scheduleAutoProfile(personId: string, delayMs = 8000) {
-  if (config().PROFILE_DESCRIBER === 'off') return;
-  clearTimeout(timers.get(personId));
-  const t = setTimeout(() => {
-    timers.delete(personId);
-    void autoProfile(personId).catch(() => {});
-  }, delayMs);
-  t.unref();
-  timers.set(personId, t);
-}
-
-/** Everyone who hasn't been described yet (after an API key is added, and at start-up). */
-export async function autoProfileEveryone() {
-  if (config().PROFILE_DESCRIBER === 'off') return;
-  const people = await db().query(`select id from studio.people where deleted_at is null and coalesce(profile_auto->>'status', '') not in ('done')`);
-  for (const r of people.rows) await autoProfile(r.id).catch(() => {});
 }

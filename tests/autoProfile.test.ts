@@ -18,7 +18,7 @@ afterAll(() => {
   loadConfig();
 });
 
-describe('the face-and-body profile writes itself', () => {
+describe('"Write it from the photos"', () => {
   it('waits for an OpenAI or Google key and a few approved photos', async () => {
     await approvedActivePhotos(3);
     expect(await autoProfile(SELF_PERSON_ID)).toBeNull(); // no key
@@ -44,8 +44,7 @@ describe('the face-and-body profile writes itself', () => {
     const spend = (await db().query(`select engine_id, is_estimate, cost_usd from studio.spend_ledger`)).rows;
     expect(spend).toEqual([expect.objectContaining({ engine_id: 'openai-describe', is_estimate: true })]);
 
-    // Once only, unless asked again.
-    expect(await autoProfile(SELF_PERSON_ID)).toBeNull();
+    // Pressing it again writes it again (and costs again).
     const again = await api('POST', `/api/people/${SELF_PERSON_ID}/auto-profile`);
     expect(again.json.person.profile_auto.status).toBe('done');
     expect((await db().query(`select 1 from studio.spend_ledger`)).rowCount).toBe(2);

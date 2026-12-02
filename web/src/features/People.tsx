@@ -117,11 +117,11 @@ function ProfileCard({ person, editing, setEditing }: { person: Person; editing:
     <section className="card" aria-labelledby="profile-title">
       <div className="card-head">
         <h3 id="profile-title">Face and body profile</h3>
-        <span className="small muted">Fills itself in</span>
+        <span className="small muted">Optional</span>
       </div>
       <p className="small muted">
-        A short description of {person.is_self ? 'your' : `${person.name}'s`} face and build that goes with every image, so builds and features stay consistent. Photo Studio writes it from the approved
-        photos; there's nothing you need to do. Images are made from the photos either way.
+        A short description of {person.is_self ? 'your' : `${person.name}'s`} face and build that goes with every image, so builds and features stay consistent. Optional:
+        images are made from the photos either way. Press the button and Photo Studio writes it from the approved photos.
       </p>
       {!person.is_self && (
         <Field label="Name" htmlFor="person-name">
@@ -131,28 +131,32 @@ function ProfileCard({ person, editing, setEditing }: { person: Person; editing:
 
       <div className="auto-profile" role="status">
         {auto.status === 'running' || busy === 'auto' ? (
-          <span>Looking at {auto.photos ?? 'the'} photos of {who} and writing the description…</span>
+          <span>Looking at the photos of {who} and writing the description…</span>
         ) : auto.status === 'done' ? (
           <span>
             Written from {auto.photos} photos by {providerName(auto.provider)}
             {auto.cost ? ` (about ${auto.cost < 0.01 ? '1¢' : `${Math.round(auto.cost * 100)}¢`}, in Spend)` : ''}.
           </span>
         ) : auto.status === 'failed' ? (
-          <span className="error-text">Couldn't write it automatically: {auto.error}</span>
+          <span className="error-text">Couldn't write it: {auto.error}</span>
         ) : auto.status === 'skipped' ? (
-          <span>Not written yet: {auto.error}</span>
+          <span>Not written: {auto.error}</span>
         ) : !person.auto_profile_provider ? (
           <span>
-            Writes itself once there's an OpenAI or Google key (<Link to="/settings/keys">Settings → API keys</Link>){s?.status === 'ready' ? ', or draft it with the free AI below' : ''}.
+            {s?.status === 'ready' ? 'Draft it free on this PC (Change it yourself, below), or add' : 'Add'} a Google or OpenAI key (
+            <Link to="/settings/keys">Settings → API keys</Link>) and Photo Studio can write it from the photos.
           </span>
         ) : person.approved_count < 3 ? (
-          <span>Writes itself once {person.is_self ? 'you have' : `${person.name} has`} 3 or more approved photos ({person.approved_count} so far).</span>
+          <span>Approve 3 or more photos of {who} and Photo Studio can write it from them ({person.approved_count} so far).</span>
         ) : (
-          <span>Writes itself in a moment.</span>
+          <span>
+            Photo Studio can write it from {Math.min(6, person.approved_count)} of the approved photos, with{' '}
+            {person.auto_profile_provider === 'gemini' ? 'Google (free on its free tier, otherwise under 1¢)' : 'OpenAI (about 1¢, shown in Spend)'}.
+          </span>
         )}
         {person.auto_profile_provider && person.approved_count >= 3 && auto.status !== 'running' && (
-          <Button size="small" variant="quiet" busy={busy === 'auto'} onClick={fillAgain}>
-            {auto.status === 'done' ? 'Write it again from the photos' : 'Write it now'}
+          <Button size="small" variant={auto.status === 'done' ? 'quiet' : 'primary'} icon="image" busy={busy === 'auto'} onClick={fillAgain}>
+            {auto.status === 'done' ? 'Write it again from the photos' : 'Write it from the photos'}
           </Button>
         )}
       </div>
