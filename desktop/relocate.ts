@@ -5,7 +5,7 @@
 // instant; a copy to another drive). The database goes first: if the older Photo Studio is still running
 // its database can't be moved, and nothing else is touched. settings.json goes last, so an interrupted
 // move simply carries on next time.
-import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** Left behind and not worth moving: the window's browser cache, old logs and old downloaded updates. */
@@ -19,6 +19,21 @@ export class OldAppRunning extends Error {
 
 export function needsMove(from: string, to: string) {
   return from.toLowerCase() !== to.toLowerCase() && existsSync(join(from, 'settings.json')) && !existsSync(join(to, 'settings.json'));
+}
+
+/**
+ * The keys in settings.json are locked with Windows' data protection through a key Electron keeps in
+ * "app\Local State". It must come along, and before Electron starts using its folder (that is, before the
+ * app is ready), or the moved settings can't be read. Copied, not moved: it is tiny, and the older Photo
+ * Studio may still be running.
+ */
+export function carryKey(from: string, to: string) {
+  const src = join(from, 'app', 'Local State');
+  const dest = join(to, 'app', 'Local State');
+  if (!existsSync(src) || existsSync(dest)) return false;
+  mkdirSync(join(to, 'app'), { recursive: true });
+  copyFileSync(src, dest);
+  return true;
 }
 
 const isEmptyDir = (p: string) => statSync(p).isDirectory() && readdirSync(p).length === 0;

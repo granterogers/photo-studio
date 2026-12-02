@@ -10,7 +10,7 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readF
 import { basename, dirname, join } from 'node:path';
 import { app, BrowserWindow, dialog, Menu, nativeImage, nativeTheme, safeStorage, screen, shell, Tray } from 'electron';
 import { dirsFor, startBackend, type Backend } from './backend';
-import { moveData, needsMove, OldAppRunning, removeLeftovers } from './relocate';
+import { carryKey, moveData, needsMove, OldAppRunning, removeLeftovers } from './relocate';
 import { splashHtml, type StepId } from './splash';
 
 const PRODUCT = 'Photo Studio';
@@ -30,6 +30,14 @@ const legacyDataDir =
   process.platform === 'win32' && process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, PRODUCT) : join(app.getPath('appData'), PRODUCT);
 const dataDir = process.env.PHOTO_STUDIO_DATA_DIR || (singleFile ? dirname(dirname(programDir)) : legacyDataDir);
 mkdirSync(dataDir, { recursive: true });
+// Moving from where older versions kept everything: the key that unlocks settings.json comes first.
+if (singleFile && !process.env.PHOTO_STUDIO_DATA_DIR && needsMove(legacyDataDir, dataDir)) {
+  try {
+    carryKey(legacyDataDir, dataDir);
+  } catch {
+    /* reported when the settings can't be read */
+  }
+}
 app.setPath('userData', join(dataDir, 'app'));
 app.setAppUserModelId('app.photostudio.desktop');
 
@@ -549,10 +557,18 @@ void waitForPrevious().then(() => {
       nativeTheme.themeSource = 'dark'; // a dark title bar, to match the studio
       return boot().catch((e: Error) => {
         logLine('startup.log', `start-up failed: ${e.stack ?? e.message}`);
+        splash?.destroy();
         if (smokeTest) {
           logLine('smoke.log', `SMOKE FAIL: ${e.message}`);
           app.exit(1);
+          return;
         }
+        void dialog
+          .showMessageBox({ type: 'error', title: PRODUCT, message: "Photo Studio couldn't start.", detail: `${e.message}\n\nThe log folder has the details.`, buttons: ['Open log folder', 'Close'] })
+          .then(async (r) => {
+            if (r.response === 0) await shell.openPath(dirsFor(dataDir).logs);
+            app.exit(1);
+          });
       });
     });
     // The self-test never waits forever: whatever happens, it ends with a failure after 4 minutes.

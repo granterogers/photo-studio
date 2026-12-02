@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { moveData, needsMove } from '../desktop/relocate';
+import { carryKey, moveData, needsMove } from '../desktop/relocate';
 import { config } from '../server/config';
 import { db } from '../server/db/pool';
 import { relinkModelFiles } from '../server/localai/service';
@@ -40,6 +40,21 @@ describe('moving the data next to the single-file Photo Studio.exe', () => {
     expect(existsSync(from)).toBe(false);
     expect(needsMove(from, to)).toBe(false);
     expect(steps).toEqual([]); // same drive: a rename, nothing to wait for
+  });
+
+  it("brings the key that unlocks the settings, before anything else", () => {
+    const root = mkdtempSync(join(tmpdir(), 'photo-studio-move-'));
+    const from = join(root, 'old');
+    const to = join(root, 'new');
+    put(join(from, 'settings.json'));
+    put(join(from, 'app', 'Local State'), '{"os_crypt":{"encrypted_key":"old"}}');
+    expect(carryKey(from, to)).toBe(true);
+    expect(readFileSync(join(to, 'app', 'Local State'), 'utf8')).toContain('"old"');
+    expect(existsSync(join(from, 'app', 'Local State'))).toBe(true); // copied: the older app may still be running
+    // Never replaces one that's there.
+    put(join(to, 'app', 'Local State'), 'new');
+    expect(carryKey(from, to)).toBe(false);
+    expect(readFileSync(join(to, 'app', 'Local State'), 'utf8')).toBe('new');
   });
 
   it('never overwrites anything already in the new folder', () => {

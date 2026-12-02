@@ -118,7 +118,7 @@ jobs:
           $fakeLocal = Join-Path $env:RUNNER_TEMP 'fake LocalAppData'
           $oldData = Join-Path $fakeLocal 'Photo Studio'
           New-Item -ItemType Directory -Force (Join-Path $oldData 'logs') | Out-Null
-          foreach ($n in 'database', 'library', 'uploads', 'settings.json') { Move-Item (Join-Path $data $n) $oldData }
+          foreach ($n in 'app', 'database', 'library', 'uploads', 'settings.json') { Move-Item (Join-Path $data $n) $oldData }
           $env:LOCALAPPDATA = $fakeLocal
           try { Start-Test 'start with the data in the old place' } finally { $env:LOCALAPPDATA = $realLocal }
           if (-not (Test-Path (Join-Path $data 'database\PG_VERSION'))) { throw 'The database was not moved next to the exe' }
