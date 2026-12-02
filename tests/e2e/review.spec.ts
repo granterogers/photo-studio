@@ -173,6 +173,7 @@ test('acceptance 3: style suggestions replace each other, edits survive, and the
   await page.goto('/library');
   await page.getByRole('button', { name: 'New gallery' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'New gallery' });
+  await dialog.getByRole('button', { name: 'Shot by shot' }).click();
   const prompt = dialog.getByLabel('Gallery prompt');
   await expect(prompt).not.toHaveValue('');
   await dialog.getByLabel('Name').fill('Website — Spring');
@@ -195,6 +196,7 @@ test('acceptance 3: style suggestions replace each other, edits survive, and the
   const p2 = await other.newPage();
   await p2.goto('/library');
   await p2.getByRole('button', { name: 'New gallery' }).first().click();
+  await p2.getByRole('dialog', { name: 'New gallery' }).getByRole('button', { name: 'Shot by shot' }).click();
   await expect(p2.getByRole('dialog', { name: 'New gallery' }).getByLabel('Gallery prompt')).toHaveValue(withSecond);
   await p2.close();
 

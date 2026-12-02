@@ -1,5 +1,6 @@
 import { DEFAULT_GALLERY_PROMPT, DEFAULT_SHOT_LIST, slugify } from '../../shared/constants';
 import { SELF_PERSON_ID, inferFraming } from '../../shared/people';
+import { planFromPrompt } from '../../shared/promptPlan';
 import { db, many, maybe, one, tx, type Queryable } from '../db/pool';
 import { allEngines, engineConfig, getEngine } from '../engines/registry';
 import { badRequest, fromDbError, notFound } from '../lib/errors';
@@ -48,7 +49,9 @@ export async function templatePrompt(template: string) {
   return g.prompt as string;
 }
 
-export async function createGallery(input: { name: string; prompt: string; template: string; defaultEngine: string }) {
+type StartShot = { name: string; prompt: string; kind: string; aspect: string; quality?: string; engine_id?: string; mode?: string; person_id?: string; framing?: string };
+
+export async function createGallery(input: { name: string; prompt: string; template: string; defaultEngine: string; shots?: StartShot[] }) {
   const name = (input.name ?? '').trim();
   if (!name) throw badRequest('NAME_REQUIRED', 'Give the gallery a name.');
   if (name.length > 120) throw badRequest('NAME_TOO_LONG', 'Keep the gallery name under 120 characters.');
@@ -56,8 +59,9 @@ export async function createGallery(input: { name: string; prompt: string; templ
     const slug = await uniqueGallerySlug(c, name);
     const g = await one(c, `insert into studio.galleries (name, slug, prompt) values ($1,$2,$3) returning *`, [name, slug, input.prompt ?? '']);
     // Starting shots. An existing-gallery template copies shot settings only: fresh shots, empty history.
-    let shots: { name: string; prompt: string; kind: string; aspect: string; quality?: string; engine_id?: string; mode?: string; person_id?: string; framing?: string }[] = [];
-    if (input.template === 'default') shots = DEFAULT_SHOT_LIST;
+    let shots: StartShot[] = [];
+    if (input.shots) shots = input.shots;
+    else if (input.template === 'default') shots = DEFAULT_SHOT_LIST;
     else if (input.template !== 'empty') {
       shots = await many(
         c,
@@ -80,6 +84,18 @@ export async function createGallery(input: { name: string; prompt: string; templ
     }
     return g;
   });
+}
+
+/** A gallery made from one pasted prompt: one shot per photo it asks for (see shared/promptPlan.ts). */
+export async function createFromPrompt(input: { text: string; count?: number; name?: string; engineId: string }) {
+  const text = String(input.text ?? '');
+  if (!text.trim()) throw badRequest('PROMPT_REQUIRED', 'Paste or write a prompt first.');
+  if (text.length > 20_000) throw badRequest('PROMPT_TOO_LONG', 'Keep the prompt under 20,000 characters.');
+  if (!allEngines().some((e) => e.id === input.engineId)) throw badRequest('ENGINE', 'Choose an engine that is available.');
+  const plan = planFromPrompt(text, Number(input.count) || 1);
+  if (!plan.shots.some((s) => s.prompt.trim()) && !plan.galleryPrompt) throw badRequest('PROMPT_REQUIRED', 'The prompt only had instructions, nothing to picture.');
+  const name = (input.name ?? '').trim() || plan.name;
+  return createGallery({ name: name.slice(0, 120), prompt: plan.galleryPrompt, template: 'empty', defaultEngine: input.engineId, shots: plan.shots });
 }
 
 async function defaultQuality(q: Queryable, engineId: string) {

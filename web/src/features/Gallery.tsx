@@ -1,16 +1,19 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { STYLE_SUGGESTIONS, applyStyle, currentStyle } from '../../../shared/constants';
 import { Button, Confirm, ErrorText, Icon, ImgBox, Status, errMsg, useToast } from '../components/ui';
 import { clientKey, del, downloadTicket, get, money, patch, post } from '../lib/api';
 import { useEngines, useGallery, useInvalidate, type Shot } from '../lib/queries';
 import { ShotEditor } from './ShotEditor';
+import { GalleryViewer, viewerPhotos } from './GalleryViewer';
 
 export const ratioOf = (aspect: string) => (aspect === 'portrait' ? 2 / 3 : aspect === 'landscape' ? 3 / 2 : 1);
 
 export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
-  const { id, shotId } = useParams();
+  const { id, shotId, photoId } = useParams();
   const g = useGallery(id);
+  const [search, setSearch] = useSearchParams();
+  const started = useRef(false);
   const nav = useNavigate();
   const inv = useInvalidate();
   const toast = useToast();
@@ -20,12 +23,35 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
   const [editingPrompt, setEditingPrompt] = useState(false);
   const [renaming, setRenaming] = useState(false);
 
+  // Just made from a prompt: start making the photos. Free engines start straight away; anything paid
+  // shows the estimate first (the same confirmation as "Generate all missing").
+  useEffect(() => {
+    if (search.get('make') !== '1' || !g.data || started.current) return;
+    started.current = true;
+    setSearch({}, { replace: true });
+    (async () => {
+      try {
+        const m = await get(`/api/galleries/${g.data!.gallery.id}/missing`);
+        const ok = m.shots.filter((x: any) => !x.errors.length);
+        if (ok.length && m.totalUsd === 0 && ok.length === m.shots.length) {
+          await post(`/api/galleries/${g.data!.gallery.id}/generate-missing`, { clientKey: clientKey(), confirm: true });
+          await inv(['gallery', g.data!.gallery.id], ['bootstrap']);
+          toast({ message: `Making ${ok.length} photo${ok.length === 1 ? '' : 's'}. They appear here as they're ready.` });
+        } else if (m.shots.length) setMissing(m);
+      } catch (e) {
+        toast({ message: errMsg(e), kind: 'error' });
+      }
+    })();
+  }, [search, g.data]);
+
   if (g.isError) return <div className="page"><ErrorText>{errMsg(g.error)}</ErrorText></div>;
   if (!g.data) return <div className="page"><div className="skeleton" style={{ height: 34, width: 320, marginBottom: 24 }} /><div className="grid">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="skeleton" style={{ aspectRatio: '2/3' }} />)}</div></div>;
 
   const { gallery, shots } = g.data;
   const selected = shots.find((s) => s.id === shotId) ?? null;
   const n = (st: string) => shots.filter((s) => s.status === st).length;
+  const photos = viewerPhotos(shots);
+  const making = shots.filter((s) => s.jobs.some((j) => ['queued', 'sending', 'generating'].includes(j.status))).length;
 
   return (
     <div className={`split ${selected ? 'with-panel' : ''}`}>
@@ -48,13 +74,18 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
               </h1>
             )}
             <p className="page-sub num">
-              {shots.length} shots · {n('approved')} approved · {n('pending')} to review{n('generating') ? ` · ${n('generating')} generating` : ''}
+              {shots.length} shots · {photos.length} photo{photos.length === 1 ? '' : 's'}{making ? ` · ${making} being made` : ''} · {n('approved')} approved · {n('pending')} to review{n('generating') ? ` · ${n('generating')} generating` : ''}
               {n('failed') ? ` · ${n('failed')} failed` : ''}
             </p>
           </div>
           <div className="btn-row">
+            {photos.length > 0 && (
+              <Button variant="primary" icon="image" onClick={() => nav(`/galleries/${gallery.id}/photos/${photos[0].id}`)}>
+                View photos
+              </Button>
+            )}
             <Button
-              variant="primary"
+              variant={photos.length ? 'default' : 'primary'}
               onClick={async () => {
                 try {
                   setMissing(await get(`/api/galleries/${gallery.id}/missing`));
@@ -88,7 +119,13 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
         ) : (
           <div className="grid" style={{ marginTop: 8 }}>
             {shots.map((s) => (
-              <ShotTile key={s.id} s={s} selected={s.id === shotId} onSelect={() => nav(s.id === shotId ? `/galleries/${gallery.id}` : `/galleries/${gallery.id}/shots/${s.id}`)} />
+              <ShotTile
+                key={s.id}
+                s={s}
+                selected={s.id === shotId}
+                onView={(cid) => nav(`/galleries/${gallery.id}/photos/${cid}`)}
+                onSelect={() => nav(s.id === shotId ? `/galleries/${gallery.id}` : `/galleries/${gallery.id}/shots/${s.id}`)}
+              />
             ))}
             <div className="tile">
               <AddShot galleryId={gallery.id} tile />
@@ -97,6 +134,7 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
         )}
       </div>
       {selected && <ShotEditor key={selected.id} shot={selected} gallery={gallery} onClose={() => nav(`/galleries/${gallery.id}`)} />}
+      {photoId && <GalleryViewer gallery={gallery} shots={shots} photoId={photoId} />}
 
       {missing && (
         <Confirm
@@ -234,7 +272,7 @@ export function heroCandidate(s: Shot) {
 /** Every tile shares one frame so rows line up; landscape and square shots sit inside it, uncropped. */
 const TILE_RATIO = 4 / 5;
 
-function ShotTile({ s, selected, onSelect }: { s: Shot; selected: boolean; onSelect: () => void }) {
+function ShotTile({ s, selected, onSelect, onView }: { s: Shot; selected: boolean; onSelect: () => void; onView: (candidateId: string) => void }) {
   const engines = useEngines();
   const label = (id: string) => engines.data?.find((e) => e.id === id)?.label ?? id;
   const hero = heroCandidate(s);
@@ -243,7 +281,12 @@ function ShotTile({ s, selected, onSelect }: { s: Shot; selected: boolean; onSel
   const unknown = s.jobs.find((j) => j.status === 'unknown');
   return (
     <div className="tile">
-      <button className={`tile-img ${selected ? 'selected' : ''}`} onClick={onSelect} aria-pressed={selected} aria-label={`${s.name}: ${s.status}`}>
+      <button
+        className={`tile-img ${selected ? 'selected' : ''}`}
+        onClick={() => (hero ? onView(hero.id) : onSelect())}
+        aria-pressed={selected}
+        aria-label={hero ? `View ${s.name}` : `${s.name}: ${s.status}`}
+      >
         <ImgBox src={hero?.url} alt="" ratio={TILE_RATIO} fit="contain">
           {!hero && (
             <div className="placeholder">
@@ -266,6 +309,7 @@ function ShotTile({ s, selected, onSelect }: { s: Shot; selected: boolean; onSel
       </button>
       <div className="tile-meta">
         <span className="tile-name">{s.name}</span>
+        <button className="link-btn small" onClick={onSelect} aria-label={`Edit ${s.name}`}>Edit</button>
       </div>
       <div className="tile-sub">
         <Status kind={s.status} />

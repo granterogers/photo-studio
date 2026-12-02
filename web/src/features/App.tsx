@@ -45,6 +45,7 @@ export function App() {
             <Route path="/library/:photoId" element={<LibraryPage />} />
             <Route path="/galleries/:id" element={<GalleryPage onNewGallery={() => setNewGallery(true)} />} />
             <Route path="/galleries/:id/shots/:shotId" element={<GalleryPage onNewGallery={() => setNewGallery(true)} />} />
+            <Route path="/galleries/:id/photos/:photoId" element={<GalleryPage onNewGallery={() => setNewGallery(true)} />} />
             <Route path="/people" element={<PeoplePage />} />
             <Route path="/people/:personId" element={<PeoplePage />} />
             <Route path="/finished" element={<FinishedPage />} />
