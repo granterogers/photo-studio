@@ -5,6 +5,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **Starting up shows what it's doing.** The start-up window lists each step (database, Photo Studio,
+  image worker, browser) with a tick when done, a spinner and timer on the current one, and a progress bar.
+  After 40 seconds it explains that the first start after an update can be slow; after 2 minutes it offers
+  **Open log folder**. Every start writes `logs\startup.log` with how long each step took. The database
+  connection now gives up after 30 seconds instead of waiting forever.
+
 ## [1.4.0] - 2026-12-02
 
 From this version on, every change merged into `main` is published automatically as v1.4.*N*, and Photo
