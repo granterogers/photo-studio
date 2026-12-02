@@ -1,7 +1,7 @@
 # Screenshot review
 
 How the screens were checked against [design-plan.md](design-plan.md) (§3.7 of the brief). Screenshots are
-made by `npm run screenshots` (Playwright, real password + authenticator sign-in, stub engines, placeholder
+made by `npm run screenshots` (Playwright, stub engines, placeholder
 images only) and saved in [`screenshots/`](screenshots/) as `<state>-<width>.png` at 390 × 844, 1440 × 900
 and 2560 × 1440.
 
@@ -9,14 +9,13 @@ and 2560 × 1440.
 
 | Screen | States |
 | --- | --- |
-| Sign-in | email + password, wrong password, two-step code |
 | Core photos | empty, populated with guidance, photo panel, low-resolution photo, **16 of 16 active limit reached**, phone menu drawer |
 | New gallery | template, edited prompt, style suggestion chosen, draft saved |
 | Gallery | approved / pending / generating / missing shots, generate all missing (estimate + confirm), **spending cap reached** |
 | Shot editor | "Will be sent" preview with labelled images and cost, **engine reference-limit error**, compare engines dialog with a flagged engine |
 | Likeness Loupe | side by side, flip to your photo, synchronized zoom, details panel, engine comparison grid |
 | Finished | grid by gallery with filters, panel with download / copy link / published state |
-| Settings | engines, API keys, likeness instruction, spending, storage & backup, trash, security |
+| Settings | engines, API keys, likeness instruction, spending, storage & backup, trash |
 
 ## Pass 1: what was wrong, and the fix
 

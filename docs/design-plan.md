@@ -240,7 +240,7 @@ API keys: per provider: Configured ••••1234 / Not set · [masked input] 
           [Save] · Test key (free) · Remove
 Likeness: editor (textarea) · Save new version · Version history list · Restore default
 Spending: Today / This month / In progress · per engine table · Monthly cap [$ ] Save
-Security: Allowed email (from environment) · MFA: Authenticator app ● On · Active sessions list ·
+Security (removed later, with sign-in): Allowed email (from environment) · MFA: Authenticator app ● On · Active sessions list ·
           [Sign out everywhere]
 Storage:  per-bucket bar (originals, working, candidates, finished, public-website) vs plan limit ·
           [Export workspace] · Restore instructions link
@@ -264,7 +264,7 @@ Switching template after editing → inline confirm: "Replace your edited prompt
 [Keep my edits] [Replace]".
 ```
 
-### 3.9 Sign in
+### 3.9 Sign in (removed in a later version: Photo Studio now has no sign-in and only answers on the PC it runs on)
 
 ```
             Photo Studio

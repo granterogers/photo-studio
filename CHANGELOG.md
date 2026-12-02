@@ -1,0 +1,50 @@
+# Changelog
+
+All notable changes to Photo Studio. The format follows [Keep a Changelog](https://keepachangelog.com/),
+and versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Changed
+- **Nothing to install.** Photo Studio is a folder: unzip it and double-click `Photo Studio.exe`. The
+  database, server and generation worker run in the background, and the studio opens in your browser.
+- **No sign-in.** No account, password or authenticator. Photo Studio only answers on your own PC, and
+  refuses other host names and requests from other websites.
+- **Runs only when you open it.** A tray icon by the clock opens the page, opens your images folder,
+  restores an export, shows logs and quits cleanly.
+- README, documentation and repository layout reorganised: engines in `docs/ENGINES.md`, decisions in
+  `docs/DECISIONS.md`, plus contributing, security and changelog files.
+
+### Added
+- **Restore from an export…** in the tray menu, so moving to a new PC needs no command line.
+- Windows build on every push: GitHub Actions builds the folder, starts it twice on a clean Windows
+  machine, and checks that nothing is left running.
+
+### Removed
+- Sign-in (password and authenticator app), Settings → Security, the Docker/server deployment and the
+  Supabase/Railway deployment.
+
+### Fixed
+- First start on Windows: Postgres's setup now creates its own database folder (it drops administrator
+  rights and couldn't take over a folder the app had made).
+- A damaged or non-ZIP export file now gives a plain error instead of a technical one.
+
+## [1.0.0] - 2026-12-01
+
+First complete version.
+
+### Added
+- Core photos: upload (JPEG, PNG, HEIC, kept byte for byte), tags, approval and up to 16 active references.
+- Galleries with a gallery prompt, style suggestions, templates and shots: new scene, edit a real photo
+  (protected area restored and verified pixel for pixel) and no person.
+- Engines: OpenAI GPT Image 2.6, Nano Banana Pro and 2.1, FLUX 3 Image and FLUX.2 [max], Seedream 5 Pro,
+  with per-engine model IDs, quality, concurrency, pricing and prompt adapters; a personal-model (LoRA)
+  slot.
+- Compare engines (two to five at once) and the Likeness Loupe: matched face scale, synchronized zoom,
+  flip, keyboard and swipe review, reject reasons.
+- Finished library with byte-identical downloads, ZIPs and links; workspace export and restore.
+- Spending estimates, a server-enforced monthly cap, a per-engine scorecard, and "Status unknown" handling
+  that never resends a paid request automatically.
+
+[Unreleased]: https://github.com/granterogers/photo-studio/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/granterogers/photo-studio/releases/tag/v1.0.0

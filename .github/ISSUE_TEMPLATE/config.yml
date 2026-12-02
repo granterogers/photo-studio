@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/granterogers/photo-studio/security/advisories/new
+    about: Please report security problems privately, not as a public issue.
+  - name: Read the FAQ first
+    url: https://github.com/granterogers/photo-studio#faq
+    about: Windows warnings, ports, "Status unknown" and other common questions.
