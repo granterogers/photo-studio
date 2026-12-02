@@ -2,7 +2,14 @@
 import { build } from 'esbuild';
 
 await build({
-  entryPoints: { server: 'server/index.ts', worker: 'worker/index.ts' },
+  entryPoints: {
+    server: 'server/index.ts',
+    worker: 'worker/index.ts',
+    // operational scripts, runnable in the deployed container without dev dependencies
+    migrate: 'scripts/migrate.ts',
+    'create-user': 'scripts/create-user.ts',
+    restore: 'scripts/restore.ts',
+  },
   outdir: 'dist',
   bundle: true,
   platform: 'node',
