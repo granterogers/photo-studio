@@ -7,7 +7,6 @@ await build({
     worker: 'worker/index.ts',
     // operational scripts, runnable in the deployed container without dev dependencies
     migrate: 'scripts/migrate.ts',
-    'create-user': 'scripts/create-user.ts',
     restore: 'scripts/restore.ts',
   },
   outdir: 'dist',

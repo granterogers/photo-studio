@@ -3,7 +3,6 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { ToastProvider } from './components/ui';
-import { AuthGate } from './features/AuthGate';
 import { App } from './features/App';
 import './styles.css';
 
@@ -23,9 +22,7 @@ createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={qc}>
       <ToastProvider>
         <BrowserRouter>
-          <AuthGate>
-            <App />
-          </AuthGate>
+          <App />
         </BrowserRouter>
       </ToastProvider>
     </QueryClientProvider>

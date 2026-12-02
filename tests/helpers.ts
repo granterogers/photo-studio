@@ -29,30 +29,8 @@ export async function reset() {
   Object.assign(stubControl, { delayMs: 0, failNext: null, hang: false });
 }
 
-/** A session token for the owner account (created on first use), at the given assurance level. */
-export async function token(opts: { aal?: 'aal1' | 'aal2'; expSec?: number } = {}) {
-  const { createHash, randomBytes } = await import('node:crypto');
-  await ensureAccount();
-  const t = randomBytes(32).toString('base64url');
-  await db().query(
-    `insert into studio.auth_sessions (token_hash, aal, expires_at) values ($1, $2, now() + make_interval(secs => $3))`,
-    [createHash('sha256').update(t).digest('hex'), opts.aal ?? 'aal2', opts.expSec ?? 3600],
-  );
-  return t;
-}
-
-export const OWNER_PASSWORD = 'correct horse battery staple';
-let accountReady = false;
-export async function ensureAccount() {
-  if (accountReady && (await db().query('select 1 from studio.auth_account')).rowCount) return;
-  const { setPassword } = await import('../server/auth/account');
-  await setPassword(OWNER_PASSWORD);
-  accountReady = true;
-}
-
-export async function api(method: string, url: string, payload?: unknown, tok?: string | null) {
-  const t = tok === null ? undefined : (tok ?? (await token()));
-  const headers: Record<string, string> = t ? { authorization: `Bearer ${t}` } : {};
+export async function api(method: string, url: string, payload?: unknown, headers: Record<string, string> = {}) {
+  headers = { ...headers };
   if (Buffer.isBuffer(payload)) headers['content-type'] = 'application/octet-stream';
   const res = await app!.inject({ method: method as any, url, payload: payload as any, headers });
   let json: any = null;
@@ -77,14 +55,13 @@ export async function upload(bytes: Buffer, filename = 'photo.jpg', source = 'up
   const s = await api('POST', '/api/uploads', { filename, size: bytes.length, source });
   if (s.status !== 200) throw new Error(JSON.stringify(s.json));
   const { uploadId, chunkSize, chunks } = s.json;
-  const t = await token();
   for (let i = 0; i < chunks; i++) {
     const part = bytes.subarray(i * chunkSize, (i + 1) * chunkSize);
     const r = await app!.inject({
       method: 'PUT',
       url: `/api/uploads/${uploadId}/chunks/${i}`,
       payload: part,
-      headers: { authorization: `Bearer ${t}`, 'content-type': 'application/octet-stream' },
+      headers: { 'content-type': 'application/octet-stream' },
     });
     if (r.statusCode !== 200) throw new Error(r.body);
   }

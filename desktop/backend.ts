@@ -16,11 +16,8 @@ export interface BackendOptions {
   execPath?: string;
   masterKey: string;
   dbPassword: string;
-  setupToken: string;
-  /** Preferred app port (stable, so a Tailscale address keeps working). */
+  /** Preferred app port (stable, so bookmarks keep working). */
   port: number;
-  /** Address the app is opened at, e.g. a Tailscale https://…ts.net address. Defaults to localhost. */
-  appUrl?: string;
 }
 
 export interface Backend {
@@ -145,13 +142,10 @@ export async function startBackend(o: BackendOptions): Promise<Backend> {
     NODE_ENV: 'production',
     HOST: '127.0.0.1',
     PORT: String(port),
-    APP_URL: o.appUrl || `http://localhost:${port}`,
+    APP_URL: `http://localhost:${port}`,
     DATABASE_URL: databaseUrl,
     DATABASE_SSL: '0',
     MASTER_KEY: o.masterKey,
-    SETUP_TOKEN: o.setupToken,
-    REQUIRE_MFA: '1',
-    ALLOWED_EMAIL: '',
     LOCAL_BLOB_DIR: d.library,
     UPLOAD_TMP_DIR: d.uploads,
     MIGRATIONS_DIR: join(o.appDir, 'dist', 'migrations'),

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../server/db/pool';
 import { blobs } from '../server/storage';
-import { api, approvedActivePhotos, drain, ensureAccount, galleryWithShot, key, OWNER_PASSWORD, reset, setup, token, upload } from './helpers';
+import { api, approvedActivePhotos, drain, galleryWithShot, key, reset, setup, upload } from './helpers';
 
 beforeAll(setup);
 beforeEach(reset);
@@ -39,7 +39,7 @@ describe('keys and secrets (acceptance 11)', () => {
       expect(status.json.keys.find((k: any) => k.provider === 'fal').last4).toBe('-fal');
 
       // Every API response that could plausibly include settings is free of the key.
-      for (const url of ['/api/bootstrap', '/api/engines', '/api/settings', '/api/security']) {
+      for (const url of ['/api/bootstrap', '/api/engines', '/api/settings']) {
         expect(JSON.stringify((await api('GET', url)).json)).not.toContain('SECRETKEY');
       }
       // Database: no plaintext anywhere in the row.
@@ -68,32 +68,32 @@ describe('keys and secrets (acceptance 11)', () => {
   });
 });
 
-describe('access control (acceptance 12)', () => {
-  it('rejects no session, unknown or forged tokens, expired sessions and aal1 on every API route', async () => {
-    const routes = [
-      ['GET', '/api/photos'],
-      ['GET', '/api/galleries'],
-      ['GET', '/api/finished'],
-      ['GET', '/api/keys'],
-      ['GET', '/api/bootstrap'],
-      ['POST', '/api/uploads'],
-      ['POST', '/api/downloads/ticket'],
-      ['GET', '/api/trash'],
-    ];
-    const tokens = {
-      none: null,
-      forged: 'x'.repeat(43),
-      expired: await token({ expSec: -60 }),
-      noMfa: await token({ aal: 'aal1' }),
-    };
-    for (const [m, u] of routes) {
-      for (const [name, t] of Object.entries(tokens)) {
-        const r = await api(m, u, m === 'POST' ? {} : undefined, t as any);
-        expect([401, 403], `${name} ${m} ${u}`).toContain(r.status);
-      }
+describe('access control: this computer only (acceptance 12)', () => {
+  it('there is no sign-in: requests to localhost work, with no cookie or token', async () => {
+    for (const host of ['localhost:8080', '127.0.0.1:8080', '[::1]:8080']) {
+      expect((await api('GET', '/api/photos', undefined, { host })).status, host).toBe(200);
     }
-    expect((await api('GET', '/api/photos', undefined, tokens.noMfa)).json.code).toBe('MFA_REQUIRED');
-    expect((await api('GET', '/api/photos')).status).toBe(200);
+    const { config } = await import('../server/config');
+    expect(config().HOST).toBe('127.0.0.1');
+  });
+
+  it('refuses any other host name (a website pointing its own domain at this computer: DNS rebinding)', async () => {
+    for (const host of ['evil.example:8080', 'photo-studio.example', '192.168.1.10:8080', 'localhost.evil.example']) {
+      const r = await api('GET', '/api/photos', undefined, { host });
+      expect(r.status, host).toBe(403);
+      expect(r.json.code).toBe('NOT_LOCAL');
+    }
+    expect((await api('GET', '/api/health', undefined, { host: 'evil.example' })).status).toBe(403);
+  });
+
+  it('refuses changes sent by another site open in the same browser', async () => {
+    const evil = await api('POST', '/api/galleries', { name: 'x' }, { host: 'localhost:8080', origin: 'https://evil.example' });
+    expect(evil.status).toBe(403);
+    expect(evil.json.code).toBe('BAD_ORIGIN');
+    const otherPort = await api('POST', '/api/galleries', { name: 'x' }, { host: 'localhost:8080', origin: 'http://localhost:3000' });
+    expect(otherPort.json.code).toBe('BAD_ORIGIN');
+    const same = await api('POST', '/api/galleries', { name: 'Own page', template: 'default' }, { host: 'localhost:8080', origin: 'http://localhost:8080' });
+    expect(same.status).toBe(200);
   });
 
   it('storage objects are only reachable through signed URLs that expire', async () => {
@@ -118,6 +118,7 @@ describe('access control (acceptance 12)', () => {
     const c = await db().connect();
     try {
       await c.query('begin');
+      await c.query(`insert into studio.owner (id, email) values (true, 'owner@example.test') on conflict (id) do update set email = excluded.email`);
       await c.query(`grant usage on schema studio to authenticated; grant select on all tables in schema studio to authenticated`);
       await c.query(`insert into studio.galleries (name, slug) values ('x', 'x')`);
       await c.query('set local role authenticated');
@@ -135,149 +136,6 @@ describe('access control (acceptance 12)', () => {
       `select relname from pg_class where relnamespace = 'studio'::regnamespace and relkind = 'r' and not relrowsecurity`,
     );
     expect(noRls.rows).toEqual([]);
-  });
-});
-
-describe('built-in sign-in (password + authenticator app)', () => {
-  const login = (email: string, password: string, headers: Record<string, string> = {}) =>
-    app().inject({ method: 'POST', url: '/api/auth/sign-in', payload: { email, password }, headers });
-  const cookieOf = (res: any) => String(res.headers['set-cookie'] ?? '').split(';')[0];
-  const app = () => (globalThis as any).__app;
-
-  beforeAll(async () => {
-    (globalThis as any).__app = await setup();
-  });
-  beforeEach(async () => {
-    await db().query('delete from studio.auth_account');
-    await db().query('delete from studio.auth_sessions');
-    await ensureAccount();
-  });
-
-  it('password, then authenticator enrolment, then a full session; codes cannot be replayed', async () => {
-    const { codeAt, currentStep } = await import('../server/auth/totp');
-    expect((await app().inject({ url: '/api/auth/state' })).json()).toMatchObject({ stage: 'signed-out', setupNeeded: false });
-
-    const r = await login('OWNER@example.test', OWNER_PASSWORD);
-    expect(r.statusCode).toBe(200);
-    expect(r.json().stage).toBe('mfa-enroll');
-    const setCookie = String(r.headers['set-cookie']);
-    expect(setCookie).toMatch(/HttpOnly/);
-    expect(setCookie).toMatch(/SameSite=Strict/);
-    const aal1 = cookieOf(r);
-    // An aal1 session can't use the API.
-    expect((await app().inject({ url: '/api/photos', headers: { cookie: aal1 } })).json().code).toBe('MFA_REQUIRED');
-
-    const enr = await app().inject({ method: 'POST', url: '/api/auth/authenticator', payload: {}, headers: { cookie: aal1 } });
-    expect(enr.json().qr).toMatch(/^data:image\/png;base64,/);
-    const secret = enr.json().secret as string;
-    expect((await app().inject({ method: 'POST', url: '/api/auth/verify', payload: { code: '000000' }, headers: { cookie: aal1 } })).statusCode).toBe(401);
-    const code = codeAt(secret, currentStep());
-    const ok = await app().inject({ method: 'POST', url: '/api/auth/verify', payload: { code }, headers: { cookie: aal1 } });
-    expect(ok.statusCode).toBe(200);
-    const full = cookieOf(ok);
-    expect(full).not.toBe(aal1);
-    expect((await app().inject({ url: '/api/photos', headers: { cookie: full } })).statusCode).toBe(200);
-    // The aal1 session was replaced.
-    expect((await app().inject({ url: '/api/auth/state', headers: { cookie: aal1 } })).json().stage).toBe('signed-out');
-
-    // Next sign-in: verify, not enrol; the same code can't be used twice; enrolment can't be restarted.
-    const r2 = await login('owner@example.test', OWNER_PASSWORD);
-    expect(r2.json().stage).toBe('mfa-verify');
-    const second = cookieOf(r2);
-    expect((await app().inject({ method: 'POST', url: '/api/auth/authenticator', payload: {}, headers: { cookie: second } })).statusCode).toBe(409);
-    expect((await app().inject({ method: 'POST', url: '/api/auth/verify', payload: { code }, headers: { cookie: second } })).statusCode).toBe(401);
-
-    // Sign out ends just this session.
-    await app().inject({ method: 'POST', url: '/api/auth/sign-out', payload: {}, headers: { cookie: full } });
-    expect((await app().inject({ url: '/api/photos', headers: { cookie: full } })).statusCode).toBe(401);
-  });
-
-  it('wrong passwords and other emails are refused the same way, and five failures lock sign-in', async () => {
-    const a = await login('someone@else.test', OWNER_PASSWORD);
-    const b = await login('owner@example.test', 'wrong password!!');
-    expect(a.statusCode).toBe(401);
-    expect(b.statusCode).toBe(401);
-    expect(a.json().message).toBe(b.json().message);
-    for (let i = 0; i < 4; i++) await login('owner@example.test', 'wrong password!!');
-    const locked = await login('owner@example.test', OWNER_PASSWORD);
-    expect(locked.statusCode).toBe(429);
-    expect(locked.json().code).toBe('LOCKED');
-  });
-
-  it('sign out everywhere ends every session; changing ALLOWED_EMAIL locks the old account out', async () => {
-    const t1 = await token();
-    const t2 = await token();
-    expect((await api('POST', '/api/security/sign-out-everywhere', {}, t1)).status).toBe(200);
-    expect((await api('GET', '/api/photos', undefined, t2)).status).toBe(401);
-    const t3 = await token();
-    const { config } = await import('../server/config');
-    const prev = config().ALLOWED_EMAIL;
-    (config() as any).ALLOWED_EMAIL = 'new@example.test';
-    try {
-      expect((await api('GET', '/api/photos', undefined, t3)).status).toBe(403);
-    } finally {
-      (config() as any).ALLOWED_EMAIL = prev;
-    }
-  });
-
-  it('refuses state-changing requests from another origin', async () => {
-    const t = await token();
-    const r = await app().inject({ method: 'POST', url: '/api/galleries', payload: { name: 'x' }, headers: { authorization: `Bearer ${t}`, origin: 'https://evil.example', host: 'localhost:8080' } });
-    expect(r.statusCode).toBe(403);
-    expect(r.json().code).toBe('BAD_ORIGIN');
-  });
-
-  it('desktop app: the account is created and reset only with the app window’s set-up token', async () => {
-    const { config } = await import('../server/config');
-    const cfg = config() as any;
-    const prev = { ALLOWED_EMAIL: cfg.ALLOWED_EMAIL, SETUP_TOKEN: cfg.SETUP_TOKEN };
-    const setupToken = 'desktop-window-token-0123456789abcdef';
-    const post = (url: string, payload: unknown) => app().inject({ method: 'POST', url, payload });
-    try {
-      // A server install (no set-up token) never offers set-up from a browser.
-      cfg.SETUP_TOKEN = '';
-      await db().query('delete from studio.auth_account');
-      expect((await app().inject({ url: '/api/auth/state' })).json()).toMatchObject({ setupNeeded: true, setupInApp: false });
-      expect((await post('/api/auth/setup', { setupToken: '', email: 'me@example.test', password: OWNER_PASSWORD })).statusCode).toBe(403);
-
-      // Desktop app: no ALLOWED_EMAIL; the window carries the token.
-      cfg.ALLOWED_EMAIL = '';
-      cfg.SETUP_TOKEN = setupToken;
-      expect((await app().inject({ url: '/api/auth/state' })).json()).toMatchObject({ setupNeeded: true, setupInApp: true });
-      expect((await post('/api/auth/setup', { setupToken: 'guess', email: 'me@example.test', password: OWNER_PASSWORD })).json().code).toBe('SETUP_NOT_ALLOWED');
-      expect((await post('/api/auth/setup', { setupToken, email: 'me@example.test', password: 'short' })).json().code).toBe('WEAK_PASSWORD');
-      expect((await post('/api/auth/setup', { setupToken, email: 'not an email', password: OWNER_PASSWORD })).json().code).toBe('BAD_EMAIL');
-      const made = await post('/api/auth/setup', { setupToken, email: 'Me@Example.test', password: OWNER_PASSWORD });
-      expect(made.statusCode).toBe(200);
-      expect(made.json().stage).toBe('mfa-enroll');
-      expect(String(made.headers['set-cookie'])).toMatch(/HttpOnly/);
-      // Only once.
-      expect((await post('/api/auth/setup', { setupToken, email: 'other@example.test', password: OWNER_PASSWORD })).statusCode).toBe(409);
-      // The address chosen in the window is the account; others are refused.
-      expect((await login('me@example.test', OWNER_PASSWORD)).json().stage).toBe('mfa-enroll');
-      expect((await login('owner@example.test', OWNER_PASSWORD)).statusCode).toBe(401);
-      expect((await db().query('select email from studio.owner')).rows[0].email).toBe('me@example.test');
-
-      // Reset sign-in (tray): needs the token; removes the account and every session, keeps everything else.
-      const t = await token();
-      await approvedActivePhotos(1);
-      const photos = (await db().query('select count(*)::int as n from studio.photos')).rows[0].n;
-      expect((await post('/api/auth/reset', { setupToken: 'guess' })).statusCode).toBe(403);
-      expect((await api('GET', '/api/photos', undefined, t)).status).toBe(200);
-      expect((await post('/api/auth/reset', { setupToken })).statusCode).toBe(200);
-      expect((await api('GET', '/api/photos', undefined, t)).status).toBe(401);
-      expect((await app().inject({ url: '/api/auth/state' })).json().setupNeeded).toBe(true);
-      expect((await db().query('select count(*)::int as n from studio.photos')).rows[0].n).toBe(photos);
-    } finally {
-      Object.assign(cfg, prev);
-    }
-  });
-
-  it('TOTP matches the RFC 6238 test vector', async () => {
-    const { codeAt, base32Encode } = await import('../server/auth/totp');
-    const secret = base32Encode(Buffer.from('12345678901234567890'));
-    expect(codeAt(secret, Math.floor(59 / 30))).toBe('287082');
-    expect(codeAt(secret, Math.floor(1111111109 / 30))).toBe('081804');
   });
 });
 

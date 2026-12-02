@@ -191,7 +191,7 @@ test('acceptance 3: style suggestions replace each other, edits survive, and the
 
   // the unsaved draft is on the server, so another browser sees it
   await expect(dialog.getByText('Draft saved')).toBeVisible();
-  const other = await browser.newContext({ storageState: E2E.stateFile });
+  const other = await browser.newContext();
   const p2 = await other.newPage();
   await p2.goto('/library');
   await p2.getByRole('button', { name: 'New gallery' }).first().click();
@@ -202,8 +202,8 @@ test('acceptance 3: style suggestions replace each other, edits survive, and the
   await expect(page).toHaveURL(/\/galleries\//);
   const galleryUrl = page.url();
 
-  // sign out, then sign in again in a fresh browser: the exact prompt is still there
-  const fresh = await browser.newContext({ storageState: E2E.stateFile });
+  // a fresh browser later: the exact prompt is still there
+  const fresh = await browser.newContext();
   const p3 = await fresh.newPage();
   await p3.goto(galleryUrl);
   await p3.getByRole('button', { name: 'Edit gallery prompt' }).click();

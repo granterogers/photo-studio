@@ -19,7 +19,7 @@ loadConfig();
 try {
   const r = await restoreWorkspace(file, { force });
   console.log(`Restored ${r.files} files: ${Object.entries(r.counts).map(([t, n]) => `${n} ${t}`).join(', ')}.`);
-  console.log('Next: sign in and add your API keys again in Settings → API keys.');
+  console.log('Next: add your API keys again in Settings → API keys (they are never in an export).');
 } catch (e) {
   console.error(`Restore failed: ${(e as Error).message}`);
   process.exitCode = 1;

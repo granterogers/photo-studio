@@ -3,28 +3,29 @@ import { join, resolve } from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { APP_VERSION } from '../shared/constants';
-import { AuthError, authenticate, type Principal } from './auth/account';
 import { config } from './config';
 import { db } from './db/pool';
 import { AppError } from './lib/errors';
 import { loggerOptions, scrub } from './lib/log';
 import { apiRoutes, downloadRoutes } from './routes/api';
-import { authRoutes, readToken } from './routes/auth';
 import { blobs } from './storage';
 import { LocalBlobStore } from './storage/local';
 
-declare module 'fastify' {
-  interface FastifyRequest {
-    principal?: Principal;
+/** Names this computer answers to. Anything else (e.g. a website using DNS rebinding) is refused. */
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+const hostnameOf = (hostHeader: string) => {
+  try {
+    return new URL(`http://${hostHeader}`).hostname;
+  } catch {
+    return '';
   }
-}
+};
 
 export async function buildApp(opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
   const c = config();
   const app = Fastify({
     logger: opts.logger === false ? false : (loggerOptions(c.LOG_LEVEL) as any),
     bodyLimit: 2 * 1024 * 1024,
-    trustProxy: true,
     routerOptions: { maxParamLength: 2000 },
   });
 
@@ -38,23 +39,26 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   });
 
-  // Every /api route except health, public config and the sign-in steps requires the owner's full session.
-  // Requests that change something must come from this origin (the session cookie is also SameSite=Strict).
+  // No sign-in: Photo Studio only listens on this computer (HOST 127.0.0.1) and is used by whoever is at it.
+  // Two checks keep websites open in the same browser out:
+  // - the Host header must be this computer's own name (defeats DNS rebinding);
+  // - anything that changes something must come from this page, not another site.
   app.addHook('onRequest', async (req) => {
-    if (!req.url.startsWith('/api/')) return;
-    if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers.origin) {
-      // This origin: the Host header, a proxy's forwarded host (e.g. Tailscale), or the configured APP_URL.
-      const allowed = new Set([req.headers.host, req.headers['x-forwarded-host'], new URL(c.APP_URL).host].filter(Boolean).map(String));
-      let originHost = '';
-      try { originHost = new URL(req.headers.origin).host; } catch { /* malformed */ }
-      if (!allowed.has(originHost)) throw new AuthError('BAD_ORIGIN', 'This request came from another site and was refused.', 403);
+    if (!LOCAL_HOSTS.has(hostnameOf(String(req.headers.host ?? '')))) {
+      throw new AppError(403, 'NOT_LOCAL', 'Photo Studio only answers on this computer (open http://localhost).');
     }
-    if (req.url.startsWith('/api/health') || req.url.startsWith('/api/public-config') || req.url.startsWith('/api/auth/')) return;
-    req.principal = await authenticate(readToken(req));
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers.origin) {
+      let originHost = '';
+      try {
+        originHost = new URL(req.headers.origin).host;
+      } catch {
+        /* malformed */
+      }
+      if (originHost !== req.headers.host) throw new AppError(403, 'BAD_ORIGIN', 'This request came from another site and was refused.');
+    }
   });
 
   app.setErrorHandler((err: any, req, reply) => {
-    if (err instanceof AuthError) return reply.code(err.statusCode).send({ code: err.code, message: err.message });
     if (err instanceof AppError) return reply.code(err.statusCode).send({ code: err.code, message: err.message, ...err.extra });
     if (err.statusCode === 404 && err.code === 'NOT_FOUND') return reply.code(404).send({ code: 'NOT_FOUND', message: 'That item no longer exists.' });
     if (err.code === 'FST_ERR_CTP_BODY_TOO_LARGE') return reply.code(413).send({ code: 'TOO_LARGE', message: 'That upload is too large.' });
@@ -70,12 +74,8 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     return { ok: true, version: APP_VERSION };
   });
 
-  app.get('/api/public-config', async () => ({
-    version: APP_VERSION,
-    requireMfa: c.REQUIRE_MFA,
-  }));
+  app.get('/api/public-config', async () => ({ version: APP_VERSION }));
 
-  await app.register(authRoutes);
   await app.register(apiRoutes);
   await app.register(downloadRoutes);
 

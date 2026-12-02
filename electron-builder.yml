@@ -8,7 +8,7 @@ directories:
 files:
   - dist/**/*
   - "!dist/**/*.map"
-  - "!dist/{migrate,create-user}.js"
+  - "!dist/migrate.js"
   - desktop/build/icon.png
   - package.json
 extraMetadata:
@@ -21,7 +21,4 @@ win:
   target:
     - target: dir
       arch: [x64]
-  icon: desktop/build/icon.png
-linux:
-  target: dir
   icon: desktop/build/icon.png

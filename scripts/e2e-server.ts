@@ -1,6 +1,5 @@
 // Starts an isolated server + worker for Playwright: a fresh `photo_studio_e2e` database in the local
-// Postgres, files on local disk under .data/e2e, stub engines only. Sign-in uses the app's real
-// password + authenticator path, so the browser runs the same code as production.
+// Postgres, files on local disk under .data/e2e, stub engines only.
 import { spawn } from 'node:child_process';
 import { rm } from 'node:fs/promises';
 import pg from 'pg';

@@ -7,8 +7,6 @@ const dir = mkdtempSync(join(tmpdir(), 'photo-studio-test-'));
 Object.assign(process.env, {
   NODE_ENV: 'test',
   DATABASE_URL: process.env.TEST_DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:5432/photo_studio_test',
-  ALLOWED_EMAIL: 'owner@example.test',
-  REQUIRE_MFA: '1',
   MASTER_KEY: Buffer.alloc(32, 7).toString('base64'),
   LOCAL_BLOB_DIR: join(dir, 'blobs'),
   BLOB_URL_SECRET: 'blob-secret',

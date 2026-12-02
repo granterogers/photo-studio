@@ -15,7 +15,6 @@ import * as galleries from '../library/galleries';
 import * as library from '../library/service';
 import * as settings from '../settings/service';
 import { scorecard, spendingSummary } from '../settings/spending';
-import { endAllSessions, listSessions, mfaFactors } from '../auth/account';
 import { blobs } from '../storage';
 import { issueTicket, readTicket } from './tickets';
 
@@ -25,7 +24,7 @@ const query = (req: FastifyRequest) => req.query as Record<string, string>;
 
 export async function apiRoutes(app: FastifyInstance) {
   // ------------------------------------------------------------------------------------------- me
-  app.get('/api/me', async (req) => ({ email: req.principal!.email, version: APP_VERSION }));
+  app.get('/api/me', async () => ({ version: APP_VERSION }));
 
   app.get('/api/bootstrap', async () => {
     const s = await settings.appSettings();
@@ -329,18 +328,6 @@ export async function apiRoutes(app: FastifyInstance) {
 
   app.get('/api/spending', async () => spendingSummary());
   app.get('/api/scorecard', async () => ({ engines: (await scorecard()).map((r) => ({ ...r, engine_label: jobs.engineLabel(r.engine_id) })) }));
-
-  app.get('/api/security', async (req) => ({
-    allowedEmail: config().ALLOWED_EMAIL || req.principal!.email,
-    mfaRequired: config().REQUIRE_MFA,
-    mfa: await mfaFactors(),
-    currentSessionId: req.principal!.sessionId,
-    sessions: await listSessions(),
-  }));
-  app.post('/api/security/sign-out-everywhere', async () => {
-    await endAllSessions();
-    return { ok: true };
-  });
 
   app.get('/api/storage-usage', async () => {
     const usage = await blobs().usage();

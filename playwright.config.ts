@@ -14,8 +14,7 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 10_000 },
   reporter: [['list']],
-  globalSetup: './tests/e2e/global-setup.ts',
-  use: { baseURL: E2E.origin, storageState: E2E.stateFile, trace: 'off', reducedMotion: 'reduce', launchOptions: { executablePath } },
+  use: { baseURL: E2E.origin, trace: 'off', reducedMotion: 'reduce', launchOptions: { executablePath } },
   webServer: {
     command: 'npm run build && tsx scripts/e2e-server.ts',
     url: `${E2E.origin}/api/health`,

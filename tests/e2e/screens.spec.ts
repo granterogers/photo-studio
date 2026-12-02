@@ -42,30 +42,6 @@ async function shoot(page: Page, name: string, path: string, prepare?: (page: Pa
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('signed out', () => {
-  test.use({ storageState: { cookies: [], origins: [] } });
-  test('sign in', async ({ page }) => {
-    await shoot(page, '01-sign-in', '/', async (p) => {
-      await expect(p.getByRole('button', { name: 'Continue' })).toBeVisible();
-    });
-    await shoot(page, '01b-sign-in-wrong-password', '/', async (p) => {
-      await p.getByLabel('Email').fill(E2E.email);
-      await p.getByLabel('Password').fill('not the password');
-      await p.getByRole('button', { name: 'Continue' }).click();
-      await expect(p.getByText(/don't match/)).toBeVisible();
-    }, [390, 1440]);
-  });
-});
-
-test.describe('two-step code', () => {
-  test.use({ storageState: E2E.aal1StateFile });
-  test('enter code', async ({ page }) => {
-    await shoot(page, '02-two-step-code', '/', async (p) => {
-      await expect(p.getByText(/authenticator/i).first()).toBeVisible();
-    }, [390, 1440]);
-  });
-});
-
 test('empty workspace', async ({ page }) => {
   await resetData();
   await shoot(page, '03-library-empty', '/library');

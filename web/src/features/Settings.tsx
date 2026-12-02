@@ -5,7 +5,6 @@ import { PROVIDERS, type ProviderId } from '../../../shared/constants';
 import { parseKeyText } from '../../../shared/keyfile';
 import { Button, Confirm, ErrorText, Field, Segmented, Status, Toggle, errMsg, useToast } from '../components/ui';
 import { ago, bytes, del, downloadTicket, get, money, patch, post, put } from '../lib/api';
-import { signOut } from '../lib/auth';
 import { useBootstrap, useEngines, useInvalidate, type EngineInfo } from '../lib/queries';
 
 const TABS = [
@@ -15,7 +14,6 @@ const TABS = [
   { id: 'spending', label: 'Spending' },
   { id: 'storage', label: 'Storage & backup' },
   { id: 'trash', label: 'Trash' },
-  { id: 'security', label: 'Security' },
   { id: 'appearance', label: 'Appearance' },
 ];
 
@@ -36,7 +34,6 @@ export function SettingsPage() {
           {tab === 'spending' && <Spending />}
           {tab === 'storage' && <Storage />}
           {tab === 'trash' && <Trash />}
-          {tab === 'security' && <Security />}
           {tab === 'appearance' && <Appearance />}
         </div>
       </div>
@@ -498,65 +495,6 @@ function Trash() {
   );
 }
 
-// ---------------------------------------------------------------------------------------- security
-interface SecurityInfo { allowedEmail: string; mfaRequired: boolean; mfa: { factor_type: string; status: string; created_at: string }[]; currentSessionId: string | null; sessions: { id: string; created_at: string; updated_at: string | null; user_agent: string | null; ip: string | null; aal: string | null }[] }
-
-function Security() {
-  const q = useQuery({ queryKey: ['security'], queryFn: () => get<SecurityInfo>('/api/security') });
-  const [confirm, setConfirm] = useState(false);
-  const s = q.data;
-  const verified = s?.mfa.filter((f) => f.status === 'verified') ?? [];
-  return (
-    <>
-      <section className="card">
-        <div className="card-head"><h3>Account</h3></div>
-        <dl className="kv">
-          <dt>Signed in as</dt><dd>{s?.allowedEmail}</dd>
-          <dt>Who can sign in</dt><dd>Only this email address, with its password and authenticator app. It's set by the ALLOWED_EMAIL setting on the server; there is no sign-up page.</dd>
-          <dt>Two-step sign-in</dt>
-          <dd>{verified.length ? <Status kind="approved">Authenticator app set up {ago(verified[0].created_at)}</Status> : <Status kind="rejected">Not set up</Status>}{s?.mfaRequired ? ' · required' : ' · not required (development only)'}</dd>
-        </dl>
-      </section>
-      <section className="card">
-        <div className="card-head">
-          <h3>Active sessions</h3>
-          <Button variant="danger" onClick={() => setConfirm(true)}>Sign out everywhere</Button>
-        </div>
-        {s?.sessions.length ? (
-          <table className="table">
-            <thead><tr><th>Device</th><th>Last active</th><th>Started</th><th>IP</th></tr></thead>
-            <tbody>
-              {s.sessions.map((x) => (
-                <tr key={x.id}>
-                  <td className="small">{describeAgent(x.user_agent)}{x.id === s.currentSessionId && <span className="muted"> · this device</span>}</td>
-                  <td>{x.updated_at ? ago(x.updated_at) : '—'}</td>
-                  <td>{ago(x.created_at)}</td>
-                  <td className="xs muted">{x.ip ?? '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : <p className="small muted">No session details are available.</p>}
-      </section>
-      {confirm && (
-        <Confirm title="Sign out everywhere?" confirmLabel="Sign out everywhere" danger onClose={() => setConfirm(false)} onConfirm={async () => {
-          await post('/api/security/sign-out-everywhere');
-          await signOut();
-          location.href = '/';
-        }}>
-          <p className="muted">Every device, including this one, is signed out. Generation jobs keep running on the server.</p>
-        </Confirm>
-      )}
-    </>
-  );
-}
-
-function describeAgent(ua: string | null) {
-  if (!ua) return 'Unknown device';
-  const os = /iPhone|iPad/.test(ua) ? 'iPhone or iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Device';
-  const br = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'browser';
-  return `${br} on ${os}`;
-}
 
 // -------------------------------------------------------------------------------------- appearance
 function Appearance() {

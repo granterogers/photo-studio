@@ -8,29 +8,14 @@ const bool = z
 const schema = z.object({
   NODE_ENV: z.string().default('development'),
   PORT: z.coerce.number().default(8080),
-  HOST: z.string().default('0.0.0.0'),
+  /** Only this computer can reach Photo Studio. */
+  HOST: z.string().default('127.0.0.1'),
   /** Public base URL of the app, used for local signed blob URLs. */
   APP_URL: z.string().default('http://localhost:8080'),
 
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   DATABASE_SSL: bool,
 
-
-  /**
-   * The only email address that may use the app. Optional in the desktop app, where the account is
-   * created in the window on first run and its email is the one allowed.
-   */
-  ALLOWED_EMAIL: z.union([z.literal(''), z.string().email()]).default(''),
-  /**
-   * Desktop app only: a secret the app's own window holds, allowing first-run account creation and
-   * "Reset sign-in" from the tray. Without it, the account can only be set from the command line.
-   */
-  SETUP_TOKEN: z.string().default(''),
-  /** Set to 0 only for local development without an authenticator app. */
-  REQUIRE_MFA: z
-    .string()
-    .optional()
-    .transform((v) => v !== '0' && v !== 'false'),
 
   /** 32-byte key, base64 encoded. Encrypts provider API keys at rest. */
   MASTER_KEY: z.string().refine((v) => Buffer.from(v, 'base64').length === 32, 'MASTER_KEY must be 32 bytes, base64 encoded'),

@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_GALLERY_PROMPT, STYLE_SUGGESTIONS, applyStyle, cleanPrompt, currentStyle } from '../shared/constants';
 import { parseKeyText } from '../shared/keyfile';
-import { api, reset, setup, token } from './helpers';
+import { api, reset, setup } from './helpers';
 
 describe('style suggestions', () => {
   it('a second suggestion replaces the first and preserves other edits', () => {
@@ -37,10 +37,9 @@ describe('gallery prompt persistence (acceptance 3, server side)', () => {
     const prompt = applyStyle(applyStyle(DEFAULT_GALLERY_PROMPT + '\nEdited.', STYLE_SUGGESTIONS[1].text), STYLE_SUGGESTIONS[3].text);
     const draft = await api('PUT', '/api/drafts/new-gallery', { data: { name: 'Spring', prompt, template: 'default' } });
     expect(draft.status).toBe(200);
-    const other = await token(); // a different browser / session
-    expect((await api('GET', '/api/drafts/new-gallery', undefined, other)).json.data.prompt).toBe(prompt);
+    expect((await api('GET', '/api/drafts/new-gallery')).json.data.prompt).toBe(prompt);
     const g = await api('POST', '/api/galleries', { name: 'Spring', prompt, template: 'default' });
-    const got = await api('GET', `/api/galleries/${g.json.gallery.id}`, undefined, other);
+    const got = await api('GET', `/api/galleries/${g.json.gallery.id}`);
     expect(got.json.gallery.prompt).toBe(prompt);
     expect(got.json.shots).toHaveLength(8);
     expect(got.json.shots[7].kind).toBe('no_person');

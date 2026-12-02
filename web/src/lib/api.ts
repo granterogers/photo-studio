@@ -4,15 +4,6 @@ export class ApiError extends Error {
   }
 }
 
-type Listener = (e: ApiError) => void;
-const authListeners = new Set<Listener>();
-export const onAuthFailure = (l: Listener) => {
-  authListeners.add(l);
-  return () => {
-    authListeners.delete(l);
-  };
-};
-
 export async function api<T = any>(method: string, path: string, body?: unknown, init: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = { ...(init.headers as Record<string, string>) };
   let payload: BodyInit | undefined;
@@ -25,9 +16,9 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
   }
   let res: Response;
   try {
-    res = await fetch(path, { credentials: 'same-origin', ...init, method, headers, body: payload });
+    res = await fetch(path, { ...init, method, headers, body: payload });
   } catch {
-    throw new ApiError(0, 'OFFLINE', "Couldn't reach Photo Studio. Check your connection and try again.");
+    throw new ApiError(0, 'OFFLINE', "Couldn't reach Photo Studio. Is it still running? Start Photo Studio.exe again, then retry.");
   }
   const text = await res.text();
   let json: any = null;
@@ -38,9 +29,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
   }
   if (!res.ok) {
     const { code = 'ERROR', message = 'Something went wrong. Try again.', ...extra } = json ?? {};
-    const err = new ApiError(res.status, code, message, extra);
-    if (res.status === 401 || code === 'MFA_REQUIRED' || code === 'SESSION_ENDED') authListeners.forEach((l) => l(err));
-    throw err;
+    throw new ApiError(res.status, code, message, extra);
   }
   return json as T;
 }

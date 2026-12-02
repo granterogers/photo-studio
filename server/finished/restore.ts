@@ -116,7 +116,7 @@ export async function restoreWorkspace(file: string, { force = false } = {}) {
     await q.query('delete from studio.engine_configs');
     await q.query('delete from studio.likeness_instructions where not exists (select 1 from studio.candidates c where c.likeness_instruction_id = likeness_instructions.id)');
     for (const t of EXPORT_TABLES) {
-      if (t === 'owner') continue; // the owner comes from ALLOWED_EMAIL on this deployment
+      if (t === 'owner') continue; // not used since sign-in was removed
       const rows = tables[t] ?? [];
       if (!rows.length) continue;
       if (t === 'app_settings') {

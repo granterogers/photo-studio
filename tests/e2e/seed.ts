@@ -1,17 +1,14 @@
 // Seeds the e2e workspace through the real API (and SQL only for states the API can't produce on
 // demand, such as a job caught mid-flight). Every image is a generated placeholder, never a real photo.
-import { readFileSync } from 'node:fs';
 import pg from 'pg';
 import sharp from 'sharp';
 import { E2E } from './env';
-
-const token = () => JSON.parse(readFileSync(E2E.tokenFile, 'utf8')).accessToken as string;
 
 export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
   const isBuf = Buffer.isBuffer(body);
   const res = await fetch(`${E2E.origin}${path}`, {
     method,
-    headers: { authorization: `Bearer ${token()}`, ...(body !== undefined ? { 'content-type': isBuf ? 'application/octet-stream' : 'application/json' } : {}) },
+    headers: { ...(body !== undefined ? { 'content-type': isBuf ? 'application/octet-stream' : 'application/json' } : {}) },
     body: body === undefined ? undefined : isBuf ? new Uint8Array(body as Buffer) : JSON.stringify(body),
   });
   const json = await res.json().catch(() => null);
