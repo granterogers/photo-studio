@@ -87,7 +87,16 @@ export interface TrainingSpec {
   outputDir: string;
   triggerWord: string;
   steps: number;
+  /** A card with less than 16 GB: see OFFLOAD. */
+  lowMemory?: boolean;
 }
+
+/**
+ * Low-memory mode, for cards under 16 GB: AI Toolkit keeps the model's layers in the PC's normal memory and
+ * moves each one to the graphics card only while it's used (layer offloading). Much slower, and learning
+ * may still run out of memory, but it lets an 8 GB card try.
+ */
+const OFFLOAD = { layer_offloading: true, layer_offloading_transformer_percent: 1.0, layer_offloading_text_encoder_percent: 1.0 };
 
 /** The AI Toolkit job that learns a personal model on a 16 GB card (quantised, low-VRAM mode). */
 export function trainingJob(s: TrainingSpec) {
@@ -111,7 +120,7 @@ export function trainingJob(s: TrainingSpec) {
               caption_ext: 'txt',
               caption_dropout_rate: 0.05,
               cache_latents_to_disk: true,
-              resolution: [768, 1024],
+              resolution: s.lowMemory ? [512, 768] : [768, 1024],
               num_repeats: 1,
               flip_x: false,
             },
@@ -145,6 +154,7 @@ export function trainingJob(s: TrainingSpec) {
             quantize_te: true,
             qtype_te: 'qfloat8',
             low_vram: true,
+            ...(s.lowMemory ? OFFLOAD : {}),
           },
           sample: {
             sampler: 'flowmatch',
@@ -180,7 +190,7 @@ export function engineJob(jobFolder: string, token: string) {
 }
 
 /** One image request to the inference engine. Turbo: 9 steps, no guidance. */
-export function generateBody(p: { prompt: string; width: number; height: number; seed: number; loraFile: string | null }) {
+export function generateBody(p: { prompt: string; width: number; height: number; seed: number; loraFile: string | null; lowMemory?: boolean }) {
   return {
     wait: true,
     model: {
@@ -191,6 +201,7 @@ export function generateBody(p: { prompt: string; width: number; height: number;
       quantize_te: true,
       qtype_te: 'qfloat8',
       low_vram: true,
+      ...(p.lowMemory ? OFFLOAD : {}),
       loras: p.loraFile ? [{ path: p.loraFile, strength: 1.0 }] : [],
     },
     sample: { prompt: p.prompt, width: p.width, height: p.height, num_inference_steps: 9, guidance_scale: 1.0, seed: p.seed, output_ext: 'png' },
@@ -209,7 +220,7 @@ export const DESCRIBE_PROMPT =
   'posture: \nfeatures: (glasses, tattoos, scars, other distinguishing details)';
 
 /** AI Toolkit's Qwen3-VL captioner, run over a folder; it writes one .txt next to each photo. */
-export function captionJob(folder: string, prompt: string, maxTokens: number) {
+export function captionJob(folder: string, prompt: string, maxTokens: number, lowMemory = false) {
   return {
     job: 'extension',
     config: {
@@ -226,8 +237,8 @@ export function captionJob(folder: string, prompt: string, maxTokens: number) {
             recaption: true,
             quantize: true,
             qtype: 'qfloat8',
-            low_vram: false,
-            max_res: 768,
+            low_vram: lowMemory,
+            max_res: lowMemory ? 640 : 768,
             max_new_tokens: maxTokens,
             caption_prompt: prompt,
           },

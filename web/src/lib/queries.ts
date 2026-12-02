@@ -151,7 +151,7 @@ export interface LocalAiStatus {
   simulated: boolean;
   reason: string | null;
   gpu: { name: string; memoryMb: number; driver: string | null } | null;
-  gpuCheck: { ok: boolean; message: string } | null;
+  gpuCheck: { ok: boolean; canTry?: boolean; message: string } | null;
   downloadGb: number;
   status: 'not_installed' | 'queued' | 'installing' | 'ready' | 'failed' | 'cancelled';
   stage: string | null;

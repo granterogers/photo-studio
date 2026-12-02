@@ -5,6 +5,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Try anyway on cards under 16 GB.** Free on this PC no longer refuses an NVIDIA card with less graphics
+  memory: it explains the risk and offers *Try anyway (low-memory mode)*. In that mode AI Toolkit keeps the
+  model's layers in the PC's normal memory and moves each to the graphics card only while it's used (layer
+  offloading), and learning uses smaller photos (512–768 px). Much slower, and it may still run out of memory.
+
 ### Changed
 - The install line now works in Command Prompt as well as PowerShell:
   `powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/granterogers/photo-studio/main/install.ps1 | iex"`.

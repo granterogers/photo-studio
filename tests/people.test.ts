@@ -150,9 +150,21 @@ describe('free image AI on this PC (simulated)', () => {
     fakeControl.gpu = { name: 'NVIDIA RTX PRO 2000 Blackwell Laptop', memoryMb: 8188, driver: null };
     const r = await api('POST', '/api/local-ai/install');
     expect(r.status).toBe(409);
-    expect(r.json.message).toMatch(/needs 16 GB/);
+    expect(r.json.message).toMatch(/16 GB is recommended.*try anyway/);
+    const status = await api('GET', '/api/local-ai');
+    expect(status.json.gpuCheck).toMatchObject({ ok: false, canTry: true });
+    // The user chose "Try anyway": allowed, in low-memory mode.
+    const anyway = await api('POST', '/api/local-ai/install', { anyway: true });
+    expect(anyway.status).toBe(200);
+    expect(anyway.json.status).toBe('queued');
+    await api('POST', '/api/local-ai/cancel');
+    await drainLocal();
+    // No NVIDIA card: no way to try.
     fakeControl.gpu = null;
-    expect((await api('POST', '/api/local-ai/install')).json.message).toMatch(/No NVIDIA graphics card/);
+    const none = await api('POST', '/api/local-ai/install', { anyway: true });
+    expect(none.status).toBe(409);
+    expect(none.json.message).toMatch(/No NVIDIA graphics card/);
+    fakeControl.gpu = { name: 'NVIDIA RTX PRO 2000 Blackwell (simulated)', memoryMb: 16303, driver: '590.00' };
   });
 
   it('sets up, reports failures plainly, and can be retried', async () => {

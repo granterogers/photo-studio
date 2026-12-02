@@ -26,6 +26,7 @@ import {
   toolkitEnv,
   trainedFile,
   trainingJob,
+  MIN_VRAM_MB,
 } from './toolkit';
 
 export class LocalAiError extends Error {}
@@ -61,6 +62,12 @@ export class RealRuntime implements LocalRuntime {
       .filter((p) => p.length >= 2)
       .map(([name, mem, driver]) => ({ name, memoryMb: Number(mem) || 0, driver: driver || null }));
     return gpus.sort((a, b) => b.memoryMb - a.memoryMb)[0] ?? null;
+  }
+
+  /** Under 16 GB of graphics memory: run everything in low-memory mode (see toolkit.ts, OFFLOAD). */
+  private async lowMemory() {
+    const g = await this.gpu();
+    return !g || g.memoryMb < MIN_VRAM_MB;
   }
 
   async isInstalled() {
@@ -172,7 +179,9 @@ export class RealRuntime implements LocalRuntime {
     // 1. Captions: what is in each photo apart from the person (so the model learns only the person).
     onProgress({ stage: 'Reading your photos' });
     const capFile = join(base, 'caption.json');
-    await writeFile(capFile, JSON.stringify(captionJob(datasetDir, CAPTION_PROMPT, 80), null, 1));
+    const lowMemory = await this.lowMemory();
+    if (lowMemory) log('Low-memory mode: this graphics card has less than 16 GB, so learning is slower.');
+    await writeFile(capFile, JSON.stringify(captionJob(datasetDir, CAPTION_PROMPT, 80, lowMemory), null, 1));
     try {
       await this.run(this.venvPython(), ['run.py', capFile], { cwd: this.d.toolkit, env, signal, log, onLine: (l) => stage(l, onProgress) });
     } catch (e) {
@@ -188,7 +197,7 @@ export class RealRuntime implements LocalRuntime {
     // 2. Learn. AI Toolkit resumes from its last checkpoint if this was interrupted before.
     onProgress({ stage: 'Learning (this takes a few hours; you can keep using Photo Studio)' });
     const jobFile = join(base, 'train.json');
-    const spec = { name, datasetDir, outputDir, triggerWord: input.triggerWord, steps: input.steps };
+    const spec = { name, datasetDir, outputDir, triggerWord: input.triggerWord, steps: input.steps, lowMemory };
     await writeFile(jobFile, JSON.stringify(trainingJob(spec), null, 1));
     await this.run(this.venvPython(), ['run.py', jobFile], {
       cwd: this.d.toolkit,
@@ -223,7 +232,7 @@ export class RealRuntime implements LocalRuntime {
     try {
       for (const p of photos) await writeFile(join(dir, `${p.id}.${p.ext}`), p.bytes);
       const job = join(this.d.describe, `${Date.now().toString(36)}.json`);
-      await writeFile(job, JSON.stringify(captionJob(dir, DESCRIBE_PROMPT, 300), null, 1));
+      await writeFile(job, JSON.stringify(captionJob(dir, DESCRIBE_PROMPT, 300, await this.lowMemory()), null, 1));
       onProgress({ stage: 'Looking at your photos' });
       await this.run(this.venvPython(), ['run.py', job], { cwd: this.d.toolkit, env: toolkitEnv(this.root), signal, log: (l) => onProgress({ log: l }) });
       await rm(job, { force: true });
@@ -249,7 +258,7 @@ export class RealRuntime implements LocalRuntime {
       res = await fetch(`http://127.0.0.1:${port}/generate`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-engine-token': token },
-        body: JSON.stringify(generateBody(input)),
+        body: JSON.stringify(generateBody({ ...input, lowMemory: await this.lowMemory() })),
         signal,
       });
     } finally {
