@@ -4,7 +4,7 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from
 import { APP_VERSION, MAX_ACTIVE_PHOTOS } from '../../../shared/constants';
 import { Button, Icon, IconButton, errMsg, useOnline, useToast } from '../components/ui';
 import { downloadTicket, get, money, post } from '../lib/api';
-import { useBootstrap, useGalleries, useInvalidate, usePhotos, useUiState } from '../lib/queries';
+import { useBootstrap, useGalleries, useInvalidate, usePending, usePhotos, useUiState } from '../lib/queries';
 import { FinishedPage } from './Finished';
 import { GalleryPage } from './Gallery';
 import { LibraryPage } from './Library';
@@ -168,8 +168,8 @@ function Rail({ open, onNewGallery }: { open: boolean; onNewGallery: () => void 
   const galleries = useGalleries();
   const active = (photos.data ?? []).filter((p) => p.active);
   const b = boot.data;
-  const pending = useQuery({ queryKey: ['pending'], queryFn: () => get('/api/candidates/pending'), refetchInterval: 15_000 });
-  const firstPending = pending.data?.candidates?.[0];
+  const pending = usePending();
+  const firstPending = pending.data?.[0];
   return (
     <nav className={`rail ${open ? 'open' : ''}`} aria-label="Workspace">
       <Section id="core" title="Core photos" ui={ui} setUi={setUi}>
@@ -212,7 +212,7 @@ function Rail({ open, onNewGallery }: { open: boolean; onNewGallery: () => void 
           {firstPending && (
             <NavLink to={`/review/${firstPending.id}`} className="rail-link">
               <span>Review pending</span>
-              <span className="n">{pending.data.candidates.length}</span>
+              <span className="n">{pending.data?.length}</span>
             </NavLink>
           )}
         </div>

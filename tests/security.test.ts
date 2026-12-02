@@ -97,6 +97,33 @@ describe('access control (acceptance 12)', () => {
     expect((await api('GET', '/api/photos')).status).toBe(200);
   });
 
+  it('accepts asymmetric (ES256) Supabase tokens via the project JWKS, and rejects a token signed by another key', async () => {
+    const { createServer } = await import('node:http');
+    const { SignJWT, exportJWK, generateKeyPair } = await import('jose');
+    const { config } = await import('../server/config');
+    const good = await generateKeyPair('ES256');
+    const bad = await generateKeyPair('ES256');
+    const jwk = { ...(await exportJWK(good.publicKey)), kid: 'k1', alg: 'ES256', use: 'sig' };
+    const srv = createServer((_req, res) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ keys: [jwk] })));
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+    const prev = config().SUPABASE_URL;
+    (config() as any).SUPABASE_URL = `http://127.0.0.1:${(srv.address() as any).port}`;
+    const sign = (k: CryptoKey) =>
+      new SignJWT({ email: 'owner@example.test', role: 'authenticated', aal: 'aal2' })
+        .setProtectedHeader({ alg: 'ES256', kid: 'k1' })
+        .setSubject('00000000-0000-0000-0000-000000000001')
+        .setIssuedAt()
+        .setExpirationTime('5m')
+        .sign(k);
+    try {
+      expect((await api('GET', '/api/me', undefined, await sign(good.privateKey))).status).toBe(200);
+      expect((await api('GET', '/api/me', undefined, await sign(bad.privateKey))).status).toBe(401);
+    } finally {
+      (config() as any).SUPABASE_URL = prev;
+      srv.close();
+    }
+  });
+
   it('storage objects are only reachable through signed URLs that expire', async () => {
     const [p1] = await approvedActivePhotos(1);
     const p = (await db().query('select * from studio.photos where id = $1', [p1])).rows[0];

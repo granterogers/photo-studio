@@ -1,4 +1,4 @@
-import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
+import { createRemoteJWKSet, decodeProtectedHeader, jwtVerify, type JWTPayload } from 'jose';
 import { config } from '../config';
 import { db } from '../db/pool';
 
@@ -17,7 +17,7 @@ export class AuthError extends Error {
   }
 }
 
-let jwks: ReturnType<typeof createRemoteJWKSet> | null = null;
+const jwksByUrl = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
 let sessionsTable: boolean | null = null;
 const sessionCache = new Map<string, number>();
 
@@ -31,14 +31,18 @@ async function hasSessionsTable() {
 
 async function verifyJwt(token: string): Promise<JWTPayload> {
   const c = config();
-  if (c.SUPABASE_JWT_SECRET) {
-    const { payload } = await jwtVerify(token, new TextEncoder().encode(c.SUPABASE_JWT_SECRET), {
-      algorithms: ['HS256'],
-    });
+  // Supabase signs with asymmetric keys (ES256/RS256, published as JWKS) on current projects and with
+  // the legacy shared secret (HS256) on older ones. Pick by the token's own header; never accept "none".
+  const { alg } = decodeProtectedHeader(token);
+  if (alg === 'HS256') {
+    if (!c.SUPABASE_JWT_SECRET) throw new Error('HS256 token but no SUPABASE_JWT_SECRET configured');
+    const { payload } = await jwtVerify(token, new TextEncoder().encode(c.SUPABASE_JWT_SECRET), { algorithms: ['HS256'] });
     return payload;
   }
-  jwks ??= createRemoteJWKSet(new URL(`${c.SUPABASE_URL}/auth/v1/.well-known/jwks.json`));
-  const { payload } = await jwtVerify(token, jwks);
+  if (!c.SUPABASE_URL) throw new Error('Asymmetric token but no SUPABASE_URL configured');
+  const url = `${c.SUPABASE_URL}/auth/v1/.well-known/jwks.json`;
+  if (!jwksByUrl.has(url)) jwksByUrl.set(url, createRemoteJWKSet(new URL(url)));
+  const { payload } = await jwtVerify(token, jwksByUrl.get(url)!, { algorithms: ['ES256', 'RS256', 'EdDSA'] });
   return payload;
 }
 

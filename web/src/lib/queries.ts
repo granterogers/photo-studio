@@ -115,6 +115,10 @@ export interface Bootstrap {
 export const useBootstrap = () => useQuery({ queryKey: ['bootstrap'], queryFn: () => get<Bootstrap>('/api/bootstrap'), refetchInterval: 15_000 });
 export const usePhotos = () => useQuery({ queryKey: ['photos'], queryFn: async () => (await get<{ photos: Photo[] }>('/api/photos')).photos, staleTime: 60_000 });
 export const useGalleries = () => useQuery({ queryKey: ['galleries'], queryFn: async () => (await get<{ galleries: Gallery[] }>('/api/galleries')).galleries });
+export interface PendingItem { id: string; shot_id: string; gallery_id: string; engine_id: string; version: number; gallery_name: string; shot_name: string }
+/** Candidates waiting for a decision, in gallery and shot order. */
+export const usePending = () =>
+  useQuery({ queryKey: ['pending'], queryFn: async () => (await get<{ candidates: PendingItem[] }>('/api/candidates/pending')).candidates, refetchInterval: 15_000 });
 export const useEngines = () => useQuery({ queryKey: ['engines'], queryFn: async () => (await get<{ engines: EngineInfo[] }>('/api/engines')).engines, staleTime: 60_000 });
 
 export const useGallery = (id: string | undefined) =>

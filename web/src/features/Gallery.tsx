@@ -181,7 +181,7 @@ function GalleryPrompt({ prompt, editing, setEditing, onSave }: { prompt: string
       <div style={{ display: 'flex', gap: 12, alignItems: 'baseline', marginBottom: 24, maxWidth: 1100 }}>
         <span className="small muted" style={{ flex: 'none' }}>Gallery prompt</span>
         <span className="small" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{prompt || <span className="muted">Empty</span>}</span>
-        <button className="link-btn small" style={{ flex: 'none' }} onClick={() => setEditing(true)}>Edit</button>
+        <button className="link-btn small" style={{ flex: 'none' }} onClick={() => setEditing(true)} aria-label="Edit gallery prompt">Edit</button>
       </div>
     );
   return (

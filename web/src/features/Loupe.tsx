@@ -4,7 +4,8 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { REJECT_REASONS } from '../../../shared/constants';
 import { Button, Confirm, ErrorText, IconButton, Status, errMsg, useOnline, useToast } from '../components/ui';
 import { clientKey, get, money, post } from '../lib/api';
-import type { Photo } from '../lib/queries';
+import { usePending, type Photo } from '../lib/queries';
+import { capture } from '../lib/pointer';
 
 interface LoupeCandidate {
   id: string;
@@ -44,7 +45,6 @@ interface LoupeCandidate {
 }
 interface Sibling { id: string; engine_id: string; engine_label: string; model_id: string; status: string; cost_usd: number; url: string; width: number; height: number; version: number }
 interface Detail { candidate: LoupeCandidate; references: Photo[]; siblings: Sibling[] }
-interface Pending { id: string; shot_id: string; gallery_id: string }
 
 type View = { s: number; x: number; y: number };
 const MIN = 1;
@@ -59,7 +59,7 @@ export function Loupe() {
   const toast = useToast();
   const online = useOnline();
   const detail = useQuery({ queryKey: ['candidate', candidateId], queryFn: () => get<Detail>(`/api/candidates/${candidateId}`) });
-  const pending = useQuery({ queryKey: ['pending'], queryFn: async () => (await get<{ candidates: Pending[] }>('/api/candidates/pending')).candidates });
+  const pending = usePending();
   const [refId, setRefId] = useState<string | null>(null);
   const [view, setView] = useState<View>({ s: 1, x: 0, y: 0 });
   const [flip, setFlip] = useState(false);
@@ -408,7 +408,7 @@ function Stage({
 
   const handlers = {
     onPointerDown: (e: React.PointerEvent) => {
-      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+      capture(e.currentTarget, e.pointerId);
       pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       const touch = e.pointerType !== 'mouse';
       if (pointers.current.size === 2) {

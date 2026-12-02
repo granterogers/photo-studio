@@ -6,6 +6,7 @@ import { Button, Confirm, Dialog, ErrorText, Field, IconButton, ImgBox, Segmente
 import { ApiError, clientKey, del, money, patch, post } from '../lib/api';
 import { useEngines, useInvalidate, usePhotos, type EngineInfo, type Gallery, type Photo, type Shot } from '../lib/queries';
 import { ratioOf } from './Gallery';
+import { capture } from '../lib/pointer';
 
 type Plan = {
   engineId: string;
@@ -336,7 +337,7 @@ function RegionEditor({ photo, regions, onChange }: { photo: Photo; regions: Sho
     <div
       ref={ref}
       style={{ position: 'relative', aspectRatio: `${photo.width}/${photo.height}`, background: 'var(--deep)', cursor: 'crosshair', touchAction: 'none' }}
-      onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); const p = toPx(e); setDraw({ x0: p.x, y0: p.y, x1: p.x, y1: p.y }); }}
+      onPointerDown={(e) => { capture(e.target, e.pointerId); const p = toPx(e); setDraw({ x0: p.x, y0: p.y, x1: p.x, y1: p.y }); }}
       onPointerMove={(e) => draw && setDraw({ ...draw, x1: toPx(e).x, y1: toPx(e).y })}
       onPointerUp={() => { if (draw) { const r = rect(draw); if (r.w > 8 && r.h > 8) onChange([...regions, r].map((x) => ({ x: Math.round(x.x), y: Math.round(x.y), w: Math.round(x.w), h: Math.round(x.h) }))); setDraw(null); } }}
       role="application"

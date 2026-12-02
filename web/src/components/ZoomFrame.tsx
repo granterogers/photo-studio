@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { capture } from '../lib/pointer';
 
 /** Large preview with wheel / pinch / keyboard zoom and drag-to-pan. Reserves its box (no layout shift). */
 export function ZoomFrame({ src, alt, ratio }: { src: string; alt: string; ratio: number }) {
@@ -37,7 +38,7 @@ export function ZoomFrame({ src, alt, ratio }: { src: string; alt: string; ratio
       }}
       onDoubleClick={() => setZ((c) => (c.s > 1 ? { s: 1, x: 0, y: 0 } : { s: 2.5, x: 0, y: 0 }))}
       onPointerDown={(e) => {
-        (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+        capture(e.target, e.pointerId);
         pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (pointers.current.size === 2) {
           const [a, b] = [...pointers.current.values()];
