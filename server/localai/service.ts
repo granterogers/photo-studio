@@ -91,7 +91,7 @@ export async function relinkModelFiles() {
   let fixed = 0;
   for (const r of rows) {
     if (existsSync(r.lora_file)) continue;
-    const m = r.lora_file.match(/[\\/]local-ai[\\/](.+)$/i);
+    const m = r.lora_file.match(/[\\/](?:local-ai|PSAI-[0-9a-f]{6})[\\/](.+)$/i);
     const moved = m && join(root, ...m[1].split(/[\\/]/));
     if (moved && existsSync(moved)) {
       await db().query(`update studio.person_models set lora_file = $2 where id = $1`, [r.id, moved]);

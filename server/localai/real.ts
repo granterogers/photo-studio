@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { scrub } from '../lib/log';
+import { shortRoot } from './shortPath';
 import type { GenerateInput, GpuInfo, LocalRuntime, Progress, TrainInput } from './runtime';
 import {
   CAPTION_PROMPT,
@@ -40,8 +41,15 @@ export class RealRuntime implements LocalRuntime {
   private engineStarting: Promise<{ port: number; token: string }> | null = null;
   private idleTimer: NodeJS.Timeout | null = null;
 
-  constructor(private root: string) {
-    this.d = dirs(root);
+  private root: string;
+  /** Where things really are, for paths that are saved (a junction's name changes if Photo Studio moves). */
+  private real: ReturnType<typeof dirs>;
+
+  constructor(root: string) {
+    this.real = dirs(root);
+    // Reached through a short path on Windows: AI Toolkit's downloads otherwise go past the 259-character limit.
+    this.root = shortRoot(root, { log: (m) => console.warn(m) });
+    this.d = dirs(this.root);
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -224,7 +232,7 @@ export class RealRuntime implements LocalRuntime {
     const dest = join(this.d.models, `${input.modelId}.safetensors`);
     await copyFile(file, dest);
     await rm(base, { recursive: true, force: true });
-    return dest;
+    return join(this.real.models, `${input.modelId}.safetensors`);
   }
 
   // ---------------------------------------------------------------------------------------------

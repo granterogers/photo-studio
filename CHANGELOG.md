@@ -90,6 +90,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
   connection now gives up after 30 seconds instead of waiting forever.
 
 ### Fixed
+- **Learning failed with "No such file or directory" when Photo Studio was in a deep folder** (such as
+  `Downloads\Photo Studio`). The download of a model went past Windows' 259-character path limit. The
+  free AI is now reached through a short junction in `%LOCALAPPDATA%` (`PSAI-…`, nothing is moved), and
+  learning that failed this way starts again by itself.
 - **Starting is about 90 seconds quicker.** Photo Studio waited for the database launcher's output to
   close, which on Windows only happened when a 90-second timeout ran out, so every start sat on "Starting
   the database". It now carries on as soon as the database is up.
