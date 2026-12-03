@@ -81,6 +81,8 @@ export interface Gallery {
   name: string;
   slug: string;
   prompt: string;
+  /** The prompt the gallery was made from, as typed (empty for galleries made shot by shot, or made before it was kept). */
+  source_prompt?: string;
   created_at: string;
   shot_count?: number;
   finished_count?: number;

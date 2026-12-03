@@ -1,3 +1,4 @@
+import { reloadWhenUpdated } from '../lib/updates';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -537,22 +538,6 @@ function Trash() {
 
 // -------------------------------------------------------------------------------------- appearance
 // ------------------------------------------------------------------------------------------ updates
-/** Waits for Photo Studio to come back as a different version, then reloads the page. */
-async function reloadWhenUpdated(from: string, onSlow: () => void) {
-  const end = Date.now() + 4 * 60_000;
-  await new Promise((r) => setTimeout(r, 4000));
-  while (Date.now() < end) {
-    try {
-      const h = await fetch('/api/health', { cache: 'no-store' }).then((r) => r.json());
-      if (h.version && h.version !== from) return window.location.reload();
-    } catch {
-      /* restarting */
-    }
-    await new Promise((r) => setTimeout(r, 2000));
-  }
-  onSlow();
-}
-
 function Updates() {
   const q = useUpdates();
   const inv = useInvalidate();

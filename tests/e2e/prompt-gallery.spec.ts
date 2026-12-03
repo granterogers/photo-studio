@@ -39,6 +39,19 @@ test('paste a prompt, get a gallery of photos, and browse them', async ({ page }
   expect(gallery.prompt).not.toContain('one at a time');
   expect(shots.every((s: any) => s.candidates.length === 1)).toBe(true);
 
+  // The prompt as written is kept with the gallery, and each image shows which parts of the text sent are yours.
+  await page.getByText('Your original prompt, as you wrote it').click();
+  await expect(page.locator('.original-prompt .prompt-block')).toHaveText(PROMPT.replace(/\r\n?/g, '\n'));
+  await page.goto(`/review/${shots[0].candidates[0].id}`);
+  if (!(await page.getByText('Prompt used').isVisible())) await page.keyboard.press('i');
+  const yours = page.locator('.prompt-part.shot .prompt-block');
+  await expect(yours).toHaveText(shots[0].prompt);
+  await expect(page.locator('.prompt-part.gallery .prompt-block')).toHaveText(gallery.prompt);
+  await expect(page.getByText('Added by Photo Studio: how to use your photos')).toBeVisible();
+  await page.locator('.prompt-parts').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'docs/screenshots/09b-prompt-used-1440.png' });
+  await page.goto(`/galleries/${g.id}`);
+
   // Browse them one at a time.
   await page.getByRole('button', { name: 'View photos' }).click();
   const viewer = page.getByRole('dialog', { name: 'Photos' });
@@ -54,4 +67,26 @@ test('paste a prompt, get a gallery of photos, and browse them', async ({ page }
   await expect(viewer).toContainText('Kept');
   await page.keyboard.press('Escape');
   await expect(viewer).toBeHidden();
+});
+
+test('a new version: one coloured button installs it, with what\'s new beside it', async ({ page }) => {
+  await resetData();
+  // As the Windows app sees it once the new version is downloaded (the test server can't install updates).
+  const ready = { current: '1.4.0', latest: 'v1.4.99', available: true, status: 'ready', downloadedBytes: 1, totalBytes: 1, notes: 'Every shot gets its own look.\nThe prompt you wrote is kept with the gallery.', url: null, publishedAt: null, checkedAt: null, error: null, canInstall: true };
+  let installed = false;
+  await page.route('**/api/updates', (r) => r.fulfill({ json: installed ? { ...ready, status: 'installing' } : ready }));
+  await page.route('**/api/updates/install', (r) => {
+    installed = true;
+    return r.fulfill({ json: { ...ready, status: 'installing' } });
+  });
+  await page.goto('/library');
+  const button = page.getByRole('button', { name: 'Update available · v1.4.99' });
+  await expect(button).toBeVisible();
+  await page.getByRole('button', { name: "What's new" }).click();
+  await expect(page.getByRole('dialog', { name: "What's new in v1.4.99" })).toContainText('Every shot gets its own look.');
+  await page.screenshot({ path: 'docs/screenshots/01b-update-available-1440.png', clip: { x: 0, y: 0, width: 1440, height: 300 } });
+  await page.keyboard.press('Escape');
+  await button.click();
+  expect(installed).toBe(true);
+  await expect(page.getByRole('button', { name: 'Updating, back in a minute…' })).toBeDisabled();
 });

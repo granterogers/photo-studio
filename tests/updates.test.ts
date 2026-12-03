@@ -9,6 +9,7 @@ import { checkForUpdates, installUpdate, isNewer, parseVersion, resetUpdates, up
 import { api, reset, setup } from './helpers';
 
 const FEED = 'https://api.github.test/releases/latest';
+const LIST = 'https://api.github.test/releases?per_page=30';
 const realFetch = globalThis.fetch;
 const realSend = process.send;
 const env = { UPDATE_FEED: process.env.UPDATE_FEED, UPDATE_DIR: process.env.UPDATE_DIR, APP_LAUNCHER: process.env.APP_LAUNCHER };
@@ -37,11 +38,12 @@ function release(tag: string, zip: Buffer | null) {
 }
 
 /** GitHub, as far as the update check can tell. */
-function mockGitHub(latest: ReturnType<typeof release> | null, zip?: Buffer, status = 200) {
+function mockGitHub(latest: ReturnType<typeof release> | null, zip?: Buffer, status = 200, list?: unknown[]) {
   const calls: string[] = [];
   globalThis.fetch = vi.fn(async (url: any) => {
     calls.push(String(url));
     if (String(url) === FEED) return latest ? new Response(JSON.stringify(latest), { status }) : new Response('{}', { status: 404 });
+    if (String(url) === LIST) return new Response(JSON.stringify(list ?? []), { status: 200 });
     if (zip && String(url).startsWith('https://downloads.test/') && String(url).endsWith('.exe')) return new Response(new Uint8Array(zip), { status: 200 });
     return new Response('nope', { status: 500 });
   }) as any;
@@ -83,6 +85,15 @@ describe('updates', () => {
     expect(isNewer('v1.3.99', '1.4.0')).toBe(false);
     expect(isNewer('nightly', '1.4.0')).toBe(false);
     expect(whatsNew("## What's changed\n\nA thing (#8)\n\n## Download and run\n\nstuff")).toBe('A thing (#8)');
+    expect(whatsNew("## What's changed\n\nA thing (#8)\n\nPhoto Studio installs this itself: **Settings → Updates**.\nFull history: x\n\n## Download")).toBe('A thing (#8)');
+  });
+
+  it("lists what's new in every version since this one, newest first", async () => {
+    configure(false);
+    const note = (tag: string, text: string) => ({ ...release(tag, null), body: `## What's changed\n\n${text}\n\n## Download and run\n\nx` });
+    mockGitHub(note('v99.0.2', 'Looks'), undefined, 200, [note('v99.0.1', 'Saved Photos'), note('v99.0.2', 'Looks'), note('v1.0.0', 'Old'), { ...note('v99.0.3', 'Draft'), draft: true }]);
+    const s = await checkForUpdates();
+    expect(s.notes).toBe('v99.0.2\nLooks\n\nv99.0.1\nSaved Photos');
   });
 
   it('says when this is the newest version, and when nothing is published yet', async () => {
@@ -124,13 +135,12 @@ describe('updates', () => {
     await settle();
     expect(updateStatus()).toMatchObject({ status: 'ready', latest: 'v99.0.0', downloadedBytes: zip.length, totalBytes: zip.length });
     expect(process.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'update-ready', tag: 'v99.0.0' }));
-    const n = await db().query(`select message from studio.notifications where kind = 'update'`);
-    expect(n.rows[0].message).toMatch(/v99\.0\.0 is ready/);
-    // Checking again doesn't download it twice or notify twice.
+    // The header's "Update available" button shows it; no notifications pile up.
+    expect((await db().query(`select 1 from studio.notifications where kind = 'update'`)).rowCount).toBe(0);
+    // Checking again doesn't download it twice.
     await checkForUpdates();
     await settle();
     expect(updateStatus().status).toBe('ready');
-    expect((await db().query(`select 1 from studio.notifications where kind = 'update'`)).rowCount).toBe(1);
 
     // An image being made: wait.
     const { gallery } = (await api('POST', '/api/galleries', { name: 'Busy', template: 'empty' })).json;

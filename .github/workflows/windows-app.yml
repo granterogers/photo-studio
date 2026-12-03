@@ -251,13 +251,24 @@ jobs:
           if ($msg.Count -gt 1 -and $msg[0] -match '^Merge pull request (#\d+)') { $changed = "$(($msg | Select-Object -Skip 1) -join "`n") ($($Matches[1]))" }
           else { $changed = $msg -join "`n" }
           $changed = ($changed -split "`n" | Where-Object { $_ -notmatch '^(Co-Authored-By|Claude-Session):' }) -join "`n"
+          # The pull request's own "What and why", so Photo Studio's "What's new" lists the actual changes.
+          if ($msg[0] -match '^Merge pull request #(\d+)') {
+            $prBody = gh api "repos/$env:GITHUB_REPOSITORY/pulls/$($Matches[1])" --jq .body 2>$null
+            if ($LASTEXITCODE -eq 0 -and $prBody) {
+              $text = ($prBody -join "`n") -replace "`r", ''
+              if ($text -match '(?s)## What and why\s*\n(.*?)(\n## |\n---|$)') { $changed = "$changed`n`n$($Matches[1].Trim())" }
+            }
+            $global:LASTEXITCODE = 0
+          }
           @"
           ## What's changed
 
           $changed
 
-          Photo Studio installs this itself: **Settings → Updates** (it also checks every hour).
-          Full history: [CHANGELOG.md](https://github.com/$env:GITHUB_REPOSITORY/blob/$tag/CHANGELOG.md).
+          ## Install
+
+          Photo Studio installs this itself: press **Update available** at the top of Photo Studio (it checks every
+          hour). Full history: [CHANGELOG.md](https://github.com/$env:GITHUB_REPOSITORY/blob/$tag/CHANGELOG.md).
 
           ## Download and run
 

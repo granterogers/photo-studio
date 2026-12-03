@@ -4,6 +4,7 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from
 import { APP_VERSION, MAX_ACTIVE_PHOTOS } from '../../../shared/constants';
 import { Button, Icon, IconButton, errMsg, useOnline, useToast } from '../components/ui';
 import { downloadTicket, get, money, post } from '../lib/api';
+import { reloadWhenUpdated } from '../lib/updates';
 import { useBootstrap, useGalleries, useInvalidate, usePending, usePeople, usePhotos, useUiState, useUpdates } from '../lib/queries';
 import { FinishedPage } from './Finished';
 import { GalleryPage } from './Gallery';
@@ -79,7 +80,6 @@ function LibraryOrBlank() {
 function Header({ onMenu, railOpen }: { onMenu: () => void; railOpen: boolean }) {
   const boot = useBootstrap();
   const toast = useToast();
-  const updates = useUpdates();
   const b = boot.data;
   return (
     <header className="header">
@@ -89,11 +89,7 @@ function Header({ onMenu, railOpen }: { onMenu: () => void; railOpen: boolean })
       <Link to="/library" className="brand">
         Photo Studio <span className="version">v{APP_VERSION}</span>
       </Link>
-      {updates.data?.status === 'ready' && updates.data.canInstall && (
-        <Link to="/settings/updates" className="update-pill" title={`Photo Studio ${updates.data.latest} is ready to install`}>
-          Update ready
-        </Link>
-      )}
+      <UpdateButton />
       <div className="spacer" />
       <div className="header-stat">
         <Link to="/finished" style={{ color: 'inherit' }}>
@@ -119,6 +115,86 @@ function Header({ onMenu, railOpen }: { onMenu: () => void; railOpen: boolean })
         <Icon name="gear" />
       </NavLink>
     </header>
+  );
+}
+
+/** "Update available", coloured, whenever there's a newer version: one click installs it and restarts. */
+function UpdateButton() {
+  const q = useUpdates();
+  const inv = useInvalidate();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [restarting, setRestarting] = useState<'yes' | 'slow' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+  const u = q.data;
+  // Only the Windows app installs updates; running from the code, you pull the latest instead.
+  if (!u?.canInstall || (!u.available && u.status !== 'installing' && !restarting)) return null;
+  const pct = u.totalBytes ? Math.min(100, Math.round((u.downloadedBytes / u.totalBytes) * 100)) : 0;
+  const update = async () => {
+    setOpen(false);
+    if (u.status === 'failed') {
+      setBusy(true);
+      await post('/api/updates/check').catch((e) => toast({ message: errMsg(e), kind: 'error' }));
+      await inv(['updates']);
+      return setBusy(false);
+    }
+    if (u.status !== 'ready') return setOpen(true);
+    setBusy(true);
+    try {
+      await post('/api/updates/install');
+      setRestarting('yes');
+      void reloadWhenUpdated(u.current, () => setRestarting('slow'));
+    } catch (e) {
+      toast({ message: errMsg(e), kind: 'error' });
+    }
+    setBusy(false);
+  };
+  const label = restarting === 'slow'
+    ? 'Still updating…'
+    : restarting || u.status === 'installing'
+      ? 'Updating, back in a minute…'
+      : u.status === 'downloading'
+        ? `Update available · getting it ${pct}%`
+        : u.status === 'failed'
+          ? 'Update available · try again'
+          : u.status === 'ready'
+            ? `Update available · ${u.latest}`
+            : 'Update available · getting it';
+  return (
+    <div ref={ref} className="update-wrap">
+      <button
+        className={`update-btn ${u.status === 'ready' && !restarting ? 'ready' : ''}`}
+        onClick={() => void update()}
+        disabled={busy || !!restarting || u.status === 'installing'}
+        title={u.status === 'ready' ? `Install ${u.latest} now. Photo Studio restarts on the new version.` : u.status === 'downloading' ? 'Downloading in the background; you can keep working.' : undefined}
+      >
+        <Icon name="download" />
+        <span>{label}</span>
+      </button>
+      {u.notes && !restarting && (
+        <button className="link-btn small update-new" aria-expanded={open} onClick={() => setOpen(!open)}>
+          What's new
+        </button>
+      )}
+      {open && (
+        <div className="card update-pop" role="dialog" aria-label={`What's new in ${u.latest}`}>
+          <strong>What's new in {u.latest}</strong>
+          <p className="small" style={{ whiteSpace: 'pre-wrap', margin: 0, maxHeight: 320, overflow: 'auto' }}>{u.notes}</p>
+          {u.status === 'ready' ? (
+            <Button variant="primary" icon="check" onClick={() => void update()}>Update now</Button>
+          ) : u.status === 'downloading' ? (
+            <span className="small muted">Getting it in the background ({pct}%). The button turns green when it's ready.</span>
+          ) : null}
+        </div>
+      )}
+    </div>
   );
 }
 

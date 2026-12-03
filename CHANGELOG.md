@@ -6,6 +6,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **The prompt you wrote is kept, and the prompt used shows which words are yours.** A gallery made from a
+  prompt keeps it exactly as you wrote it (**Your original prompt, as you wrote it** on the gallery page).
+  Each image's details now show the prompt used part by part: your gallery prompt and your shot's prompt,
+  marked as yours, and what Photo Studio added around them (how to use your photos, your likeness, the
+  shot's look, real-photo cues), marked as added. The exact text sent is still there as one block.
+- **One clear "Update available" button.** When there's a new version, a coloured button at the top says
+  so; it turns green once the new version is downloaded, and one click installs it and restarts. **What's
+  new** beside it lists the changes in every version since yours. Updates no longer add notifications (the
+  old ones are cleared).
 - **Less AI-looking galleries: every shot gets its own look.** Light, camera, colour, expression and
   clothes are chosen per shot so a gallery's images stop sharing the same warm glow, half-smile and shirt.
   Shots also lead with different ones of your photos, and every prompt asks for real-photo imperfections
@@ -41,6 +50,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
   "Awaiting review" is now "Not checked yet".
 
 ### Changed
+- **A shot's look gives way to your prompt.** Where your gallery or shot prompt already says the light,
+  camera angle, colour, expression or clothes, the shot's look leaves that part out, so the text sent never
+  contradicts you. The shot editor shows which parts are left to your prompt.
+- **"Make 8 photos of me doing yoga on a beach" keeps the picture.** Only the count is left out as an
+  instruction; before, the whole sentence was dropped.
 - **One file: Photo Studio.exe.** Download one exe, put it in a folder of its own and double-click it.
   Your photos, database and settings go in a **Photo Studio Data** folder next to it (keep the two
   together). The first start of each version takes about a minute while it unpacks itself; after that it

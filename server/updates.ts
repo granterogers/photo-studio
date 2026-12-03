@@ -84,7 +84,46 @@ export function isNewer(candidate: string, current: string) {
 /** The release notes, minus the install instructions every release repeats. */
 export function whatsNew(body: string) {
   const changed = body.match(/## What's changed\s*\n([\s\S]*?)(\n## |$)/i);
-  return (changed ? changed[1] : body).trim().slice(0, 4000) || null;
+  return (
+    (changed ? changed[1] : body)
+      // How to install, in older release notes: the "Update available" button says that now.
+      .split('\n')
+      .filter((l) => !/^(Photo Studio installs this itself|Full history:)/.test(l.trim()))
+      .join('\n')
+      .trim()
+      .slice(0, 4000) || null
+  );
+}
+
+/** The release list next to the "latest release" feed, if it is GitHub's. */
+const listFeed = (feed: string) => (/\/releases\/latest$/.test(feed) ? feed.replace(/\/latest$/, '?per_page=30') : null);
+let notesFor: { tag: string; notes: string | null } | null = null;
+
+/**
+ * What's new in every version newer than this one, newest first: someone a few versions behind sees all of
+ * it, not just the last change. Falls back to the newest release's notes.
+ */
+async function notesSince(r: Release): Promise<string | null> {
+  if (notesFor?.tag === r.tag) return notesFor.notes;
+  let notes = whatsNew(r.notes);
+  const list = listFeed(config().UPDATE_FEED);
+  if (list) {
+    try {
+      const res = await fetch(list, { headers: { 'User-Agent': 'photo-studio-app', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(20_000) });
+      if (res.ok) {
+        const newer = ((await res.json()) as any[])
+          .filter((x) => !x.draft && !x.prerelease && isNewer(String(x.tag_name), APP_VERSION))
+          .sort((a, b) => (isNewer(String(a.tag_name), String(b.tag_name)) ? -1 : 1))
+          .map((x) => ({ tag: String(x.tag_name), notes: whatsNew(String(x.body ?? '')) }))
+          .filter((x) => x.notes);
+        if (newer.length > 1) notes = newer.map((x) => `${x.tag}\n${x.notes}`).join('\n\n').slice(0, 6000);
+      }
+    } catch {
+      /* the newest release's notes will do */
+    }
+  }
+  notesFor = { tag: r.tag, notes };
+  return notes;
 }
 
 async function fetchRelease(): Promise<Release | null> {
@@ -135,7 +174,7 @@ export function checkForUpdates(): Promise<UpdateState> {
       st.checkedAt = new Date().toISOString();
       st.latest = r?.tag ?? null;
       st.available = !!r && isNewer(r.tag, APP_VERSION);
-      st.notes = r ? whatsNew(r.notes) : null;
+      st.notes = r ? (st.available ? await notesSince(r) : whatsNew(r.notes)) : null;
       st.url = r?.url ?? null;
       st.publishedAt = r?.publishedAt ?? null;
       if (!st.available) st.status = 'up-to-date';
@@ -208,14 +247,6 @@ function download() {
         }
       }
       st.downloadedBytes = r.asset.size;
-      // The notification is saved before the status says "ready", so anything that sees "ready" also sees it.
-      await db()
-        .query(
-          `insert into studio.notifications (kind, message, data)
-           select 'update', $1, $2 where not exists (select 1 from studio.notifications where kind = 'update' and data->>'tag' = $3)`,
-          [`Photo Studio ${r.tag} is ready. Settings → Updates to install it.`, JSON.stringify({ tag: r.tag }), r.tag],
-        )
-        .catch(() => {});
       st.status = 'ready';
       readyTag = r.tag;
       process.send?.({ type: 'update-ready', file, tag: r.tag });
@@ -260,4 +291,5 @@ export function resetUpdates() {
   state = null;
   release = null;
   readyTag = null;
+  notesFor = null;
 }

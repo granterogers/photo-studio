@@ -9,6 +9,10 @@ import { useBootstrap, useEngines, useInvalidate, usePhotos, type EngineInfo, ty
 import { ratioOf } from './Gallery';
 import { capture } from '../lib/pointer';
 import { WebsiteHandoff } from './WebsiteHandoff';
+import { openLook } from '../../../shared/looks';
+
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const low = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 
 type Plan = {
   engineId: string;
@@ -187,15 +191,21 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
             <Button size="small" icon="retry" disabled={busy || !online} onClick={() => void shuffleLook()}>Shuffle the look</Button>
           </div>
           {s.look ? (
-            <p className="xs muted">
-              {[s.look.light.charAt(0).toUpperCase() + s.look.light.slice(1), s.look.camera.charAt(0).toLowerCase() + s.look.camera.slice(1), `${s.look.colour}`, s.kind === 'portrait' ? s.look.expression : null, s.kind === 'portrait' && s.look.clothes ? `wearing ${s.look.clothes}` : null]
-                .filter(Boolean)
-                .join(' · ')}
-            </p>
+            (() => {
+              const l = openLook(s.kind === 'portrait' ? s.look : { light: s.look.light, camera: s.look.camera, colour: s.look.colour }, { gallery: gallery.prompt, shot: s.prompt });
+              const used = [l.light && cap(l.light), l.camera && low(l.camera), l.colour, l.expression, l.clothes && `wearing ${l.clothes}`].filter(Boolean);
+              const yours = (['light', 'camera', 'colour', 'expression', 'clothes'] as const).filter((k) => !l[k] && (s.kind === 'portrait' || ['light', 'camera', 'colour'].includes(k)));
+              return (
+                <>
+                  <p className="xs muted">{used.length ? used.join(' · ') : 'Nothing added: your prompt says it all.'}</p>
+                  {yours.length > 0 && <p className="xs muted">Left to your prompt: {yours.map((k) => (k === 'camera' ? 'camera angle' : k)).join(', ')}.</p>}
+                </>
+              );
+            })()
           ) : (
             <p className="xs muted">Chosen when it's first made, different from the gallery's other shots.</p>
           )}
-          <p className="xs muted">Each shot gets its own light, camera, colour, expression and clothes, so the gallery doesn't look like AI. Your prompt wins where they disagree.</p>
+          <p className="xs muted">Each shot gets its own light, camera, colour, expression and clothes, so the gallery doesn't look like AI. Anything your prompt already says is left to your prompt.</p>
         </div>
 
         <div className="row-2">

@@ -110,6 +110,13 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
           await patch(`/api/galleries/${gallery.id}`, { prompt });
           await inv(['gallery', gallery.id]);
         }} />
+        {gallery.source_prompt && (
+          <details className="original-prompt small">
+            <summary className="muted">Your original prompt, as you wrote it</summary>
+            <div className="prompt-block">{gallery.source_prompt}</div>
+            <p className="hint">Photo Studio made this gallery from it: the numbered items became the shots, the rest became the gallery prompt, and instructions meant for a chat (such as “one at a time”) were left out. The text sent for each image is shown with it, part by part.</p>
+          </details>
+        )}
 
         {shots.length === 0 ? (
           <div className="empty">

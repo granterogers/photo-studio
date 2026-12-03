@@ -204,7 +204,7 @@ export async function planRequest(
     referenceCount: ordered.length,
     profile: profileText,
     triggerWord: personalModel?.triggerWord ?? null,
-    look: lookText(look),
+    look: lookText(look, { gallery: gallery.prompt, shot: shot.prompt }),
   });
   const snapshot: RequestSnapshot = {
     shotId: shot.id,

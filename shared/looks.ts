@@ -94,11 +94,40 @@ export function pickLook(kind: 'portrait' | 'no_person', others: Look[], random:
   return look;
 }
 
-/** The look as a paragraph of the prompt. The shot's own description wins where they disagree. */
-export function lookText(look: Look | null | undefined) {
+// What your own prompt already decides. Where it does, the look leaves that part out, so the photo follows your
+// words and the text sent doesn't contradict them (shared gallery wording only counts for clothes and colour,
+// which it usually sets for every photo; light, camera and expression are left to each shot's own prompt).
+const SAYS = {
+  light: /\b(light|lighting|lit|sun|sunlit|sunlight|daylight|dusk|dawn|golden hour|sunset|sunrise|shade|shadows?|lamp|candle)\b/i,
+  camera: /\b(close-?up|from (directly )?above|overhead|over-the-shoulder|from below|low angle|high angle|wide angle|lens|\d+ ?mm|film|phone|selfie|seen from)\b/i,
+  colour: /\b(colou?r(ed)? grade|colou?r grading|black and white|black-and-white|monochrome|b ?& ?w|sepia|desaturated|tones?)\b/i,
+  expression: /\b(smil\w*|laugh\w*|grin\w*|serious|thoughtful|expression|eyes closed|frown\w*|calm face)\b/i,
+  clothes: /\b(cloth(es|ing)?|wear(s|ing)?|dressed|dress|shirt|t-shirt|tee|top|jumper|sweater|hoodie|jacket|outfit|leggings|shorts|trousers|jeans|swimsuit|barefoot)\b/i,
+};
+
+/** The parts of `look` that your prompts leave open: the rest is left out, as you've said it yourself. */
+export function openLook(look: Look, yours: { gallery?: string; shot?: string } = {}): Partial<Look> {
+  const shot = yours.shot ?? '';
+  const both = `${yours.gallery ?? ''}\n${shot}`;
+  const out: Partial<Look> = {};
+  if (!SAYS.light.test(shot)) out.light = look.light;
+  if (!SAYS.camera.test(shot)) out.camera = look.camera;
+  if (!SAYS.colour.test(both)) out.colour = look.colour;
+  if (look.expression && !SAYS.expression.test(shot)) out.expression = look.expression;
+  if (look.clothes && !SAYS.clothes.test(both)) out.clothes = look.clothes;
+  return out;
+}
+
+/** The look as a paragraph of the prompt, without the parts your own prompts already decide. */
+export function lookText(look: Look | null | undefined, yours: { gallery?: string; shot?: string } = {}) {
   if (!look) return '';
-  const parts = [`Light: ${look.light}.`, `${look.camera}.`, `Colour: ${look.colour}.`];
-  if (look.expression) parts.push(`Expression: ${look.expression}.`);
-  if (look.clothes) parts.push(`Wearing ${look.clothes}.`);
+  const l = openLook(look, yours);
+  const parts: string[] = [];
+  if (l.light) parts.push(`Light: ${l.light}.`);
+  if (l.camera) parts.push(`${l.camera}.`);
+  if (l.colour) parts.push(`Colour: ${l.colour}.`);
+  if (l.expression) parts.push(`Expression: ${l.expression}.`);
+  if (l.clothes) parts.push(`Wearing ${l.clothes}.`);
+  if (!parts.length) return '';
   return `This shot's look, unless the description above says otherwise: ${parts.join(' ')}`;
 }

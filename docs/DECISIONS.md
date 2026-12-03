@@ -193,3 +193,18 @@ earlier decision was reversed, the entry says so.
     reference photos are no longer copied for lighting or expression; and a fixed REALISM line asks for the
     imperfections real photos have. The look is a paragraph after the shot prompt, which wins on conflict.
 
+49. **Your prompt, visibly yours.** A gallery made from a pasted prompt splits it (numbered items become
+    shots, the rest the gallery prompt, chat instructions dropped) and wraps it in added text when sending,
+    so "the prompt used" looked nothing like what was written. The original is now kept verbatim
+    (`galleries.source_prompt`, migration 012) and shown on the gallery page, and each image's details split
+    the text sent into your gallery prompt, your shot prompt and labelled added parts (`shared/promptParts.ts`,
+    which works on older images too, from the two saved prompts). The shot's look also drops whatever your
+    prompts already decide (`openLook`): shared gallery wording counts for clothes and colour, only the shot's
+    own wording for light, camera and expression. A "make N photos of…" sentence keeps its picture.
+
+50. **Updates: one button, no notifications.** Update notifications piled up ("v1.4.29 is ready", "v1.4.44
+    is ready"...) and went stale. Now the header shows a coloured **Update available** button (green and
+    one click to install once downloaded) with **What's new** beside it; the notes combine every release
+    newer than the running version, and releases carry their pull request's "What and why". Update
+    notifications are no longer written, and old ones are removed (migration 013). Only shown in the
+    Windows app, the only place that can install.
