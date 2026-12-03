@@ -241,3 +241,9 @@ earlier decision was reversed, the entry says so.
     starting anything. Installing is then a swap of the exe and a restart that finds the version ready.
     The running version leaves newer folders in `program` alone. If unpacking ahead fails, the update still
     installs and unpacks on first start, as before.
+
+55. **The worker restarts itself and reports in.** The desktop app starts the worker again if it exits
+    unexpectedly (after 2 s, doubling up to a minute if it keeps stopping). The worker writes a heartbeat
+    and what it's busy with to `local_ai` every 5 s, so a queued model can say what it's waiting for, or
+    that the worker isn't running. Progress bars in the AI's output (downloads, steps) are turned into one
+    plain line (`describeBar`) instead of filling the log; the last 40 lines are kept per model.

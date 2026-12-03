@@ -358,20 +358,36 @@ function LearnCard({ person }: { person: Person }) {
 }
 
 function Progress({ model, onStop, busy }: { model: PersonalModel; onStop: () => void; busy: boolean }) {
+  const [details, setDetails] = useState(false);
   const pct = model.steps ? Math.min(100, Math.round((model.progress_step / model.steps) * 100)) : 0;
   const started = model.started_at ? Date.parse(model.started_at) : null;
   const eta = started && model.progress_step > 20 ? ((Date.now() - started) / model.progress_step) * (model.steps - model.progress_step) : null;
+  const quietFor = model.status === 'training' ? Date.now() - Date.parse(model.updated_at) : 0;
+  const lastError = model.status === 'queued' && model.error_message ? model.error_message.split('\n')[0] : null;
   return (
     <div style={{ display: 'grid', gap: 8 }}>
-      <div className="btn-row" style={{ justifyContent: 'space-between' }}>
-        <span className="small">{model.status === 'queued' ? 'Waiting to start' : model.stage ?? 'Learning'}</span>
-        <span className="small num muted">{model.progress_step > 0 ? `${pct}%` : ''}{eta ? ` · about ${fmtDuration(eta)} left` : ''}</span>
+      <div className="btn-row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+        <span className="small"><strong>{model.status === 'queued' ? (model.waiting ?? 'Starting…') : (model.stage ?? 'Learning')}</strong></span>
+        <span className="small num muted">{model.progress_step > 0 ? `Step ${model.progress_step} of ${model.steps} · ${pct}%` : ''}{eta ? ` · about ${fmtDuration(eta)} left` : ''}</span>
       </div>
       <div className={`meter ${model.progress_step > 0 ? '' : 'indeterminate'}`} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Learning progress">
         <i style={model.progress_step > 0 ? { width: `${pct}%` } : undefined} />
       </div>
+      {model.detail && <span className="small num" aria-live="polite">{model.detail}</span>}
+      {lastError && <span className="xs muted">Last time: {lastError}</span>}
+      {quietFor > 3 * 60_000 && (
+        <span className="xs muted">No news from it for {fmtDuration(quietFor)}. Loading a model can be quiet for a while; it's still running.</span>
+      )}
       <p className="xs muted">It keeps going by itself, even in the tray. If Photo Studio closes or something goes wrong, it carries on from its last save on its own. Only Stop learning stops it.</p>
-      <div><Button size="small" busy={busy} onClick={onStop}>Stop learning</Button></div>
+      <div className="btn-row">
+        <Button size="small" busy={busy} onClick={onStop}>Stop learning</Button>
+        {model.log_tail && (
+          <button className="link-btn small" aria-expanded={details} onClick={() => setDetails(!details)}>
+            {details ? 'Hide details' : 'Show details'}
+          </button>
+        )}
+      </div>
+      {details && model.log_tail && <pre className="log-tail">{model.log_tail.split('\n').slice(-15).join('\n')}</pre>}
     </div>
   );
 }

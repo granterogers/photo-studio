@@ -21,6 +21,7 @@ export async function listPeople() {
     [SELF_PERSON_ID],
   );
   const models = await many(db(), `select * from studio.person_models where status <> 'cancelled' order by created_at desc`);
+  const local = await maybe(db(), `select stage, worker_activity, extract(epoch from now() - worker_seen_at) as seen_ago from studio.local_ai where id`);
   // Can "Write it from the photos" use an online engine? (A Google or OpenAI key; Google first.)
   const reader = await maybe(db(), `select provider from studio.api_keys where provider in ('openai', 'gemini') order by provider asc limit 1`);
   return people.map((p) => ({
@@ -29,8 +30,19 @@ export async function listPeople() {
     is_self: p.id === SELF_PERSON_ID,
     profile_sentence: profileSentence(p.profile as PersonProfile),
     completeness: profileCompleteness(p.profile as PersonProfile),
-    models: models.filter((m) => m.person_id === p.id).map(publicModel),
+    models: models.filter((m) => m.person_id === p.id).map((m) => ({ ...publicModel(m), waiting: m.status === 'queued' ? waitingFor(m, local) : null })),
   }));
+}
+
+/** Why a queued model hasn't started yet, in plain words. */
+export function waitingFor(m: { attempts?: number; stage?: string | null }, local: { stage?: string | null; worker_activity?: string | null; seen_ago?: number | string | null } | null) {
+  const seen = local?.seen_ago == null ? null : Number(local.seen_ago);
+  if (seen === null || seen > 45) return "Photo Studio's background helper isn't running, so learning can't start yet. It starts again by itself; if this message stays for more than a few minutes, quit Photo Studio from the tray and open it again.";
+  if (local?.worker_activity === 'install') return `Waiting for the free AI setup to finish first${local.stage ? ` (${local.stage})` : ''}.`;
+  if (local?.worker_activity === 'describe') return 'Waiting while it finishes describing someone from their photos.';
+  if (local?.worker_activity === 'train') return 'Waiting for the other personal model to finish learning.';
+  if ((m.attempts ?? 0) > 0 && m.stage) return m.stage;
+  return 'Starting…';
 }
 
 /** The weights' location on this PC isn't needed by the browser. */

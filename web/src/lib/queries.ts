@@ -128,6 +128,13 @@ export interface PersonalModel {
   person_id: string;
   status: 'queued' | 'training' | 'ready' | 'failed' | 'cancelled' | 'interrupted';
   stage: string | null;
+  /** What exactly is happening now (a download's size and speed, a step count). */
+  detail: string | null;
+  /** Why it hasn't started yet, while queued. */
+  waiting: string | null;
+  /** The last lines of output, for "Show details". */
+  log_tail: string;
+  updated_at: string;
   error_message: string | null;
   steps: number;
   progress_step: number;
@@ -166,6 +173,8 @@ export interface LocalAiStatus {
   downloadGb: number;
   status: 'not_installed' | 'queued' | 'installing' | 'ready' | 'failed' | 'cancelled';
   stage: string | null;
+  /** What exactly is happening now (a download's size and speed). */
+  detail: string | null;
   error_message: string | null;
   log_tail: string;
   installed_version: string | null;
