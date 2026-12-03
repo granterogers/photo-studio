@@ -18,7 +18,7 @@ export function shortRoot(root: string, o: { platform?: string; localAppData?: s
   const full = resolve(root);
   // One junction per copy of Photo Studio, so two copies never point each other's way.
   const link = join(base, `PSAI-${createHash('sha1').update(full.toLowerCase()).digest('hex').slice(0, 6)}`);
-  if (link.length >= full.length) return root;
+  if (link.length >= root.length) return root;
   try {
     mkdirSync(full, { recursive: true });
     const target = realpathSync(full);
