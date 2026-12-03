@@ -350,7 +350,8 @@ function showSplash() {
     e.preventDefault();
     if (url === 'photostudio://open-logs') void shell.openPath(dirsFor(dataDir).logs);
   });
-  void splash.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(splashHtml(app.getVersion()))}`);
+  const prepared = arg('prepared-in');
+  void splash.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(splashHtml(app.getVersion(), prepared === null ? null : Number(prepared)))}`);
 }
 
 const bootStarted = Date.now();

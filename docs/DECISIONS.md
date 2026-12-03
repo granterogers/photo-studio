@@ -247,3 +247,11 @@ earlier decision was reversed, the entry says so.
     and what it's busy with to `local_ai` every 5 s, so a queued model can say what it's waiting for, or
     that the worker isn't running. Progress bars in the AI's output (downloads, steps) are turned into one
     plain line (`describeBar`) instead of filling the log; the last 40 lines are kept per model.
+
+56. **No installer-looking windows.** Photo Studio.exe (NSIS) is now silent: it never shows its own dialog.
+    While it unpacks a new version it runs a small start-up window (`desktop/splash/Splash.cs`, built in CI
+    with the C# compiler that ships with Windows, so nothing extra is needed to run it) drawn to match the
+    app's start-up window pixel for pixel, with "Getting Photo Studio ready" as the first step. The app is
+    started with `--prepared-in=<seconds>` and its own start-up window continues the same list; the small
+    window closes once the app's window is up. Compression is no longer solid, so the start-up window
+    comes out of the file straight away instead of after the whole archive is unpacked.

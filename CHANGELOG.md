@@ -5,6 +5,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **One Photo Studio window from double-click to studio.** The grey Windows "Photo Studio: getting ready"
+  box is gone. While a new version unpacks, Photo Studio's own dark start-up window shows it as the first
+  step, and the app's start-up window carries on the same list. The start-up window now uses the app's
+  colours.
+- **Engines fold away.** Settings → Engines is one tidy list: each engine is a row with its name, model,
+  key status and on/off switch. Click a row to open its settings.
+
 ### Fixed
 - **Learning could sit on "Waiting to start" for good.** If Photo Studio's background helper (the worker,
   which runs learning and makes images) stopped, nothing started it again until Photo Studio was restarted.
