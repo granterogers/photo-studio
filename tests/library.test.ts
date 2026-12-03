@@ -65,7 +65,7 @@ describe('core photographs', () => {
     const r = await api('PATCH', `/api/photos/${extra}`, { active: true });
     expect(r.status).toBe(409);
     expect(r.json.code).toBe('ACTIVE_LIMIT');
-    expect(r.json.message).toMatch(/Deactivate one to make room/);
+    expect(r.json.message).toMatch(/Turn one off to make room/);
     await api('PATCH', `/api/photos/${ids[0]}`, { active: false });
     const r2 = await api('PATCH', `/api/photos/${extra}`, { active: true });
     expect(r2.status).toBe(200);

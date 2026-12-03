@@ -208,3 +208,19 @@ earlier decision was reversed, the entry says so.
     newer than the running version, and releases carry their pull request's "What and why". Update
     notifications are no longer written, and old ones are removed (migration 013). Only shown in the
     Windows app, the only place that can install.
+
+51. **Colour for meaning, neutral for photos.** The first design kept everything grey so nothing tinted skin,
+    which made the app hard to read: statuses were small dots and every button looked the same. Surfaces
+    stay neutral (the reason still holds), but meaning now has colour: one status palette (amber needs
+    you, green approved, blue being made, red failed, violet waiting) on pills, image badges, sidebar
+    counts and the review decisions (green Approve, red Reject), and a teal accent for the main action.
+    Each screen leads with one next step and folds the rest away (the gallery "⋯" menu, the editor's
+    More options). Words follow what you do, not how it works: no "core photos", "loupe", "shots" or
+    "generate" in the main paths.
+
+52. **Learning doesn't wait for a click.** Learning was marked "interrupted" whenever Photo Studio closed and
+    "failed" on any error, and both waited for **Continue**: on a run that takes hours, it kept stopping.
+    Now a restart puts it back in the queue (AI Toolkit resumes from its last checkpoint, and the captions
+    from "Reading your photos" are kept so that step isn't repeated), and a failure is retried by itself
+    up to three times, a minute apart (`person_models.attempts`, migration 014), before it waits for you.
+    Stop is the only way to stop it.

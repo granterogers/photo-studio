@@ -115,7 +115,7 @@ export function Loupe() {
       else await post(`/api/candidates/${id}/reject`, { reasons });
       await refresh();
       toast({
-        message: kind === 'approve' ? 'Approved. Copied to Finished.' : reasons.length ? `Rejected: ${reasons.map((r) => REJECT_REASONS.find((x) => x.id === r)?.label.toLowerCase()).join(', ')}.` : 'Rejected.',
+        message: kind === 'approve' ? 'Approved. Copied to Approved images.' : reasons.length ? `Rejected: ${reasons.map((r) => REJECT_REASONS.find((x) => x.id === r)?.label.toLowerCase()).join(', ')}.` : 'Rejected.',
         action: {
           label: 'Undo',
           run: async () => {
@@ -308,16 +308,16 @@ export function Loupe() {
               <div className="loupe-decide">
                 {c.status === 'pending' ? (
                   <>
-                    <Button size="large" variant="danger" busy={busy === 'reject'} disabled={!!busy} onClick={() => decide('reject')} kbd="R">Reject</Button>
-                    <Button size="large" disabled={!!busy || !online} onClick={openTryAgain} kbd="T">Try again</Button>
-                    <Button size="large" variant="primary" icon="check" busy={busy === 'approve'} disabled={!!busy} onClick={() => decide('approve')} kbd="A">Approve likeness</Button>
+                    <Button size="large" variant="reject" icon="close" busy={busy === 'reject'} disabled={!!busy} onClick={() => decide('reject')} kbd="R">Reject</Button>
+                    <Button size="large" icon="retry" disabled={!!busy || !online} onClick={openTryAgain} kbd="T">Try again</Button>
+                    <Button size="large" variant="approve" icon="check" busy={busy === 'approve'} disabled={!!busy} onClick={() => decide('approve')} kbd="A">Approve</Button>
                   </>
                 ) : (
                   <>
                     <Button size="large" icon="undo" onClick={async () => {
                       try { await post(`/api/candidates/${c.id}/undo`); await refresh(); } catch (e) { setError(errMsg(e)); }
                     }}>Undo decision</Button>
-                    {nextId(1) && <Button size="large" variant="primary" onClick={() => go(nextId(1))}>Next to review</Button>}
+                    {nextId(1) && <Button size="large" variant="review" onClick={() => go(nextId(1))}>Next to review</Button>}
                   </>
                 )}
               </div>
@@ -329,14 +329,14 @@ export function Loupe() {
       {tryAgain && c && (
         <Confirm
           title="Try again with the same settings?"
-          confirmLabel="Generate another version"
+          confirmLabel="Make another version"
           cost={tryAgain.estimate}
           onClose={() => setTryAgain(null)}
           onConfirm={async () => {
             if (tryAgain.blocked) throw new Error(tryAgain.blocked);
             await post(`/api/shots/${c.shot_id}/generate`, { engineIds: [c.engine_id], clientKey: clientKey() });
             await refresh();
-            toast({ message: `Generating another version with ${c.engine_label}.` });
+            toast({ message: `Making another version with ${c.engine_label}.` });
           }}
         >
           <p className="muted">Sends the shot to {c.engine_label} again with the same photos and prompts. This version stays as it is until you decide.</p>

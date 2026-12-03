@@ -28,6 +28,9 @@ const paths: Record<string, ReactNode> = {
   bell: <><path d="M5 14V9a5 5 0 0110 0v5l1.5 1.5h-13z" /><path d="M8.5 17.5h3" /></>,
   image: <><rect x="3" y="3.5" width="14" height="13" /><path d="M3 13l4-4 4 4 2-2 4 4" /></>,
   retry: <><path d="M15.5 8A6 6 0 104 11" /><path d="M16 3.5V8h-4.5" /></>,
+  user: <><circle cx="10" cy="7" r="3.2" /><path d="M3.5 17c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5" /></>,
+  star: <path d="M10 2.8l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5L2.8 8.1l5-.7z" />,
+  pencil: <><path d="M13.5 3.5l3 3L7 16H4v-3z" /><path d="M11.5 5.5l3 3" /></>,
 };
 
 export function Icon({ name, size = 18, className }: { name: keyof typeof paths | string; size?: number; className?: string }) {
@@ -40,7 +43,7 @@ export function Icon({ name, size = 18, className }: { name: keyof typeof paths 
 
 // ---------------------------------------------------------------------------------------- buttons
 type BtnProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'quiet' | 'danger' | 'default';
+  variant?: 'primary' | 'quiet' | 'danger' | 'default' | 'approve' | 'reject' | 'review';
   size?: 'small' | 'large';
   icon?: string;
   cost?: number | null;
@@ -77,26 +80,27 @@ export function IconButton({ icon, label, ...rest }: { icon: string; label: stri
   );
 }
 
-export function Status({ kind, children }: { kind: string; children?: ReactNode }) {
+/** A status in plain words, colour-coded: green done, amber needs you, blue being made, red didn't work. */
+export function Status({ kind, children, onImage }: { kind: string; children?: ReactNode; onImage?: boolean }) {
   const label =
     children ??
     ({
       approved: 'Approved',
-      pending: 'Pending review',
+      pending: 'Ready to review',
       rejected: 'Rejected',
-      uploaded: 'Not checked yet',
-      missing: 'Not generated',
-      generating: 'Generating',
+      uploaded: 'To check',
+      missing: 'Not made yet',
+      generating: 'Being made',
       waiting: 'Waiting for you',
-      failed: 'Failed',
-      unknown: 'Status unknown',
-      queued: 'Queued',
-      sending: 'Sending',
+      failed: "Didn't work",
+      unknown: 'Not sure it worked',
+      queued: 'In line',
+      sending: 'Being made',
       done: 'Done',
-      active: 'Active',
+      active: 'In use',
     } as Record<string, string>)[kind] ??
     kind;
-  return <span className={`status ${kind}`}>{label}</span>;
+  return <span className={`status ${kind}${onImage ? ' on-image' : ''}`}>{label}</span>;
 }
 
 export function Toggle({ checked, onChange, label, disabled, describedBy }: { checked: boolean; onChange: (v: boolean) => void; label: ReactNode; disabled?: boolean; describedBy?: string }) {

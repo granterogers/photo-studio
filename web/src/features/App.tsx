@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { APP_VERSION, MAX_ACTIVE_PHOTOS } from '../../../shared/constants';
+import { APP_VERSION } from '../../../shared/constants';
 import { Button, Icon, IconButton, errMsg, useOnline, useToast } from '../components/ui';
-import { downloadTicket, get, money, post } from '../lib/api';
+import { get, money, post } from '../lib/api';
 import { reloadWhenUpdated } from '../lib/updates';
-import { useBootstrap, useGalleries, useInvalidate, usePending, usePeople, usePhotos, useUiState, useUpdates } from '../lib/queries';
+import { useBootstrap, useGalleries, useInvalidate, usePending, usePeople, useUpdates } from '../lib/queries';
 import { FinishedPage } from './Finished';
 import { GalleryPage } from './Gallery';
 import { LibraryPage } from './Library';
@@ -91,23 +91,7 @@ function Header({ onMenu, railOpen }: { onMenu: () => void; railOpen: boolean })
       </Link>
       <UpdateButton />
       <div className="spacer" />
-      <div className="header-stat">
-        <Link to="/finished" style={{ color: 'inherit' }}>
-          <span className="hide-narrow">Finished: </span>
-          <strong className="num">{b?.finishedCount ?? '–'}</strong> <span className="hide-phone">approved</span>
-        </Link>
-        <Button
-          size="small"
-          variant="quiet"
-          icon="download"
-          disabled={!b?.finishedCount}
-          onClick={() => downloadTicket({ kind: 'all' }).catch((e) => toast({ message: errMsg(e), kind: 'error' }))}
-        >
-          <span className="hide-narrow">Download all</span>
-        </Button>
-      </div>
-      <span className="header-sep hide-narrow" />
-      <Link to="/settings/spending" className="header-stat hide-narrow" style={{ color: 'inherit' }} title="Spend this month, from actual usage">
+      <Link to="/settings/spending" className="header-stat hide-narrow" style={{ color: 'inherit' }} title="Spent this month on paid image engines">
         Spend <strong className="num">{money(b?.monthSpend ?? 0)}</strong>
       </Link>
       <Notifications unread={b?.unread ?? 0} />
@@ -242,94 +226,83 @@ function Notifications({ unread }: { unread: number }) {
   );
 }
 
-function Section({ id, title, children, ui, setUi }: { id: string; title: string; children: React.ReactNode; ui: Record<string, any>; setUi: (p: Record<string, unknown>) => void }) {
-  const collapsed = !!ui.collapsed?.[id];
+/** A count in the sidebar: amber when it needs you, green when it's all done, grey otherwise. */
+function Badge({ n, kind = 'count', label }: { n: number | string; kind?: 'todo' | 'done' | 'count'; label?: string }) {
   return (
-    <section className="rail-section">
-      <h2 style={{ fontSize: 'inherit' }}>
-        <button className="rail-head" aria-expanded={!collapsed} onClick={() => setUi({ collapsed: { ...(ui.collapsed ?? {}), [id]: !collapsed } })}>
-          {title}
-          <Icon name="chevron" size={16} className="chev" />
-        </button>
-      </h2>
-      {!collapsed && children}
-    </section>
+    <span className={`badge ${kind}`} aria-label={label}>
+      {n}
+    </span>
   );
 }
 
 function Rail({ open, onNewGallery }: { open: boolean; onNewGallery: () => void }) {
-  const [ui, setUi] = useUiState();
   const boot = useBootstrap();
-  const photos = usePhotos();
   const galleries = useGalleries();
-  const active = (photos.data ?? []).filter((p) => p.active);
   const b = boot.data;
   const pending = usePending();
   const firstPending = pending.data?.[0];
+  const toReview = pending.data?.length ?? 0;
+  const toCheck = b?.photos.awaiting ?? 0;
   const people = usePeople();
+  const others = (people.data ?? []).filter((p) => !p.is_self);
+  const me = (people.data ?? []).find((p) => p.is_self);
   return (
     <nav className={`rail ${open ? 'open' : ''}`} aria-label="Workspace">
-      <Section id="core" title="Core photos" ui={ui} setUi={setUi}>
-        <p className="rail-meta num">
-          {b?.photos.approved ?? 0} approved · {b?.photos.active ?? 0}/{MAX_ACTIVE_PHOTOS} active
-        </p>
-        {active.length > 0 && (
-          <div className="rail-thumbs">
-            {active.slice(0, 8).map((p) => (
-              <Link key={p.id} to={`/library/${p.id}`} className="thumb" aria-label={p.original_filename}>
-                <img src={p.thumb_url} alt="" loading="lazy" />
-              </Link>
-            ))}
-          </div>
-        )}
-        <NavLink to={(b?.photos.awaiting ?? 0) > 0 ? '/library?check=1' : '/library'} className="rail-link" end>
-          <span>{(b?.photos.awaiting ?? 0) > 0 ? 'Check new photos' : 'My photos'}</span>
-          {(b?.photos.awaiting ?? 0) > 0 && <span className="n">{b?.photos.awaiting} to check</span>}
-        </NavLink>
-      </Section>
-      <Section id="people" title="People & likeness" ui={ui} setUi={setUi}>
-        <div style={{ display: 'grid', gap: 2, marginTop: 6 }}>
-          {(people.data ?? []).map((p) => {
-            const learning = p.models.find((m) => m.status === 'queued' || m.status === 'training');
-            const learned = p.models.some((m) => m.in_use);
-            return (
-              <NavLink key={p.id} to={`/people/${p.id}`} className="rail-link">
-                <span>{p.is_self ? 'Me' : p.name}</span>
-                <span className="n">
-                  {learning ? (learning.steps && learning.progress_step ? `learning ${Math.round((learning.progress_step / learning.steps) * 100)}%` : 'learning') : learned ? 'learned' : 'not learned'}
-                </span>
-              </NavLink>
-            );
-          })}
-        </div>
-      </Section>
-      <Section id="galleries" title="Galleries" ui={ui} setUi={setUi}>
-        <div style={{ display: 'grid', gap: 2, marginTop: 6 }}>
-          {(galleries.data ?? []).map((g) => (
-            <NavLink key={g.id} to={`/galleries/${g.id}`} className="rail-link">
-              <span>{g.name}</span>
-              <span className="n">{g.pending_count ? `${g.pending_count} to review` : `${g.finished_count}/${g.shot_count}`}</span>
-            </NavLink>
-          ))}
-          <button className="rail-link link-btn" style={{ color: 'var(--accent)', justifyContent: 'flex-start', gap: 6 }} onClick={onNewGallery}>
-            <Icon name="plus" size={16} /> New gallery
-          </button>
-        </div>
-      </Section>
-      <Section id="finished" title="Finished" ui={ui} setUi={setUi}>
-        <div style={{ display: 'grid', gap: 2, marginTop: 6 }}>
-          <NavLink to="/finished" className="rail-link">
-            <span>Finished library</span>
-            <span className="n">{b?.finishedCount ?? 0}</span>
+      <div className="rail-section">
+        <Button variant="primary" icon="plus" className="rail-new" onClick={onNewGallery}>New gallery</Button>
+        {firstPending && (
+          <NavLink to={`/review/${firstPending.id}`} className="rail-link rail-todo">
+            <span className="rail-label"><Icon name="check" size={16} /> Review new images</span>
+            <Badge n={toReview} kind="todo" label={`${toReview} to review`} />
           </NavLink>
-          {firstPending && (
-            <NavLink to={`/review/${firstPending.id}`} className="rail-link">
-              <span>Review pending</span>
-              <span className="n">{pending.data?.length}</span>
+        )}
+      </div>
+      <div className="rail-section">
+        <NavLink to={toCheck > 0 ? '/library?check=1' : '/library'} className="rail-link" end>
+          <span className="rail-label"><Icon name="image" size={16} /> My photos</span>
+          {toCheck > 0 ? <Badge n={toCheck} kind="todo" label={`${toCheck} to check`} /> : <Badge n={b?.photos.approved ?? 0} label={`${b?.photos.approved ?? 0} approved`} />}
+        </NavLink>
+        {me && <PersonLink p={me} label="My likeness" />}
+        {others.map((p) => <PersonLink key={p.id} p={p} label={p.name} />)}
+        <NavLink to="/finished" className="rail-link">
+          <span className="rail-label"><Icon name="star" size={16} /> Approved images</span>
+          <Badge n={b?.finishedCount ?? 0} kind={(b?.finishedCount ?? 0) > 0 ? 'done' : 'count'} label={`${b?.finishedCount ?? 0} approved images`} />
+        </NavLink>
+      </div>
+      <div className="rail-section">
+        <h2 className="rail-title">Galleries</h2>
+        {(galleries.data ?? []).map((g) => {
+          const all = !!g.shot_count && g.finished_count === g.shot_count;
+          return (
+            <NavLink key={g.id} to={`/galleries/${g.id}`} className="rail-link gallery-link">
+              <span className="rail-label">{g.name}</span>
+              {g.pending_count ? (
+                <Badge n={g.pending_count} kind="todo" label={`${g.pending_count} to review`} />
+              ) : all ? (
+                <Badge n="✓" kind="done" label="all approved" />
+              ) : (
+                <Badge n={`${g.finished_count ?? 0}/${g.shot_count ?? 0}`} label={`${g.finished_count ?? 0} of ${g.shot_count ?? 0} approved`} />
+              )}
             </NavLink>
-          )}
-        </div>
-      </Section>
+          );
+        })}
+        {!galleries.data?.length && <p className="rail-meta">None yet. A gallery is a set of photos for one purpose, like your website.</p>}
+      </div>
     </nav>
+  );
+}
+
+function PersonLink({ p, label }: { p: { id: string; models: { status: string; in_use: boolean; steps?: number | null; progress_step?: number | null }[] }; label: string }) {
+  const learning = p.models.find((m) => m.status === 'queued' || m.status === 'training');
+  const learned = p.models.some((m) => m.in_use);
+  return (
+    <NavLink to={`/people/${p.id}`} className="rail-link">
+      <span className="rail-label"><Icon name="user" size={16} /> {label}</span>
+      {learning ? (
+        <Badge n={learning.steps && learning.progress_step ? `${Math.round((learning.progress_step / learning.steps) * 100)}%` : '…'} kind="todo" label="learning" />
+      ) : learned ? (
+        <Badge n="✓" kind="done" label="learned" />
+      ) : null}
+    </NavLink>
   );
 }

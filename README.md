@@ -32,7 +32,7 @@
 
 - **Likeness first.** Your real photos are the only evidence of what you look like. Every generation
   is sent with the photos you pick, and nothing is approved automatically: you judge every image against
-  your own photos in the **Likeness Loupe**.
+  your own photos on the **review screen**.
 - **It learns your face and body, free.** On a PC with a 16 GB NVIDIA graphics card, Photo Studio learns
   a personal model from your approved photos and makes images on your own PC: no charge per image, and
   no photos leave the PC. A written face-and-body profile keeps build and height right with every engine.
@@ -46,7 +46,7 @@
 - **Nothing is ever overwritten.** Originals and approved images are kept byte for byte, with checksums.
 
 <p align="center">
-  <img src="docs/screenshots/11-loupe-1440.png" alt="The Likeness Loupe: a generated image next to your own photo, at matched scale" width="49%">
+  <img src="docs/screenshots/11-loupe-1440.png" alt="The review screen: a generated image next to your own photo, at matched scale" width="49%">
   <img src="docs/screenshots/13-loupe-comparison-1440.png" alt="The same shot from three engines side by side" width="49%">
 </p>
 <p align="center"><sub>Screenshots use generated placeholder portraits, never real photos.</sub></p>
@@ -55,15 +55,15 @@
 
 | | |
 | --- | --- |
-| **Core photos** | Upload real photos (JPEG, PNG, HEIC), tag angle, expression and light, approve the ones that look like you, and choose up to 16 to use as references. |
+| **My photos** | Upload real photos (JPEG, PNG, HEIC), tag angle, expression and light, approve the ones that look like you, and choose up to 16 to use as references. |
 | **People & likeness** | A face-and-body profile (build, height, hair, features) that goes into every prompt. Press **Write it from the photos** and Photo Studio writes it from your approved photos (free with a Google free-tier key, about 1¢ with OpenAI, or free on this PC with the local AI); you can also type it, but don't have to. **Learn** turns your approved photos into a personal model on this PC (free, a few hours). Add other people, each with their own photos and model. |
 | **Gallery from a prompt** | Paste one prompt and get a gallery. A numbered list makes one photo per item (name, tall/wide/square and "no people" are read from each); otherwise choose how many. The photos are made straight away (free engine) or after you see the cost (paid), and you browse them one at a time. |
 | **Galleries and shots** | A gallery is a shoot: one overall prompt (light, wardrobe, mood) and a list of shots, each with its own scene, framing, engine, quality and aspect ratio. Start from a template with eight ready-made shots. |
 | **Three kinds of shot** | *New scene* (you, somewhere new), *Edit a real photo* (change part of a real photo; the rest is copied back pixel for pixel and verified) and *No person* (backgrounds, details). |
 | **Choose photos for me** | Each shot gets reference photos matched to its framing (head and shoulders, waist up, full body) and covering different angles, within the engine's limit. |
 | **Compare engines** | Send one shot to two to five engines at once, with the total estimate shown first. |
-| **Likeness Loupe** | Review each result next to your own photo at matched face scale, with synchronized zoom, flip to compare, keyboard shortcuts, and reject reasons (face shape, hairline, beard, age, expression, skin, overall likeness). |
-| **Finished library** | Approved images, byte-identical to what the engine made. Download one, a gallery or everything as ZIP, or copy a link. |
+| **Review** | Review each result next to your own photo at matched face scale, with synchronized zoom, flip to compare, keyboard shortcuts, and reject reasons (face shape, hairline, beard, age, expression, skin, overall likeness). |
+| **Approved images** | Approved images, byte-identical to what the engine made. Download one, a gallery or everything as ZIP, or copy a link. |
 | **Spending** | Estimates before every request, real costs after, a monthly cap, and a per-engine scorecard of approval rates and reject reasons. |
 | **Back up and restore** | One-click workspace export; restore it on any PC from the tray icon. |
 
@@ -74,7 +74,7 @@
 | | |
 | --- | --- |
 | ![Gallery](docs/screenshots/07-gallery-1440.png) Gallery | ![Shot editor](docs/screenshots/08-shot-editor-1440.png) Shot editor |
-| ![Core photos](docs/screenshots/05-library-1440.png) Core photos | ![Finished library](docs/screenshots/15-finished-panel-1440.png) Finished library |
+| ![My photos](docs/screenshots/05-library-1440.png) My photos | ![Approved images](docs/screenshots/15-finished-panel-1440.png) Approved images |
 | ![New gallery](docs/screenshots/04-new-gallery-1440.png) New gallery | ![Compare engines](docs/screenshots/09-compare-dialog-1440.png) Compare engines |
 | ![Engines](docs/screenshots/20-settings-engines-1440.png) Settings (a pop-up over your page) → Engines | ![Spending](docs/screenshots/19-settings-spending-1440.png) Settings → Spending |
 | ![Updates](docs/screenshots/20d-settings-update-ready-1440.png) Settings → Updates: a new version is ready | ![Settings over a gallery](docs/screenshots/20b-settings-over-gallery-1440.png) Settings over a gallery |
@@ -105,9 +105,9 @@ You need Windows 10 or 11 (64-bit). Nothing is registered with Windows.
 3. Prefer doing it by hand? Download **Photo-Studio.exe** from
    [Releases](https://github.com/granterogers/photo-studio/releases/latest), put it in a folder of its own
    (for example `C:\Photo Studio`) and double-click it.
-4. **Upload 15–30 real photos** under **Core photos**, then **Check them now**: one photo at a time, say
+4. **Upload 15–30 real photos** under **My photos**, then **Check them now**: one photo at a time, say
    yes to the ones that look like you (optionally tag head-and-shoulders, waist-up or full-body). The card
-   at the top of Core photos always says what to do next.
+   at the top of My photos always says what to do next.
 5. **Choose how images are made** (or both):
    - **Free, on this PC**: **Settings → Free on this PC → Set it up**, then **People → Learn**. See
      [Learn your face and body](#learn-your-face-and-body).
@@ -140,7 +140,7 @@ your own photos. Photo Studio does this on your PC with [AI Toolkit](https://git
 | **Graphics card** | NVIDIA with **16 GB** or more (for example RTX PRO 2000 Blackwell desktop, RTX 4060 Ti 16 GB, 4080, 5070 Ti, 5090). Photo Studio checks and tells you. With less (for example an 8 GB laptop card) you can press **Try anyway**: it runs in low-memory mode, much slower, and learning may run out of memory. |
 | **Disk and memory** | About **50 GB** free, once. 32 GB of system memory recommended. |
 | **Setup** | **Settings → Free on this PC → Set it up (free)**. Downloads AI Toolkit, Python, PyTorch and the models into Photo Studio's own folder. Nothing is installed into Windows. 30–90 minutes. |
-| **Learning** | **People → Learn**: a few hours. Leave Photo Studio running; if it stops, **Continue learning** carries on from the last save. |
+| **Learning** | **People → Learn**: a few hours. It keeps going by itself: if Photo Studio closes or a run fails, it carries on from the last save on its own (only **Stop learning** stops it). |
 | **Making images** | Choose the engine **Personal model on this PC (free)** on any shot. Under a minute per image once loaded. |
 
 Steps:
@@ -177,7 +177,7 @@ flowchart LR
    and any engine-specific wording, and shows you exactly which photos go and what it will cost.
 3. **The engine generates.** The photos and the prompt go to that one engine, which returns new images.
    Photo Studio keeps them byte for byte; it never re-encodes or "enhances" them.
-4. **You decide.** In the Likeness Loupe you compare each result with your real photo and approve or
+4. **You decide.** On the review screen you compare each result with your real photo and approve or
    reject it, with a reason. Only approved images reach the finished library.
 
 > **How the likeness works, honestly.** Photo Studio doesn't train a model on your face. Each request
@@ -247,7 +247,7 @@ What makes the difference between "a photo of you" and AI slop, and how Photo St
   **Shuffle the look** on a shot for another. Your shot prompt wins where they disagree. Every prompt
   also asks for the cues AI images miss: unflattering real light, pores and marks, stray hairs, creases,
   imperfect focus and noise.
-- **Judge at 100%.** The Loupe's synchronized zoom puts eyes, teeth, hands and skin next to your real photo,
+- **Judge at 100%.** The review screen's synchronized zoom puts eyes, teeth, hands and skin next to your real photo,
   where AI tells usually show. Reject reasons build a record of what goes wrong with each engine.
 
 ## Your photos stay yours
@@ -358,15 +358,15 @@ recovers from a previous crash on its own.
 <summary><b>Can I use it from my phone?</b></summary>
 
 Not at the moment: Photo Studio only answers on the PC it runs on, which is what keeps it private without a
-sign-in. The layout does work at phone sizes, including swipe to approve or reject in the Loupe.
+sign-in. The layout does work at phone sizes, including swipe to approve or reject on the review screen.
 </details>
 
 <details>
 <summary><b>Can I make photos of someone else?</b></summary>
 
-Technically yes, by using their photos as Core photos, but only with their permission. Realistic images of
+Technically yes, by using their photos as your photos, but only with their permission. Realistic images of
 a real person can mislead, and the engines' terms require consent. Photo Studio currently holds one set of
-Core photos; separate people are on the [roadmap](#roadmap).
+My photos; separate people are on the [roadmap](#roadmap).
 </details>
 
 <details>

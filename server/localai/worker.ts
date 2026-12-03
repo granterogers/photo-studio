@@ -18,20 +18,24 @@ interface Current {
 let current: Current | null = null;
 let lastTick = 0;
 
-/** After a restart: nothing is running any more. Interrupted learning can continue where it stopped. */
+/** Automatic tries after a failure before learning stops and waits for you. */
+export const MAX_AUTO_RETRIES = 3;
+/** How long to wait before trying a failed run again. */
+const RETRY_AFTER_MS = 60_000;
+
+/**
+ * After a restart: nothing is running any more, so carry on by itself. Learning picks up from its last save,
+ * and setup and describing start again (both carry on from where they got to). Only "Stop" stops them.
+ */
 export async function recoverLocal(log?: Log) {
   const r = await many(
     db(),
-    `update studio.person_models set status = 'interrupted', stage = 'Stopped when Photo Studio closed. Continue to pick up where it left off.', updated_at = now()
-     where status = 'training' returning id`,
+    `update studio.person_models set status = 'queued', stage = 'Carrying on from where it left off', updated_at = now() - interval '1 hour'
+     where status in ('training','interrupted') returning id`,
   );
-  await db().query(
-    `update studio.local_ai set status = 'failed', stage = null,
-       error_message = 'Setup stopped when Photo Studio closed. Start it again: it carries on from where it got to.', updated_at = now()
-     where id and status = 'installing'`,
-  );
-  await db().query(`update studio.local_ai set describe_status = 'failed', describe_error = 'Stopped when Photo Studio closed.' where id and describe_status = 'running'`);
-  if (r.length) log?.warn({ models: r.length }, 'personal model learning was interrupted');
+  await db().query(`update studio.local_ai set status = 'queued', stage = 'Carrying on from where it got to', error_message = null, updated_at = now() where id and status = 'installing'`);
+  await db().query(`update studio.local_ai set describe_status = 'queued' where id and describe_status = 'running'`);
+  if (r.length) log?.info({ models: r.length }, 'personal model learning carries on after a restart');
 }
 
 export function localBusy() {
@@ -51,7 +55,12 @@ export async function localTick(log?: Log) {
   const state = await one(db(), 'select * from studio.local_ai where id');
   if (state.status === 'queued') return start('install', null, (signal) => install(signal, log));
   if (state.describe_status === 'queued' && state.describe_person_id) return start('describe', state.describe_person_id, (signal) => describe(state.describe_person_id, signal));
-  const next = await maybe(db(), `select * from studio.person_models where status = 'queued' order by created_at limit 1`);
+  // A run being tried again after a failure waits a minute first (a busy graphics card often frees up).
+  const next = await maybe(
+    db(),
+    `select * from studio.person_models where status = 'queued' and (attempts = 0 or updated_at < now() - $1 * interval '1 millisecond') order by created_at limit 1`,
+    [RETRY_AFTER_MS],
+  );
   if (next) return start('train', next.id, (signal) => train(next, signal, log));
 }
 
@@ -87,7 +96,7 @@ export async function drainLocal(log?: Log) {
   }
 }
 
-/** Stops whatever is running (Photo Studio is quitting). Learning becomes "interrupted". */
+/** Stops whatever is running (Photo Studio is quitting). Learning carries on by itself at the next start. */
 export async function stopLocal() {
   const c = current;
   if (c) {
@@ -215,7 +224,19 @@ async function train(model: any, signal: AbortSignal, log?: Log) {
       await db().query(`update studio.person_models set status = 'interrupted', stage = 'Stopped. Continue to pick up where it left off.', updated_at = now() where id = $1`, [model.id]);
       return;
     }
-    log?.error({ modelId: model.id, err: scrub(String(e?.message)) }, 'learning failed');
+    const message = scrub(String(e?.message ?? e)).slice(0, 300);
+    // Most failures are passing (the card was busy, a download dropped): try again by itself, from the last save.
+    const permanent = /None of the photos chosen/.test(message);
+    if (!permanent && (model.attempts ?? 0) < MAX_AUTO_RETRIES) {
+      const n = (model.attempts ?? 0) + 1;
+      log?.warn({ modelId: model.id, attempt: n, err: message }, 'learning failed; trying again');
+      await db().query(
+        `update studio.person_models set status = 'queued', attempts = $2, stage = $3, error_message = $4, updated_at = now() where id = $1 and status = 'training'`,
+        [model.id, n, `Something went wrong, so it's trying again in a minute (try ${n} of ${MAX_AUTO_RETRIES})`, message],
+      );
+      return;
+    }
+    log?.error({ modelId: model.id, err: message }, 'learning failed');
     await db().query(`update studio.person_models set status = 'failed', error_message = $2, finished_at = now(), updated_at = now() where id = $1`, [
       model.id,
       `${scrub(String(e?.message ?? e)).slice(0, 300)}${w.tail() ? `\n\nLast lines:\n${w.tail()}` : ''}`,

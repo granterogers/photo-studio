@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { STYLE_SUGGESTIONS, applyStyle, currentStyle } from '../../../shared/constants';
-import { Button, Confirm, ErrorText, Icon, ImgBox, Status, errMsg, useToast } from '../components/ui';
+import { Button, Confirm, ErrorText, Icon, IconButton, ImgBox, Status, errMsg, useToast } from '../components/ui';
 import { clientKey, del, downloadTicket, get, money, patch, post } from '../lib/api';
 import { useEngines, useGallery, useInvalidate, type Shot } from '../lib/queries';
 import { websiteFor } from '../../../shared/websites';
@@ -53,6 +53,21 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
   const n = (st: string) => shots.filter((s) => s.status === st).length;
   const photos = viewerPhotos(shots);
   const making = shots.filter((s) => s.jobs.some((j) => ['queued', 'sending', 'generating'].includes(j.status))).length;
+  const pendingCands = shots.flatMap((s) => s.candidates.filter((c) => c.status === 'pending'));
+  // Photos with nothing made yet (or whose last try didn't work), and nothing on the way.
+  const toMake = shots.filter((s) => (s.status === 'missing' || s.status === 'failed') && !s.jobs.some((j) => ['queued', 'sending', 'generating', 'waiting'].includes(j.status))).length;
+  const makeMissing = async () => {
+    try {
+      setMissing(await get(`/api/galleries/${gallery.id}/missing`));
+    } catch (e) {
+      toast({ message: errMsg(e), kind: 'error' });
+    }
+  };
+  const addShot = async () => {
+    const r = await post(`/api/galleries/${gallery.id}/shots`, { name: 'New photo' });
+    await inv(['gallery', gallery.id]);
+    nav(`/galleries/${gallery.id}/shots/${r.shot.id}`);
+  };
 
   return (
     <div className={`split ${selected ? 'with-panel' : ''}`}>
@@ -74,35 +89,38 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
                 </button>
               </h1>
             )}
-            <p className="page-sub num">
-              {shots.length} shots · {photos.length} photo{photos.length === 1 ? '' : 's'}{making ? ` · ${making} being made` : ''} · {n('approved')} approved · {n('pending')} to review{n('generating') ? ` · ${n('generating')} generating` : ''}
-              {n('failed') ? ` · ${n('failed')} failed` : ''}
-            </p>
+            <div className="summary">
+              <span className="small muted num">{shots.length} photo{shots.length === 1 ? '' : 's'}</span>
+              {n('approved') > 0 && <Status kind="approved">{n('approved')} approved</Status>}
+              {pendingCands.length > 0 && <Status kind="pending">{pendingCands.length} to review</Status>}
+              {making > 0 && <Status kind="generating">{making} being made</Status>}
+              {n('waiting') > 0 && <Status kind="waiting">{n('waiting')} waiting for you</Status>}
+              {n('failed') > 0 && <Status kind="failed">{n('failed')} didn't work</Status>}
+              {toMake > 0 && <Status kind="missing">{toMake} not made yet</Status>}
+            </div>
           </div>
           <div className="btn-row">
+            {pendingCands.length > 0 ? (
+              <Button variant="review" icon="check" onClick={() => nav(`/review/${pendingCands[0].id}`)}>
+                Review {pendingCands.length} new image{pendingCands.length === 1 ? '' : 's'}
+              </Button>
+            ) : toMake > 0 ? (
+              <Button variant="primary" icon="image" onClick={makeMissing}>Make {toMake} missing photo{toMake === 1 ? '' : 's'}</Button>
+            ) : null}
             {photos.length > 0 && (
-              <Button variant="primary" icon="image" onClick={() => nav(`/galleries/${gallery.id}/photos/${photos[0].id}`)}>
+              <Button variant={pendingCands.length || toMake ? 'default' : 'primary'} icon="image" onClick={() => nav(`/galleries/${gallery.id}/photos/${photos[0].id}`)}>
                 View photos
               </Button>
             )}
-            <Button
-              variant={photos.length ? 'default' : 'primary'}
-              onClick={async () => {
-                try {
-                  setMissing(await get(`/api/galleries/${gallery.id}/missing`));
-                } catch (e) {
-                  toast({ message: errMsg(e), kind: 'error' });
-                }
-              }}
-            >
-              Generate all missing
-            </Button>
-            <Button icon="download" onClick={() => downloadTicket({ kind: 'gallery', galleryId: gallery.id }).catch((e) => toast({ message: errMsg(e), kind: 'error' }))} disabled={!n('approved')}>
-              Download gallery
-            </Button>
-            <Button variant="quiet" className="danger" onClick={() => setRemoving(true)}>
-              Remove gallery
-            </Button>
+            <MoreMenu
+              items={[
+                ...(pendingCands.length && toMake ? [{ label: `Make ${toMake} missing photo${toMake === 1 ? '' : 's'}`, onClick: makeMissing }] : []),
+                { label: 'Add a photo to this gallery', onClick: addShot },
+                { label: 'Download the approved images', onClick: () => downloadTicket({ kind: 'gallery', galleryId: gallery.id }).catch((e) => toast({ message: errMsg(e), kind: 'error' })), disabled: !n('approved') },
+                { label: 'Rename gallery', onClick: () => setRenaming(true) },
+                { label: 'Remove gallery', onClick: () => setRemoving(true), danger: true },
+              ]}
+            />
           </div>
         </div>
 
@@ -120,8 +138,8 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
 
         {shots.length === 0 ? (
           <div className="empty">
-            <h2>Add the first shot</h2>
-            <p className="muted">A shot is one image you want: where you are, what you're doing, and how it's framed.</p>
+            <h2>Add the first photo</h2>
+            <p className="muted">Describe one photo you want: where you are, what you're doing, and how it's framed.</p>
             <AddShot galleryId={gallery.id} />
           </div>
         ) : (
@@ -132,6 +150,7 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
                 s={s}
                 selected={s.id === shotId}
                 onView={(cid) => nav(`/galleries/${gallery.id}/photos/${cid}`)}
+                onReview={(cid) => nav(`/review/${cid}`)}
                 onSelect={() => nav(s.id === shotId ? `/galleries/${gallery.id}` : `/galleries/${gallery.id}/shots/${s.id}`)}
               />
             ))}
@@ -146,23 +165,23 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
 
       {missing && (
         <Confirm
-          title="Generate all missing shots"
-          confirmLabel={`Generate ${missing.shots.filter((s: any) => !s.errors.length).length} shots`}
+          title="Make the missing photos"
+          confirmLabel={`Make ${missing.shots.filter((s: any) => !s.errors.length).length} photo${missing.shots.filter((s: any) => !s.errors.length).length === 1 ? '' : 's'}`}
           cost={missing.totalUsd}
           onClose={() => setMissing(null)}
           onConfirm={async () => {
-            if (!missing.shots.some((s: any) => !s.errors.length)) throw new Error('Nothing can be generated yet. Fix the shots listed above first.');
+            if (!missing.shots.some((s: any) => !s.errors.length)) throw new Error('Nothing can be made yet. Fix the photos listed above first.');
             await post(`/api/galleries/${gallery.id}/generate-missing`, { clientKey: clientKey(), confirm: true });
             await inv(['gallery', gallery.id], ['bootstrap']);
-            toast({ message: 'Generating. You can close this window; Photo Studio keeps working.' });
+            toast({ message: "Making them now. They appear here as they're ready; you can keep working." });
           }}
         >
           {missing.shots.length === 0 ? (
-            <p className="muted">Every shot already has an image or one in progress.</p>
+            <p className="muted">Every photo already has an image, or one on the way.</p>
           ) : (
             <table className="table">
               <thead>
-                <tr><th>Shot</th><th>Engine</th><th style={{ textAlign: 'right' }}>Estimate</th></tr>
+                <tr><th>Photo</th><th>Made with</th><th style={{ textAlign: 'right' }}>Estimate</th></tr>
               </thead>
               <tbody>
                 {missing.shots.map((m: any) => (
@@ -259,7 +278,7 @@ function AddShot({ galleryId, tile }: { galleryId: string; tile?: boolean }) {
   const [busy, setBusy] = useState(false);
   const add = async () => {
     setBusy(true);
-    const r = await post(`/api/galleries/${galleryId}/shots`, { name: 'New shot' });
+    const r = await post(`/api/galleries/${galleryId}/shots`, { name: 'New photo' });
     await inv(['gallery', galleryId]);
     setBusy(false);
     nav(`/galleries/${galleryId}/shots/${r.shot.id}`);
@@ -267,10 +286,10 @@ function AddShot({ galleryId, tile }: { galleryId: string; tile?: boolean }) {
   if (tile)
     return (
       <button className="tile-img" onClick={add} disabled={busy} style={{ aspectRatio: '2/3', border: '1px dashed var(--hairline)', background: 'transparent', color: 'var(--text-2)', display: 'grid', placeItems: 'center' }}>
-        <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}><Icon name="plus" /> Add shot</span>
+        <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}><Icon name="plus" /> Add a photo</span>
       </button>
     );
-  return <Button variant="primary" icon="plus" busy={busy} onClick={add}>Add shot</Button>;
+  return <Button variant="primary" icon="plus" busy={busy} onClick={add}>Add a photo</Button>;
 }
 
 export function heroCandidate(s: Shot) {
@@ -280,59 +299,89 @@ export function heroCandidate(s: Shot) {
 /** Every tile shares one frame so rows line up; landscape and square shots sit inside it, uncropped. */
 const TILE_RATIO = 4 / 5;
 
-function ShotTile({ s, selected, onSelect, onView }: { s: Shot; selected: boolean; onSelect: () => void; onView: (candidateId: string) => void }) {
+function ShotTile({ s, selected, onSelect, onView, onReview }: { s: Shot; selected: boolean; onSelect: () => void; onView: (candidateId: string) => void; onReview: (candidateId: string) => void }) {
   const engines = useEngines();
   const label = (id: string) => engines.data?.find((e) => e.id === id)?.label ?? id;
   const hero = heroCandidate(s);
+  const pending = s.candidates.find((c) => c.status === 'pending');
   const inflight = s.jobs.filter((j) => ['queued', 'sending', 'generating'].includes(j.status));
   const failed = s.jobs.find((j) => j.status === 'failed');
   const unknown = s.jobs.find((j) => j.status === 'unknown');
   const waiting = s.jobs.find((j) => j.status === 'waiting');
+  const kind = inflight.length ? 'generating' : waiting ? 'waiting' : s.status;
+  // One click does the obvious thing: review a new image, look at a finished one, or describe an empty one.
+  const open = () => (pending ? onReview(pending.id) : hero && !waiting ? onView(hero.id) : onSelect());
   return (
-    <div className="tile">
+    <div className={`tile shot-tile ${kind}`}>
       <button
         className={`tile-img ${selected ? 'selected' : ''}`}
-        onClick={() => (hero ? onView(hero.id) : onSelect())}
+        onClick={open}
         aria-pressed={selected}
-        aria-label={hero ? `View ${s.name}` : `${s.name}: ${s.status}`}
+        aria-label={pending ? `Review ${s.name}` : hero ? `View ${s.name}` : `${s.name}: ${s.status}`}
+        title={hero ? `Version ${hero.version} · ${label(hero.engine_id)}` : undefined}
       >
         <ImgBox src={hero?.url} alt="" ratio={TILE_RATIO} fit="contain">
-          {!hero && (
+          <Status kind={kind} onImage />
+          {!hero && !inflight.length && !waiting && (
             <div className="placeholder">
-              {inflight.length || waiting ? '' : s.kind === 'no_person' ? 'No person · not generated yet' : 'Not generated yet'}
+              <span>{s.kind === 'no_person' ? 'No person in this one' : ''}</span>
             </div>
           )}
+          {waiting && !hero && <div className="placeholder"><span className="small">Make it on {websiteFor(waiting.engine_id)?.name ?? 'the website'}</span></div>}
           {inflight.length > 0 && (
             <>
               <div className="placeholder" style={{ background: hero ? 'color-mix(in srgb, var(--deep) 70%, transparent)' : undefined, alignContent: 'center', gap: 4 }}>
-                {inflight.map((j) => (
-                  <span key={j.id} className="small">
-                    {label(j.engine_id)} · {j.status === 'queued' ? 'Queued' : j.status === 'sending' ? 'Sending' : 'Generating'}
-                  </span>
-                ))}
+                <span className="small">Being made with {inflight.map((j) => label(j.engine_id)).join(', ')}…</span>
               </div>
               <div className="progress-line indeterminate"><i /></div>
             </>
           )}
+          {pending && <span className="tile-cta">Review</span>}
         </ImgBox>
       </button>
       <div className="tile-meta">
         <span className="tile-name">{s.name}</span>
-        <button className="link-btn small" onClick={onSelect} aria-label={`Edit ${s.name}`}>Edit</button>
+        <IconButton icon="pencil" label={`Edit ${s.name}`} onClick={onSelect} className="btn quiet icon-btn small" />
       </div>
-      <div className="tile-sub">
-        <Status kind={s.status} />
-        {hero && <span className="num">v{hero.version} · {label(hero.engine_id)}</span>}
-      </div>
-      {failed && s.status === 'failed' && <div className="error-text">{failed.error_message}</div>}
-      {unknown && <div className="error-text">An earlier request timed out and may have been charged.</div>}
+      {failed && s.status === 'failed' && <div className="error-text small">{failed.error_message}</div>}
+      {unknown && <div className="error-text small">An earlier request timed out and may have been charged.</div>}
       {waiting && (
-        <button className="link-btn small" onClick={onSelect}>
+        <button className="link-btn small" style={{ textAlign: 'left' }} onClick={onSelect}>
           Waiting for the image from {websiteFor(waiting.engine_id)?.name ?? 'the website'}: continue
         </button>
       )}
-      {s.candidates.some((c) => c.status === 'pending') && (
-        <Link className="small" to={`/review/${s.candidates.find((c) => c.status === 'pending')!.id}`}>Review in loupe</Link>
+    </div>
+  );
+}
+
+/** The "⋯" menu: the actions you need now and then, out of the way. */
+function MoreMenu({ items }: { items: { label: string; onClick: () => void; disabled?: boolean; danger?: boolean }[] }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  return (
+    <div ref={ref} className="more-menu">
+      <button type="button" className="btn icon-btn" aria-label="More" title="More" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="more" />
+      </button>
+      {open && (
+        <div className="card more-pop" role="menu">
+          {items.map((i) => (
+            <button key={i.label} role="menuitem" className={`more-item ${i.danger ? 'danger' : ''}`} disabled={i.disabled} onClick={() => { setOpen(false); i.onClick(); }}>
+              {i.label}
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );

@@ -172,7 +172,7 @@ export async function resumeTraining(modelId: string) {
   try {
     const r = await maybe(
       db(),
-      `update studio.person_models set status = 'queued', stage = 'Waiting to continue', error_message = null, updated_at = now()
+      `update studio.person_models set status = 'queued', stage = 'Waiting to continue', error_message = null, attempts = 0, updated_at = now()
        where id = $1 and status in ('interrupted','failed') returning *`,
       [modelId],
     );

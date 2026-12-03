@@ -11,12 +11,16 @@
   --hairline: #474747;
   --text: #ededed;
   --text-2: #a3a3a3;
-  --accent: #7a9cc6;
-  --accent-hover: #8dacd2;
-  --on-accent: #111111;
-  --approved: #8db596;
-  --pending: #c9b37e;
-  --rejected: #c48b8b;
+  --accent: #3fb8a9;
+  --accent-hover: #55c9ba;
+  --on-accent: #0b1f1c;
+  /* Status colours: green done, amber needs you, blue being made, red didn't work, violet waiting on a website. */
+  --approved: #4fc47f;
+  --pending: #f0a93a;
+  --making: #5ea8f2;
+  --rejected: #ef6a66;
+  --waiting: #b48cf2;
+  --on-status: #10120f;
   --overlay: rgba(16, 16, 16, 0.78);
   --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
 
@@ -48,12 +52,15 @@
   --hairline: #cfcfcf;
   --text: #1c1c1c;
   --text-2: #555555;
-  --accent: #3d5f8a;
-  --accent-hover: #34537a;
+  --accent: #0f7a6d;
+  --accent-hover: #0b6559;
   --on-accent: #ffffff;
-  --approved: #3f7a4c;
-  --pending: #8a6d1f;
-  --rejected: #9a4545;
+  --approved: #23803f;
+  --pending: #a8650a;
+  --making: #2565b5;
+  --rejected: #b8322e;
+  --waiting: #7445c2;
+  --on-status: #ffffff;
   --overlay: rgba(40, 40, 40, 0.5);
   --shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
   color-scheme: light;
@@ -107,6 +114,12 @@ h1, h2, h3, p { margin: 0; }
 .btn.quiet { border-color: transparent; }
 .btn.quiet:hover:not(:disabled) { background: var(--raised); }
 .btn.danger { color: var(--rejected); }
+.btn.approve { background: var(--approved); border-color: var(--approved); color: var(--on-status); }
+.btn.approve:hover:not(:disabled) { background: color-mix(in srgb, var(--approved) 88%, white); }
+.btn.reject { color: var(--rejected); border-color: color-mix(in srgb, var(--rejected) 55%, transparent); }
+.btn.reject:hover:not(:disabled) { background: color-mix(in srgb, var(--rejected) 14%, transparent); }
+.btn.review { background: var(--pending); border-color: var(--pending); color: var(--on-status); }
+.btn.review:hover:not(:disabled) { background: color-mix(in srgb, var(--pending) 88%, white); }
 .btn.large { height: 44px; padding: 0 20px; font-size: 15px; }
 .btn.small { height: 30px; padding: 0 10px; font-size: var(--t-sm); }
 .btn .cost { font-variant-numeric: tabular-nums; font-weight: 400; opacity: 0.85; padding-left: 8px; border-left: 1px solid currentColor; border-left-color: color-mix(in srgb, currentColor 35%, transparent); }
@@ -156,13 +169,22 @@ h1, h2, h3, p { margin: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* ---------------------------------------------------------------- status */
-.status { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-sm); color: var(--text-2); font-weight: 500; white-space: nowrap; }
-.status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--hairline); flex: none; }
-.status.approved::before { background: var(--approved); }
-.status.pending::before, .status.uploaded::before, .status.generating::before, .status.queued::before, .status.sending::before { background: var(--pending); }
-.status.rejected::before, .status.failed::before, .status.unknown::before { background: var(--rejected); }
-.status.missing::before { background: transparent; border: 1px solid var(--text-2); }
-.status.active::before { background: var(--accent); }
+.status { --c: var(--text-2); display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-xs); line-height: 20px; color: var(--c); font-weight: 600; white-space: nowrap; background: color-mix(in srgb, var(--c) 16%, transparent); border-radius: 999px; padding: 0 9px 0 8px; }
+.status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex: none; }
+.status.approved, .status.done { --c: var(--approved); }
+.status.pending, .status.uploaded { --c: var(--pending); }
+.status.generating, .status.queued, .status.sending { --c: var(--making); }
+.status.generating::before, .status.queued::before, .status.sending::before { animation: pulse 1.2s ease-in-out infinite; }
+.status.rejected, .status.failed, .status.unknown { --c: var(--rejected); }
+.status.waiting { --c: var(--waiting); }
+.status.active { --c: var(--accent); }
+.status.missing::before { background: transparent; border: 1.5px solid var(--c); }
+@keyframes pulse { 50% { opacity: 0.3; } }
+/* A status sitting on an image: solid, so it reads on any photo. */
+.status.on-image { position: absolute; left: 8px; top: 8px; z-index: 2; background: var(--c); color: var(--on-status); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
+.status.on-image::before { background: var(--on-status); }
+.status.on-image.missing { background: var(--raised); color: var(--text-2); }
+.status.on-image.missing::before { border-color: var(--text-2); background: transparent; }
 
 /* ---------------------------------------------------------------- shell */
 .app { display: grid; grid-template-rows: var(--header) 1fr; height: 100%; }
@@ -181,20 +203,25 @@ h1, h2, h3, p { margin: 0; }
 
 .body { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); min-height: 0; }
 .rail { border-right: 1px solid var(--hairline); overflow-y: auto; padding: 16px 0 24px; background: var(--surround); }
-.rail-section { padding: 4px 16px 14px; }
+.rail-section { padding: 4px 16px 14px; display: grid; gap: 2px; }
 .rail-section + .rail-section { border-top: 1px solid var(--hairline); padding-top: 14px; }
-.rail-head { display: flex; align-items: center; justify-content: space-between; width: 100%; background: none; border: 0; padding: 4px 0; cursor: pointer; font-weight: 600; color: var(--text); border-radius: 4px; }
-.rail-head .chev { transition: transform var(--d-fast) var(--ease); color: var(--text-2); }
-.rail-head[aria-expanded='false'] .chev { transform: rotate(-90deg); }
+.rail-new { width: 100%; margin-bottom: 8px; }
+.rail-title { font-size: var(--t-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-2); margin: 2px 0 6px; }
 .rail-meta { color: var(--text-2); font-size: var(--t-sm); margin: 2px 0 10px; }
-.rail-thumbs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 10px; }
-.rail-thumbs .thumb { aspect-ratio: 1; background: var(--panel); overflow: hidden; }
-.rail-thumbs img { width: 100%; height: 100%; object-fit: cover; }
-.rail-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; margin: 0 -8px; border-radius: var(--r-control); color: var(--text); font-size: var(--t-md); }
+.rail-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 8px; margin: 0 -8px; border-radius: var(--r-control); color: var(--text); font-size: var(--t-md); }
 .rail-link:hover { background: var(--panel); text-decoration: none; }
-.rail-link[aria-current='page'] { background: var(--panel); box-shadow: inset 2px 0 0 var(--accent); }
-.rail-link .n { color: var(--text-2); font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
-.rail-link span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail-link[aria-current='page'] { background: var(--panel); box-shadow: inset 3px 0 0 var(--accent); }
+.rail-label { display: flex; align-items: center; gap: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.rail-label svg { flex: none; color: var(--text-2); }
+.rail-link[aria-current='page'] .rail-label svg { color: var(--accent); }
+.rail-todo { background: color-mix(in srgb, var(--pending) 12%, transparent); }
+.rail-todo .rail-label, .rail-todo .rail-label svg { color: var(--pending); font-weight: 600; }
+.rail-todo:hover { background: color-mix(in srgb, var(--pending) 20%, transparent); }
+/* Counts: amber needs you, green all done, grey just a number. */
+.badge { flex: none; min-width: 22px; height: 20px; padding: 0 7px; border-radius: 999px; display: inline-grid; place-items: center; font-size: var(--t-xs); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-2); background: var(--panel); }
+.rail-link[aria-current='page'] .badge.count { background: var(--raised); }
+.badge.todo { background: var(--pending); color: var(--on-status); }
+.badge.done { background: color-mix(in srgb, var(--approved) 20%, transparent); color: var(--approved); }
 
 .main { overflow-y: auto; min-width: 0; position: relative; }
 .page { padding: 28px var(--gutter) 64px; max-width: 2400px; }
@@ -540,3 +567,26 @@ h1, h2, h3, p { margin: 0; }
 .original-prompt { margin: -12px 0 24px; max-width: 1100px; }
 .original-prompt summary { cursor: pointer; }
 .original-prompt .prompt-block { max-height: 360px; margin-top: 8px; }
+
+/* Gallery: a colour-coded summary, one clear next action, the rest under "⋯". */
+.summary { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 8px; }
+.more-menu { position: relative; }
+.more-pop { position: absolute; right: 0; top: 42px; min-width: 240px; box-shadow: var(--shadow); z-index: 30; gap: 0; padding: 6px; }
+.more-item { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--text); font: inherit; padding: 8px 10px; border-radius: var(--r-control); cursor: pointer; }
+.more-item:hover:not(:disabled) { background: var(--raised); }
+.more-item:disabled { opacity: 0.45; cursor: not-allowed; }
+.more-item.danger { color: var(--rejected); }
+/* A photo waiting for your review stands out; the button on it says what a click does. */
+.shot-tile.pending .tile-img { box-shadow: 0 0 0 2px var(--pending); }
+.tile-cta { position: absolute; right: 8px; bottom: 8px; z-index: 2; background: var(--pending); color: var(--on-status); font-size: var(--t-xs); font-weight: 600; border-radius: 999px; padding: 3px 10px; opacity: 0.92; }
+.tile-img:hover .tile-cta { opacity: 1; }
+.tile-meta .icon-btn { width: 30px; height: 30px; padding: 0; flex: none; color: var(--text-2); }
+.btn svg { flex: none; }
+.tile-meta .icon-btn:hover { color: var(--text); }
+/* The shot editor's less-used settings, folded away until wanted. */
+.more-options { border: 1px solid var(--hairline); border-radius: var(--r-panel); padding: 0 14px; }
+.more-options > summary { cursor: pointer; padding: 12px 0; font-weight: 500; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; list-style: none; }
+.more-options > summary::-webkit-details-marker { display: none; }
+.more-options > summary::before { content: '›'; display: inline-block; transition: transform var(--d-fast) var(--ease); color: var(--text-2); }
+.more-options[open] > summary::before { transform: rotate(90deg); }
+.more-body { display: grid; gap: 18px; padding: 4px 0 16px; }

@@ -250,17 +250,30 @@ describe('free image AI on this PC (simulated)', () => {
     expect((await api('POST', `/api/models/${m.id}/cancel`)).json.model.status).toBe('cancelled');
     await drainLocal();
     expect(fakeControl.trained).toHaveLength(0);
-    // Interrupted (Photo Studio closed): continue picks it up again.
+    // Photo Studio closed mid-way: at the next start it carries on by itself, nothing to press.
     const m2 = (await api('POST', `/api/people/${SELF_PERSON_ID}/learn`)).json.model;
-    await db().query(`update studio.person_models set status = 'interrupted' where id = $1`, [m2.id]);
-    expect((await api('POST', `/api/models/${m2.id}/resume`)).json.model.status).toBe('queued');
+    await db().query(`update studio.person_models set status = 'training' where id = $1`, [m2.id]);
+    const { recoverLocal } = await import('../server/localai/worker');
+    await recoverLocal();
+    expect((await db().query('select status, stage from studio.person_models where id = $1', [m2.id])).rows[0]).toEqual({ status: 'queued', stage: 'Carrying on from where it left off' });
     await drainLocal();
     expect((await db().query('select status from studio.person_models where id = $1', [m2.id])).rows[0].status).toBe('ready');
+    // A failure is tried again by itself (after a minute), three times, before it stops and waits for you.
     fakeControl.failTrain = true;
     const m3 = (await api('POST', `/api/people/${SELF_PERSON_ID}/learn`)).json.model;
     await drainLocal();
+    let row = (await db().query('select * from studio.person_models where id = $1', [m3.id])).rows[0];
+    expect(row).toMatchObject({ status: 'queued', attempts: 1 });
+    expect(row.stage).toMatch(/trying again in a minute \(try 1 of 3\)/);
+    await drainLocal();
+    expect((await db().query('select attempts from studio.person_models where id = $1', [m3.id])).rows[0].attempts).toBe(1); // waits its minute
+    for (let i = 0; i < 3; i++) {
+      await db().query(`update studio.person_models set updated_at = now() - interval '2 minutes' where id = $1`, [m3.id]);
+      await drainLocal();
+    }
     const failed = (await db().query('select * from studio.person_models where id = $1', [m3.id])).rows[0];
     expect(failed.status).toBe('failed');
+    expect(failed.attempts).toBe(3);
     expect(failed.error_message).toMatch(/Simulated training failure/);
     expect((await api('DELETE', `/api/models/${m2.id}`)).status).toBe(200);
   });
