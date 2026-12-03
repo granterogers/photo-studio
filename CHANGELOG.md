@@ -6,6 +6,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Less AI-looking galleries: every shot gets its own look.** Light, camera, colour, expression and
+  clothes are chosen per shot so a gallery's images stop sharing the same warm glow, half-smile and shirt.
+  Shots also lead with different ones of your photos, and every prompt asks for real-photo imperfections
+  (unflattering light, pores, stray hairs, creases, imperfect focus, noise). Existing shots get a look the
+  next time they're made. **Shuffle the look** on a shot picks another.
 - **Make images for free on a website with your own account.** New engines for ChatGPT (your plan),
   Google Gemini, Google AI Studio, Microsoft Copilot, Grok, Meta AI, or any other website. **Make it on the
   website** gets the prompt and photos ready to copy, opens the website (in the app, in a window that

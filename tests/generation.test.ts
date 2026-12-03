@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_LIKENESS_INSTRUCTION, REFERENCE_LABELS } from '../shared/constants';
+import { REALISM, lookText } from '../shared/looks';
 import { db } from '../server/db/pool';
 import { stubCalls, stubControl } from '../server/engines/stub';
 import { claimJob, processJob, recoverInterrupted } from '../server/generation/runner';
@@ -76,7 +77,10 @@ describe('generation with the stub engine', () => {
     expect(call.images[0].sha256).toBe(await photoHash(p2));
     expect(call.images[1].sha256).toBe(await photoHash(p3));
     expect(call.images[2].sha256).toBe(await photoHash(p1));
-    const expected = [REFERENCE_LABELS, DEFAULT_LIKENESS_INSTRUCTION, 'Gallery prompt.', 'Coaching at a laptop.'].join('\n\n');
+    // The shot's own look follows the shot prompt, then the real-photo cues.
+    const look = (await db().query('select look from studio.shots where id = $1', [shot.id])).rows[0].look;
+    expect(look).toMatchObject({ light: expect.any(String), camera: expect.any(String), colour: expect.any(String), expression: expect.any(String), clothes: expect.any(String) });
+    const expected = [REFERENCE_LABELS, DEFAULT_LIKENESS_INSTRUCTION, 'Gallery prompt.', 'Coaching at a laptop.', lookText(look), REALISM].join('\n\n');
     expect(call.prompt).toBe(expected);
     // The candidate stores the exact final prompt and reference order.
     const c = (await db().query('select * from studio.candidates where shot_id = $1', [shot.id])).rows[0];

@@ -172,6 +172,7 @@ export async function apiRoutes(app: FastifyInstance) {
   app.patch('/api/shots/:id', async (req) => ({ shot: await galleries.updateShot(params(req).id, body(req)) }));
   app.delete('/api/shots/:id', async (req) => galleries.removeShot(params(req).id));
   app.post('/api/shots/:id/choose-photos', async (req) => galleries.autoReferences(params(req).id));
+  app.post('/api/shots/:id/look/shuffle', async (req) => ({ shot: await galleries.shuffleLook(params(req).id) }));
   app.get('/api/shots/:id/history', async (req) => ({ candidates: await galleries.shotHistory(params(req).id) }));
   app.post('/api/galleries/:id/trash-rejected', async (req) => trash.trashRejected(params(req).id));
 

@@ -240,6 +240,13 @@ What makes the difference between "a photo of you" and AI slop, and how Photo St
   cool coastal daylight, documentary monochrome) swap in cleanly.
 - **Compare engines** for the shots that matter: engines differ most on likeness, and the scorecard in
   Settings → Spending shows which one you approve most often.
+- **Every shot looks different.** Images that share the same warm light, the same half-smile and the same
+  shirt give themselves away as AI. Each shot gets its own look: light (overcast, hard midday sun, window
+  light, dusk...), camera (a friend's phone, a candid 35 mm, film...), colour, expression and clothes,
+  chosen so a gallery's shots differ, and each leads with a different one of your photos where it can.
+  **Shuffle the look** on a shot for another. Your shot prompt wins where they disagree. Every prompt
+  also asks for the cues AI images miss: unflattering real light, pores and marks, stray hairs, creases,
+  imperfect focus and noise.
 - **Judge at 100%.** The Loupe's synchronized zoom puts eyes, teeth, hands and skin next to your real photo,
   where AI tells usually show. Reject reasons build a record of what goes wrong with each engine.
 

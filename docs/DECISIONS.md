@@ -185,3 +185,11 @@ earlier decision was reversed, the entry says so.
     the sign-in). It's stored byte-for-byte as the next version at $0, through the same code as engine
     results (`storeCandidate`), and refused if it's one of your own photos or a thumbnail.
 
+48. **A look per shot, against the "same face, same light" tell.** Your first real gallery was good image by
+    image but read as AI side by side: one warm light, one half-smile, one green shirt, one angle. The cause
+    is in what we sent: the same gallery prompt and the same main photo for every shot. Now each shot has a
+    look (`shots.look`, migration 011) of light, camera, colour, expression and clothes, picked least-used
+    across the gallery so shots differ; main photos rotate across shots (`chooseReferences(usedAsMain)`);
+    reference photos are no longer copied for lighting or expression; and a fixed REALISM line asks for the
+    imperfections real photos have. The look is a paragraph after the shot prompt, which wins on conflict.
+

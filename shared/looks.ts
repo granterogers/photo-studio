@@ -1,0 +1,104 @@
+// Every shot gets its own look: light, camera, colour and, with a person, expression and clothes. Images
+// that all share the same warm light, the same half-smile and the same shirt give themselves away as AI,
+// even when each one is good on its own. A gallery's shots are given looks that differ from each other.
+
+export const LIGHTS = [
+  'flat, cloudy-day daylight with soft, grey shadows',
+  'hard midday sun, with harsh shadows and squinting eyes',
+  'cool morning light from a window to one side, the far side of the face in shadow',
+  'open shade on a bright day, slightly blue',
+  'dappled light through leaves, with uneven bright patches',
+  'warm table lamps mixed with fading daylight indoors, a little dim',
+  'blue-hour dusk light, low contrast, the sky still bright behind',
+  'bright, even daylight in a white room, almost no shadows',
+  'backlit by a low sun, with a hazy glow and some lens flare',
+  'rainy-day light: dull, damp and grey',
+] as const;
+
+export const CAMERAS = [
+  'Taken on a phone by a friend a few metres away: wide angle, slightly off-centre, a little noise',
+  'A candid 35 mm documentary photo, taken without them posing',
+  'A portrait on an 85 mm lens, background softly out of focus',
+  'A quick snapshot: slightly tilted, the subject not quite centred, a touch of motion blur in the hands',
+  'Shot on film: visible grain, slightly soft, muted colour',
+  'Taken from a little above, at arm’s length, like a casual photo',
+  'Taken from low down, looking slightly up, with more of the surroundings in frame',
+] as const;
+
+export const COLOURS = [
+  'true-to-life, neutral colour',
+  'slightly cool, desaturated colour',
+  'muted colour, a little underexposed',
+  'bright, airy colour with soft contrast',
+  'natural colour with deep, unlifted shadows',
+] as const;
+
+export const EXPRESSIONS = [
+  'mid-laugh, eyes creased, mouth open',
+  'relaxed and neutral, mouth closed, not smiling',
+  'looking away, thinking about something',
+  'talking mid-sentence, caught between words',
+  'concentrating on what they are doing',
+  'a small, private smile, not at the camera',
+  'eyes closed, breathing out',
+  'serious and direct, looking straight at the camera',
+] as const;
+
+export const CLOTHES = [
+  'a plain white t-shirt',
+  'a faded navy t-shirt',
+  'a grey hoodie',
+  'a black tank top',
+  'a light-blue denim shirt, sleeves rolled up',
+  'a cream knit jumper',
+  'a rust-coloured linen shirt, unbuttoned at the neck',
+  'a charcoal long-sleeved top',
+  'a striped Breton top',
+  'a washed-out black t-shirt',
+] as const;
+
+/** What every image is asked for: the real-photo cues AI images usually miss. */
+export const REALISM =
+  'Make it look like an unplanned photograph someone actually took, not a polished render: light that is ' +
+  'not flattering everywhere, real skin with pores, marks and uneven tone, stray hairs, creased clothes, ' +
+  'slightly imperfect focus and framing, and natural sensor noise. Avoid the glossy, evenly lit, golden ' +
+  'look of AI images.';
+
+export interface Look {
+  light: string;
+  camera: string;
+  colour: string;
+  expression?: string;
+  clothes?: string;
+}
+
+/** The option used least by `others` (ties broken at random), so a gallery's shots differ from each other. */
+function leastUsed<T extends string>(options: readonly T[], used: (string | undefined)[], random: () => number): T {
+  const counts = options.map((o) => used.filter((u) => u === o).length);
+  const min = Math.min(...counts);
+  const pool = options.filter((_, i) => counts[i] === min);
+  return pool[Math.floor(random() * pool.length)];
+}
+
+/** A look for a shot, different from the looks `others` already have where possible. */
+export function pickLook(kind: 'portrait' | 'no_person', others: Look[], random: () => number = Math.random): Look {
+  const look: Look = {
+    light: leastUsed(LIGHTS, others.map((o) => o.light), random),
+    camera: leastUsed(CAMERAS, others.map((o) => o.camera), random),
+    colour: leastUsed(COLOURS, others.map((o) => o.colour), random),
+  };
+  if (kind === 'portrait') {
+    look.expression = leastUsed(EXPRESSIONS, others.map((o) => o.expression), random);
+    look.clothes = leastUsed(CLOTHES, others.map((o) => o.clothes), random);
+  }
+  return look;
+}
+
+/** The look as a paragraph of the prompt. The shot's own description wins where they disagree. */
+export function lookText(look: Look | null | undefined) {
+  if (!look) return '';
+  const parts = [`Light: ${look.light}.`, `${look.camera}.`, `Colour: ${look.colour}.`];
+  if (look.expression) parts.push(`Expression: ${look.expression}.`);
+  if (look.clothes) parts.push(`Wearing ${look.clothes}.`);
+  return `This shot's look, unless the description above says otherwise: ${parts.join(' ')}`;
+}

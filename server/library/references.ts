@@ -41,10 +41,13 @@ const newest = (a: CandidatePhoto, b: CandidatePhoto) => +new Date(b.created_at)
  * chosen greedily to cover angles the primary doesn't (three-quarter, profile) and, for body shots,
  * the framings that show build and height.
  */
-export function chooseReferences(photos: CandidatePhoto[], framing: Framing, max: number): Choice {
+export function chooseReferences(photos: CandidatePhoto[], framing: Framing, max: number, usedAsMain: Map<string, number> = new Map()): Choice {
   const reasons: string[] = [];
   if (!photos.length || max < 1) return { primary: null, supporting: [], reasons: ['No approved, active photos of this person yet.'] };
-  const ranked = [...photos].sort((a, b) => primaryScore(b, framing) - primaryScore(a, framing) || newest(a, b));
+  // Shots in the same gallery lead with different photos where they can, so their faces aren't all the same
+  // angle and expression.
+  const score = (p: CandidatePhoto) => primaryScore(p, framing) - 4 * (usedAsMain.get(p.id) ?? 0);
+  const ranked = [...photos].sort((a, b) => score(b) - score(a) || newest(a, b));
   const primary = ranked[0];
   reasons.push(`Main photo: ${describe(primary)}.`);
 

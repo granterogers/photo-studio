@@ -40,7 +40,7 @@ export const ASPECTS: { id: Aspect; label: string }[] = [
 export const REFERENCE_LABELS =
   'Image 1 is the primary reference: a real photograph of the person who must appear. ' +
   'Images 2–N are additional real photographs of the same person, provided only to clarify facial details. ' +
-  'Do not copy their background, clothing or pose.';
+  'Do not copy their background, clothing, pose, lighting or expression.';
 
 export const EDIT_LABELS =
   'Image 1 is a real photograph of the person. Edit this photograph as described below. ' +
