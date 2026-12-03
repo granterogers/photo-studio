@@ -5,6 +5,17 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **Learning could sit on "Waiting to start" for good.** If Photo Studio's background helper (the worker,
+  which runs learning and makes images) stopped, nothing started it again until Photo Studio was restarted.
+  It now restarts by itself within seconds.
+
+### Added
+- **Detailed learning progress.** The card says exactly what's happening: what it's waiting for (setup,
+  another model, a retry), downloads with size, speed and time left, steps done with time left, a note if
+  it has been quiet for a while, and **Show details** for the last lines of output. Setup shows download
+  details too.
+
 ### Changed
 - **Updates happen quietly inside Photo Studio.** A new version now downloads and unpacks itself in the
   background while you work. When the update button turns green, clicking it is just a quick restart; the

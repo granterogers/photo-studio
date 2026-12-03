@@ -219,7 +219,24 @@ export async function startBackend(o: BackendOptions): Promise<Backend> {
     throw e;
   }
   stepTo('worker');
-  const worker = spawn('worker.js', 'worker');
+  // The worker makes images and runs the free AI (learning a face, setup). If it stops unexpectedly, it is
+  // started again (after a pause that grows if it keeps stopping), so learning never just sits waiting.
+  let stopping = false;
+  let restarts = 0;
+  let worker: ChildProcess;
+  const startWorker = () => {
+    const started = Date.now();
+    worker = spawn('worker.js', 'worker');
+    worker.once('exit', (code) => {
+      if (stopping) return;
+      if (Date.now() - started > 10 * 60_000) restarts = 0;
+      restarts++;
+      const wait = Math.min(60_000, 2_000 * 2 ** Math.min(restarts - 1, 5));
+      log('worker').end(`${stamp()} the worker stopped (code ${code}); starting it again in ${wait / 1000}s\n`);
+      setTimeout(() => !stopping && startWorker(), wait).unref();
+    });
+  };
+  startWorker();
 
   return {
     port,
@@ -257,6 +274,7 @@ export async function startBackend(o: BackendOptions): Promise<Backend> {
       });
     },
     async stop() {
+      stopping = true;
       const exited = (c: ChildProcess) => (c.exitCode !== null ? Promise.resolve() : new Promise<void>((r) => c.once('exit', () => r())));
       // Ask politely (Windows has no SIGTERM); the worker finishes in-flight jobs for up to 25 s.
       for (const c of [worker, server]) if (c.connected) c.send('shutdown');

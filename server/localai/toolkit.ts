@@ -317,3 +317,39 @@ export function stageFromLine(line: string): string | null {
   if (/torch/i.test(line) && /install|download/i.test(line)) return 'Installing PyTorch for your graphics card';
   return null;
 }
+
+/** "1:13:05" or "02:20" from a progress bar, as "1 h 13 min" or "3 min". */
+function barTime(t: string) {
+  const parts = t.split(':').map(Number);
+  if (parts.some((n) => !Number.isFinite(n))) return null;
+  const sec = parts.reduce((a, n) => a * 60 + n, 0);
+  if (sec < 60) return 'less than a minute';
+  const min = Math.round(sec / 60);
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
+}
+
+const SIZE = /^([\d.]+)\s*([kMGT]?)i?B?$/;
+const UNIT: Record<string, string> = { '': 'bytes', k: 'KB', M: 'MB', G: 'GB', T: 'TB' };
+
+/**
+ * A progress bar line (tqdm, as AI Toolkit and the model downloads print them) in plain words, e.g.
+ * "Downloading diffusion_models: 3.7 of 9.9 GB (37%) · 44.5 MB/s · about 2 min left" or
+ * "Step 360 of 3000 (12%) · about 1 h 13 min left". null if the line isn't a progress bar.
+ */
+export function describeBar(line: string): string | null {
+  const m = line.match(/^(.*?):?\s*(\d{1,3})%\|[^|]*\|\s*([\d.]+\s*[kMGT]?i?B?)\/([\d.]+\s*[kMGT]?i?B?)\s*\[([\d:]+)<([\d:?]+)(?:,\s*([^\],]+))?/);
+  if (!m) return null;
+  const [, rawName, pct, done, total, , left, rate] = m;
+  const a = done.match(SIZE);
+  const b = total.match(SIZE);
+  const remaining = left.includes('?') ? null : barTime(left);
+  const tail = remaining ? ` · ${remaining === 'less than a minute' ? remaining : `about ${remaining}`} left` : '';
+  if (a && b && (b[2] || /B/.test(total))) {
+    const name = rawName.trim().split(/[\\/]/).filter(Boolean).slice(-2, -1)[0] ?? rawName.trim().split(/[\\/]/).pop() ?? '';
+    const speed = rate && /B\/s/.test(rate) ? ` · ${rate.trim().replace(/([kMGT])B\/s/, ' $1B/s')}` : '';
+    return `Downloading${name ? ` ${name.slice(0, 40)}` : ''}: ${Number(a[1])} of ${Number(b[1])} ${UNIT[b[2]] ?? 'bytes'} (${pct}%)${speed}${tail}`;
+  }
+  // AI Toolkit's own bar is named after the job (ps_…): those are learning steps.
+  const what = !rawName.trim() || /^ps_/.test(rawName.trim()) ? 'Step' : rawName.trim().slice(0, 40);
+  return `${what} ${done.trim()} of ${total.trim()} (${pct}%)${tail}`;
+}

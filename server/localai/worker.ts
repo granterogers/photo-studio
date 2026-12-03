@@ -6,6 +6,7 @@ import { scrub } from '../lib/log';
 import { draftFromDescriptions } from '../library/people';
 import { blobs } from '../storage';
 import { localRuntime, type Progress } from './runtime';
+import { describeBar } from './toolkit';
 
 type Log = { info: (o: any, m?: string) => void; warn: (o: any, m?: string) => void; error: (o: any, m?: string) => void };
 
@@ -17,6 +18,7 @@ interface Current {
 }
 let current: Current | null = null;
 let lastTick = 0;
+let lastBeat = 0;
 
 /** Automatic tries after a failure before learning stops and waits for you. */
 export const MAX_AUTO_RETRIES = 3;
@@ -46,6 +48,11 @@ export function localBusy() {
 export async function localTick(log?: Log) {
   if (Date.now() - lastTick < 1500) return;
   lastTick = Date.now();
+  // A heartbeat, so a wait can say what it's waiting for (or that the worker isn't running).
+  if (Date.now() - lastBeat > 5000) {
+    lastBeat = Date.now();
+    await db().query(`update studio.local_ai set worker_seen_at = now(), worker_activity = $1 where id`, [current?.kind ?? null]);
+  }
   if (current) {
     await checkCancelled(current);
     return;
@@ -107,24 +114,37 @@ export async function stopLocal() {
   await rt?.stopEngine().catch(() => {});
 }
 
-/** Writes progress at most every two seconds; keeps the last 40 log lines. */
-function progressWriter(write: (p: { stage?: string; step?: number; log: string }) => Promise<void>) {
+/**
+ * Writes progress at most every two seconds: the stage, the step, what exactly is happening (a progress
+ * bar in plain words) and the last 40 lines of output. Progress bars update the detail rather than fill
+ * the log.
+ */
+function progressWriter(write: (p: { stage?: string; step?: number; detail: string | null; log: string }) => Promise<void>) {
   let stage: string | undefined;
   let step: number | undefined;
+  let detail: string | null = null;
   const lines: string[] = [];
   let last = 0;
   let pending: Promise<void> | null = null;
   const flush = async () => {
     last = Date.now();
-    await write({ stage, step, log: lines.join('\n') }).catch(() => {});
+    await write({ stage, step, detail, log: lines.join('\n') }).catch(() => {});
   };
   return {
     on(p: Progress) {
-      if (p.stage) stage = p.stage;
+      if (p.stage && p.stage !== stage) {
+        stage = p.stage;
+        detail = null;
+      }
       if (p.step !== undefined) step = p.step;
+      if (p.detail) detail = p.detail;
       if (p.log) {
-        lines.push(scrub(p.log).slice(0, 300));
-        if (lines.length > 40) lines.shift();
+        const bar = describeBar(p.log);
+        if (bar) detail = bar;
+        else {
+          lines.push(scrub(p.log).slice(0, 300));
+          if (lines.length > 40) lines.shift();
+        }
       }
       if (!pending && Date.now() - last > 2000) pending = flush().finally(() => (pending = null));
     },
@@ -136,7 +156,11 @@ function progressWriter(write: (p: { stage?: string; step?: number; log: string 
 async function install(signal: AbortSignal, log?: Log) {
   const rt = (await localRuntime())!;
   await db().query(`update studio.local_ai set status = 'installing', stage = 'Starting', error_message = null, log_tail = '', updated_at = now() where id`);
-  const w = progressWriter((p) => db().query(`update studio.local_ai set stage = coalesce($1, stage), log_tail = $2, updated_at = now() where id and status = 'installing'`, [p.stage ?? null, p.log]).then(() => {}));
+  const w = progressWriter((p) =>
+    db()
+      .query(`update studio.local_ai set stage = coalesce($1, stage), detail = $3, log_tail = $2, updated_at = now() where id and status = 'installing'`, [p.stage ?? null, p.log, p.detail])
+      .then(() => {}),
+  );
   try {
     const { version } = await rt.install((p) => w.on(p), signal);
     await w.flush();
@@ -178,7 +202,7 @@ async function train(model: any, signal: AbortSignal, log?: Log) {
   const rt = (await localRuntime())!;
   const started = await maybe(
     db(),
-    `update studio.person_models set status = 'training', stage = 'Starting', started_at = coalesce(started_at, now()), error_message = null, updated_at = now()
+    `update studio.person_models set status = 'training', stage = 'Starting', detail = null, started_at = coalesce(started_at, now()), error_message = null, updated_at = now()
      where id = $1 and status = 'queued' returning *`,
     [model.id],
   );
@@ -193,11 +217,11 @@ async function train(model: any, signal: AbortSignal, log?: Log) {
   }
   const w = progressWriter((p) =>
     db()
-      .query(`update studio.person_models set stage = coalesce($2, stage), progress_step = coalesce($3, progress_step), updated_at = now() where id = $1 and status = 'training'`, [
-        model.id,
-        p.stage ?? null,
-        p.step ?? null,
-      ])
+      .query(
+        `update studio.person_models set stage = coalesce($2, stage), progress_step = coalesce($3, progress_step), detail = $4, log_tail = $5, updated_at = now()
+         where id = $1 and status = 'training'`,
+        [model.id, p.stage ?? null, p.step ?? null, p.detail, p.log],
+      )
       .then(() => {}),
   );
   try {
@@ -207,7 +231,7 @@ async function train(model: any, signal: AbortSignal, log?: Log) {
     await w.flush();
     const hasInUse = await maybe(db(), 'select 1 from studio.person_models where person_id = $1 and in_use', [model.person_id]);
     await db().query(
-      `update studio.person_models set status = 'ready', stage = null, progress_step = steps, lora_file = $2, finished_at = now(), updated_at = now(), in_use = $3
+      `update studio.person_models set status = 'ready', stage = null, detail = null, progress_step = steps, lora_file = $2, finished_at = now(), updated_at = now(), in_use = $3
        where id = $1 and status = 'training'`,
       [model.id, file, !hasInUse],
     );
@@ -246,7 +270,8 @@ async function train(model: any, signal: AbortSignal, log?: Log) {
 
 async function describe(personId: string, signal: AbortSignal) {
   const rt = (await localRuntime())!;
-  await db().query(`update studio.local_ai set describe_status = 'running', updated_at = now() where id`);
+  await db().query(`update studio.local_ai set describe_status = 'running', detail = null, updated_at = now() where id`);
+  const w = progressWriter((p) => db().query(`update studio.local_ai set detail = $1 where id`, [p.detail ?? p.stage ?? null]).then(() => {}));
   try {
     const { describePhotos } = await import('../library/people');
     const chosen = await describePhotos(personId);
@@ -255,7 +280,8 @@ async function describe(personId: string, signal: AbortSignal) {
       const { bytes, ext } = await photoBytes(c.id);
       photos.push({ id: c.id, bytes, ext });
     }
-    const texts = await rt.describe(photos, () => {}, signal);
+    const texts = await rt.describe(photos, (p) => w.on(p), signal);
+    await w.flush();
     const framing = (tags: string[]) => (['close-up', 'half-body', 'full-body'] as const).find((f) => tags.includes(f)) ?? null;
     const draft = draftFromDescriptions(chosen.map((c) => ({ framing: framing(c.tags), text: texts[c.id] ?? '' })));
     await db().query(`update studio.local_ai set describe_status = 'done', describe_result = $1, updated_at = now() where id`, [

@@ -68,6 +68,7 @@ export function LocalAiSettings() {
               <div style={{ display: 'grid', gap: 8 }}>
                 <span className="small">{s.stage ?? 'Starting…'}</span>
                 <div className="meter indeterminate" role="progressbar" aria-label="Setting up"><i /></div>
+                {s.detail && <span className="small num">{s.detail}</span>}
                 <span className="xs muted">You can close this page and keep using Photo Studio. Quitting Photo Studio pauses setup; starting it again carries on.</span>
               </div>
             )}

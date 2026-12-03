@@ -9,6 +9,8 @@ export interface GpuInfo {
 export interface Progress {
   stage?: string;
   step?: number;
+  /** What exactly is happening now, in plain words (a download's size and speed, a step count). */
+  detail?: string;
   /** A line of output for the troubleshooting log (already free of secrets). */
   log?: string;
 }
