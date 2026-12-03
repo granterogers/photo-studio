@@ -25,11 +25,14 @@ const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`
 const programDir = dirname(process.execPath);
 const singleFile =
   app.isPackaged && basename(dirname(programDir)).toLowerCase() === 'program' && basename(dirname(dirname(programDir))).toLowerCase() === DATA_FOLDER.toLowerCase();
+/** A copy of every photo uploaded and image created, next to Photo Studio.exe (not in the data folder). */
+const SAVED_PHOTOS = 'Saved Photos';
 /** Where versions before the single file kept everything (and development still does). */
 const legacyDataDir =
   process.platform === 'win32' && process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, PRODUCT) : join(app.getPath('appData'), PRODUCT);
 const dataDir = process.env.PHOTO_STUDIO_DATA_DIR || (singleFile ? dirname(dirname(programDir)) : legacyDataDir);
 mkdirSync(dataDir, { recursive: true });
+const savedPhotosDir = join(dirname(dataDir), SAVED_PHOTOS);
 // Moving from where older versions kept everything: the key that unlocks settings.json comes first.
 if (singleFile && !process.env.PHOTO_STUDIO_DATA_DIR && needsMove(legacyDataDir, dataDir)) {
   try {
@@ -404,7 +407,15 @@ function buildTray() {
     Menu.buildFromTemplate([
       { label: 'Open Photo Studio', click: () => void openStudio() },
       { label: 'Open in your browser', click: () => void openInBrowser() },
-      { label: 'Open the folder with your images', click: () => void shell.openPath(dirsFor(dataDir).library) },
+      {
+        label: 'Open Saved Photos',
+        click: () => {
+          // Made with the first photo; until then, an empty folder to look at.
+          const dir = singleFile ? savedPhotosDir : dirsFor(dataDir).library;
+          mkdirSync(dir, { recursive: true });
+          void shell.openPath(dir);
+        },
+      },
       { type: 'separator' },
       { label: 'Restore from an export…', click: () => void restoreExport() },
       { label: 'Open log folder', click: () => void shell.openPath(dirsFor(dataDir).logs) },
@@ -456,6 +467,7 @@ async function boot() {
       dbPassword: settings.plainDbPassword,
       port: settings.port,
       launcher: launcherPath,
+      savedPhotos: singleFile ? savedPhotosDir : null,
       // The self-test must never download anything.
       updateFeed: smokeTest ? 'off' : undefined,
       onStep: step,

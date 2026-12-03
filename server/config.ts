@@ -50,6 +50,8 @@ const schema = z.object({
   UPDATE_DIR: z.string().default('.data/updates'),
   /** Set by the Windows app: the single-file Photo Studio.exe, which an update replaces. Empty elsewhere. */
   APP_LAUNCHER: z.string().default(''),
+  /** Set by the Windows app: the "Saved Photos" folder next to Photo Studio.exe. Empty: no copies are made. */
+  SAVED_PHOTOS_DIR: z.string().default(''),
 });
 
 export type Config = z.infer<typeof schema>;

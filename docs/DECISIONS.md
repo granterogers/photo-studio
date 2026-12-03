@@ -167,3 +167,12 @@ earlier decision was reversed, the entry says so.
     free on-this-PC AI can still draft it. Text models change faster than image models, so it tries the
     newest first and falls back (`gemini-flash-latest`, `gemini-2.5-flash`; `gpt-5-mini`, `gpt-4.1-mini`,
     `gpt-4o-mini`).
+
+46. **Saved Photos: plain copies next to the exe.** You asked for a folder beside Photo Studio.exe that
+    holds every uploaded and created image. It is a copy, not the library itself: the library is keyed by
+    checksum and its files must never change, while a folder of named files is something you'll open, rename,
+    edit and tidy. Copies (not links) mean editing one can never alter an original. Each image is copied
+    once (recorded in the database), named for people (`<gallery>\<shot> v<version>`), never overwritten
+    (`name (2).png` instead), and never deleted or re-added by Photo Studio. It costs disk space: one more
+    copy of each image.
+

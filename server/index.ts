@@ -2,6 +2,7 @@ import { loadConfig } from './config';
 import { buildApp } from './app';
 import { migrate } from './db/migrate';
 import { closeDb } from './db/pool';
+import { startSavedPhotos } from './library/savedPhotos';
 import { relinkModelFiles } from './localai/service';
 import { blobs } from './storage';
 import { startUpdateChecks } from './updates';
@@ -13,6 +14,7 @@ await relinkModelFiles().catch((e) => console.warn(`couldn't relink learned mode
 const app = await buildApp();
 await app.listen({ port: c.PORT, host: c.HOST });
 startUpdateChecks();
+startSavedPhotos(app.log);
 
 let stopping = false;
 async function shutdown() {
