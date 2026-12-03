@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
+import { isFreeProvider } from '../../shared/constants';
 import { db, many, maybe, one, tx } from '../db/pool';
 import { engineConfig, getEngine } from '../engines/registry';
 import { AppError, badRequest, conflict, notFound } from '../lib/errors';
 import { assertSendable, planRequest, type PlannedRequest } from './builder';
 
-const INFLIGHT = ['queued', 'sending', 'generating'];
+const INFLIGHT = ['queued', 'sending', 'generating', 'waiting'];
 
 export async function monthSpend(q: Pick<pg.Pool, 'query'> = db()) {
   const r = await one(
@@ -109,8 +110,8 @@ export async function enqueue(input: EnqueueInput, plans?: PlannedRequest[]): Pr
           plan.requestHash,
           JSON.stringify(plan.snapshot),
           plan.estimate.usd,
-          // Stub and on-this-PC engines cost nothing.
-          !['stub', 'local'].includes(plan.engine.provider) || plan.estimate.usd > 0,
+          // Stub, on-this-PC and website engines cost nothing.
+          !isFreeProvider(plan.engine.provider) || plan.estimate.usd > 0,
           groupId,
           input.batchId ?? null,
         ],
@@ -162,7 +163,7 @@ export async function dismissUnknown(jobId: string) {
 }
 
 export async function cancelQueued(jobId: string) {
-  const r = await maybe(db(), `update studio.jobs set status = 'cancelled', updated_at = now() where id = $1 and status = 'queued' returning *`, [jobId]);
+  const r = await maybe(db(), `update studio.jobs set status = 'cancelled', updated_at = now() where id = $1 and status in ('queued', 'waiting') returning *`, [jobId]);
   if (!r) throw conflict('NOT_QUEUED', 'This request has already been sent and can no longer be cancelled.');
   return r;
 }
@@ -174,7 +175,7 @@ export async function missingShots(galleryId: string) {
     `select s.* from studio.shots s
      where s.gallery_id = $1 and s.deleted_at is null
        and not exists (select 1 from studio.candidates c where c.shot_id = s.id and c.deleted_at is null and c.status in ('approved','pending'))
-       and not exists (select 1 from studio.jobs j where j.shot_id = s.id and j.status in ('queued','sending','generating','unknown'))
+       and not exists (select 1 from studio.jobs j where j.shot_id = s.id and j.status in ('queued','sending','generating','waiting','unknown'))
      order by s.position`,
     [galleryId],
   );

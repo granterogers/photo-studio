@@ -7,13 +7,14 @@ import { geminiFlashEngine, geminiProEngine } from './gemini';
 import { localEngine } from './local';
 import { openaiEngine } from './openai';
 import { stubEngines } from './stub';
+import { websiteEngines } from './website';
 import type { EngineConfig, ImageEngine } from './types';
 
 /**
  * The engine registry. Adding an engine = one adapter file + one entry here. Model IDs, sizes,
  * quality and enabled state live in studio.engine_configs (Settings → Engines), not in code.
  */
-const REAL_ENGINES: ImageEngine[] = [openaiEngine, geminiProEngine, geminiFlashEngine, bflEngine, falSeedreamEngine, falLoraEngine];
+const REAL_ENGINES: ImageEngine[] = [openaiEngine, geminiProEngine, geminiFlashEngine, bflEngine, falSeedreamEngine, falLoraEngine, ...websiteEngines];
 
 /** The free on-this-PC engine is offered where it can run (Windows), or simulated for tests. */
 function localAvailable() {

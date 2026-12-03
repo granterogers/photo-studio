@@ -99,8 +99,10 @@ export const DEFAULT_SHOT_LIST: ShotTemplate[] = [
 ];
 
 export type ProviderId = 'openai' | 'gemini' | 'bfl' | 'fal';
-/** Engines that run on this PC need no key and cost nothing. */
-export type EngineProvider = ProviderId | 'stub' | 'local';
+/** Engines that run on this PC, and websites used with your own account, need no key and cost nothing here. */
+export type EngineProvider = ProviderId | 'stub' | 'local' | 'website';
+/** True when images from this provider are never charged through Photo Studio. */
+export const isFreeProvider = (p: string) => p === 'stub' || p === 'local' || p === 'website';
 export const PROVIDERS: { id: ProviderId; label: string; envName: string }[] = [
   { id: 'openai', label: 'OpenAI', envName: 'OPENAI_API_KEY' },
   { id: 'gemini', label: 'Google Gemini', envName: 'GEMINI_API_KEY' },

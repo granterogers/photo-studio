@@ -87,6 +87,7 @@ export function Status({ kind, children }: { kind: string; children?: ReactNode 
       uploaded: 'Not checked yet',
       missing: 'Not generated',
       generating: 'Generating',
+      waiting: 'Waiting for you',
       failed: 'Failed',
       unknown: 'Status unknown',
       queued: 'Queued',

@@ -507,3 +507,16 @@ h1, h2, h3, p { margin: 0; }
 .auto-refs { display: flex; gap: 6px; flex-wrap: wrap; }
 .auto-refs img { width: 48px; height: 60px; object-fit: cover; border-radius: var(--r-control); border: 1px solid var(--hairline); }
 .auto-profile { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: var(--r-control); font-size: 13px; }
+
+/* Made on a website: the steps to make the image there and bring it back. */
+.handoff { border: 1px solid var(--hairline); padding: 14px 16px; display: grid; gap: 10px; }
+.handoff h3 { margin: 0; }
+.handoff ol { margin: 0; padding-left: 18px; display: grid; gap: 12px; }
+.handoff li > * + * { margin-top: 6px; }
+.handoff-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
+.handoff-photo { display: grid; gap: 4px; min-width: 0; }
+.handoff-photo .btn { width: 100%; justify-content: center; }
+.handoff { min-width: 0; overflow: hidden; }
+.handoff-prompt { white-space: pre-wrap; font-size: 12px; max-height: 220px; overflow: auto; background: var(--deep); padding: 8px; margin: 6px 0 0; user-select: all; }
+.handoff-drop { padding: 16px; margin-bottom: 0; gap: 8px; }
+.status.waiting::before { background: var(--accent); }

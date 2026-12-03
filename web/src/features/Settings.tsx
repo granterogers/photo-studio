@@ -154,7 +154,8 @@ function EngineCard({ e }: { e: EngineInfo }) {
         <h3 id={id}>{e.label}</h3>
         <div className="btn-row">
           {e.provider === 'local' && <span className="small"><Link to="/settings/local">Free on this PC: set up</Link></span>}
-          {e.provider !== 'stub' && e.provider !== 'local' && <span className="small">{e.keyConfigured ? <Status kind="approved">Key configured</Status> : <Link to="/settings/keys">Add an API key</Link>}</span>}
+          {e.provider === 'website' && <span className="small muted">Free: you make it on the website with your own account</span>}
+          {e.provider !== 'stub' && e.provider !== 'local' && e.provider !== 'website' && <span className="small">{e.keyConfigured ? <Status kind="approved">Key configured</Status> : <Link to="/settings/keys">Add an API key</Link>}</span>}
           <Toggle checked={c.enabled} label={c.enabled ? 'On' : 'Off'} onChange={(enabled) => { const n = { ...c, enabled }; setC(n); save(n); }} />
         </div>
       </div>

@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { APP_VERSION, MAX_ACTIVE_PHOTOS, PROVIDERS, type ProviderId } from '../../shared/constants';
+import { APP_VERSION, MAX_ACTIVE_PHOTOS, PROVIDERS, isFreeProvider, type ProviderId } from '../../shared/constants';
 import { config } from '../config';
 import { db, many, maybe, one } from '../db/pool';
+import { handBack, photoPng } from '../generation/handback';
 import { allEngines, engineConfig, engineConfigs, getEngine } from '../engines/registry';
 import { EngineError } from '../engines/types';
 import { streamExport } from '../finished/export';
@@ -101,6 +102,11 @@ export async function apiRoutes(app: FastifyInstance) {
     return { photo };
   });
 
+  app.get('/api/photos/:id/png', async (req, reply) => {
+    reply.header('cache-control', 'no-store').type('image/png');
+    return photoPng(params(req).id);
+  });
+
   app.get('/api/photos/:id/original', async (req) => {
     const p = await maybe(db(), 'select * from studio.photos where id = $1 and purged_at is null', [params(req).id]);
     if (!p) throw notFound();
@@ -187,7 +193,7 @@ export async function apiRoutes(app: FastifyInstance) {
         errors: p.errors,
         finalPrompt: p.snapshot.finalPrompt,
         references: p.references.map((r) => ({ ...r, thumb_url: photos.find((x) => x.id === r.id)?.thumb_url })),
-        paid: !['stub', 'local'].includes(p.engine.provider),
+        paid: !isFreeProvider(p.engine.provider),
       })),
       totalUsd: plans.reduce((a, p) => a + p.estimate.usd, 0),
     };
@@ -232,6 +238,11 @@ export async function apiRoutes(app: FastifyInstance) {
   app.post('/api/jobs/:id/resend', async (req) => ({ job: await jobs.resendUnknown(params(req).id, body(req).confirm, body(req).clientKey) }));
   app.post('/api/jobs/:id/dismiss', async (req) => ({ job: await jobs.dismissUnknown(params(req).id) }));
   app.post('/api/jobs/:id/cancel', async (req) => ({ job: await jobs.cancelQueued(params(req).id) }));
+  // An image made on a website, brought back (the file itself as the body).
+  app.post('/api/jobs/:id/image', async (req) => {
+    if (!Buffer.isBuffer(req.body)) throw badRequest('NO_IMAGE', 'Send the image file itself (PNG, JPG or WebP).');
+    return { candidate: await handBack(params(req).id, req.body) };
+  });
 
   // ------------------------------------------------------------------------------------ candidates
   app.get('/api/candidates/pending', async () => {
@@ -326,7 +337,7 @@ export async function apiRoutes(app: FastifyInstance) {
           config: c,
           models: e.models(c),
           capabilities: caps,
-          keyConfigured: e.provider === 'stub' || e.provider === 'local' || !!keys.find((k) => k.provider === e.provider)?.configured,
+          keyConfigured: isFreeProvider(e.provider) || !!keys.find((k) => k.provider === e.provider)?.configured,
         };
       }),
     };

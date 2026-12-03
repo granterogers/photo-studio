@@ -119,7 +119,7 @@ function PromptGalleryDialog({ onClose, switcher }: { onClose: () => void; switc
                 {enabled.map((e) => (
                   <option key={e.id} value={e.id}>
                     {e.label}
-                    {e.provider === 'local' || e.provider === 'stub' ? '' : e.keyConfigured ? ' (paid per image)' : ' (no key)'}
+                    {e.provider === 'local' || e.provider === 'stub' ? '' : e.provider === 'website' ? ' (free)' : e.keyConfigured ? ' (paid per image)' : ' (no key)'}
                   </option>
                 ))}
               </select>

@@ -4,6 +4,7 @@ import { STYLE_SUGGESTIONS, applyStyle, currentStyle } from '../../../shared/con
 import { Button, Confirm, ErrorText, Icon, ImgBox, Status, errMsg, useToast } from '../components/ui';
 import { clientKey, del, downloadTicket, get, money, patch, post } from '../lib/api';
 import { useEngines, useGallery, useInvalidate, type Shot } from '../lib/queries';
+import { websiteFor } from '../../../shared/websites';
 import { ShotEditor } from './ShotEditor';
 import { GalleryViewer, viewerPhotos } from './GalleryViewer';
 
@@ -279,6 +280,7 @@ function ShotTile({ s, selected, onSelect, onView }: { s: Shot; selected: boolea
   const inflight = s.jobs.filter((j) => ['queued', 'sending', 'generating'].includes(j.status));
   const failed = s.jobs.find((j) => j.status === 'failed');
   const unknown = s.jobs.find((j) => j.status === 'unknown');
+  const waiting = s.jobs.find((j) => j.status === 'waiting');
   return (
     <div className="tile">
       <button
@@ -290,7 +292,7 @@ function ShotTile({ s, selected, onSelect, onView }: { s: Shot; selected: boolea
         <ImgBox src={hero?.url} alt="" ratio={TILE_RATIO} fit="contain">
           {!hero && (
             <div className="placeholder">
-              {inflight.length ? '' : s.kind === 'no_person' ? 'No person · not generated yet' : 'Not generated yet'}
+              {inflight.length || waiting ? '' : s.kind === 'no_person' ? 'No person · not generated yet' : 'Not generated yet'}
             </div>
           )}
           {inflight.length > 0 && (
@@ -317,6 +319,11 @@ function ShotTile({ s, selected, onSelect, onView }: { s: Shot; selected: boolea
       </div>
       {failed && s.status === 'failed' && <div className="error-text">{failed.error_message}</div>}
       {unknown && <div className="error-text">An earlier request timed out and may have been charged.</div>}
+      {waiting && (
+        <button className="link-btn small" onClick={onSelect}>
+          Waiting for the image from {websiteFor(waiting.engine_id)?.name ?? 'the website'}: continue
+        </button>
+      )}
       {s.candidates.some((c) => c.status === 'pending') && (
         <Link className="small" to={`/review/${s.candidates.find((c) => c.status === 'pending')!.id}`}>Review in loupe</Link>
       )}
