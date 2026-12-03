@@ -224,3 +224,12 @@ earlier decision was reversed, the entry says so.
     from "Reading your photos" are kept so that step isn't repeated), and a failure is retried by itself
     up to three times, a minute apart (`person_models.attempts`, migration 014), before it waits for you.
     Stop is the only way to stop it.
+
+53. **A short way in to the free AI.** Windows limits paths to 259 characters unless long paths are switched
+    on, which needs an administrator. A copy in `Downloads\Photo Studio` put AI Toolkit's model download
+    at 251 characters, and huggingface_hub then adds a random 9-character suffix to its temporary file
+    without re-checking the length (fixed in later versions, which we can't safely force on AI Toolkit),
+    so the download failed with "No such file or directory". The runtime now reaches `Photo Studio
+    Data\local-ai` through a junction, `%LOCALAPPDATA%\PSAI-<hash of the folder>` (about 24 characters
+    shorter), made without administrator rights and re-pointed if Photo Studio moves. Data stays next to
+    the exe; saved paths (learned models) use the real folder. Migration 015 restarts the run that failed.
