@@ -1,11 +1,14 @@
 // Keeps Photo Studio up to date. Every merge to main publishes a new version on GitHub (see
 // .github/workflows/windows-app.yml). The server checks for one when asked (Settings → Updates) and once an
-// hour, downloads it in the background, and when the user says so asks the Windows app (its parent
-// process) to quit, put the new Photo Studio.exe in place of the old one and start again. Photos, settings
+// hour, downloads it in the background and has it unpack itself, out of sight, into Photo Studio Data\program
+// (so it starts straight away later, with no "getting ready" window). When the user says so it asks the
+// Windows app (its parent process) to quit, put the new Photo Studio.exe in place of the old one and start
+// again: a restart of a few seconds. Photos, settings
 // and the database live in the data folder and are never touched by an update.
+import { spawn } from 'node:child_process';
 import { createWriteStream, existsSync } from 'node:fs';
 import { mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { APP_VERSION } from '../shared/constants';
@@ -22,7 +25,7 @@ export interface UpdateState {
   /** The newest published version, once checked. */
   latest: string | null;
   available: boolean;
-  status: 'idle' | 'checking' | 'up-to-date' | 'downloading' | 'ready' | 'failed' | 'installing';
+  status: 'idle' | 'checking' | 'up-to-date' | 'downloading' | 'preparing' | 'ready' | 'failed' | 'installing';
   downloadedBytes: number;
   totalBytes: number;
   /** What changed, from the release notes. */
@@ -165,7 +168,7 @@ export function checkForUpdates(): Promise<UpdateState> {
     const st = s();
     if (st.status === 'installing') return updateStatus();
     const was = st.status;
-    const busy = was === 'downloading' || was === 'ready';
+    const busy = was === 'downloading' || was === 'preparing' || was === 'ready';
     if (!busy) st.status = 'checking';
     st.error = null;
     try {
@@ -178,7 +181,7 @@ export function checkForUpdates(): Promise<UpdateState> {
       st.url = r?.url ?? null;
       st.publishedAt = r?.publishedAt ?? null;
       if (!st.available) st.status = 'up-to-date';
-      else if (was === 'downloading' || (was === 'ready' && readyTag === r?.tag)) st.status = was;
+      else if (was === 'downloading' || was === 'preparing' || (was === 'ready' && readyTag === r?.tag)) st.status = was;
       else if (!r?.asset) st.status = 'idle'; // published, still being built
       else {
         st.totalBytes = r.asset.size;
@@ -210,6 +213,33 @@ async function isApp(file: string) {
     return start.includes(Buffer.from('Photo Studio', 'utf16le'));
   } finally {
     await f.close();
+  }
+}
+
+/** Where Photo Studio.exe unpacks a version: Photo Studio Data\program\<version> next to it. */
+export const programFor = (launcher: string, tag: string) => join(dirname(launcher), 'Photo Studio Data', 'program', tag.replace(/^v/, ''));
+
+/**
+ * The downloaded Photo Studio.exe unpacks itself now, hidden (desktop/launcher.nsi, PHOTO_STUDIO_PREPARE),
+ * so installing is only a restart. If that doesn't work, the update still installs; it unpacks on its
+ * first start instead, as before.
+ */
+async function prepare(file: string, tag: string) {
+  const launcher = config().APP_LAUNCHER;
+  if (process.platform !== 'win32' || !launcher) return;
+  const data = join(dirname(launcher), 'Photo Studio Data');
+  const ready = join(programFor(launcher, tag), '.ready');
+  if (existsSync(ready)) return;
+  try {
+    const code = await new Promise<number | null>((done, fail) => {
+      const p = spawn(file, [], { env: { ...process.env, PHOTO_STUDIO_PREPARE: data }, windowsHide: true, stdio: 'ignore' });
+      const t = setTimeout(() => p.kill(), 20 * 60_000);
+      p.on('error', fail);
+      p.on('exit', (c) => (clearTimeout(t), done(c)));
+    });
+    if (!existsSync(ready)) throw new Error(`it stopped (code ${code})`);
+  } catch (e) {
+    console.warn(`update: couldn't unpack ${tag} ahead of time (${(e as Error).message}); it unpacks when it starts`);
   }
 }
 
@@ -247,6 +277,8 @@ function download() {
         }
       }
       st.downloadedBytes = r.asset.size;
+      st.status = 'preparing';
+      await prepare(file, r.tag);
       st.status = 'ready';
       readyTag = r.tag;
       process.send?.({ type: 'update-ready', file, tag: r.tag });

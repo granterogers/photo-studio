@@ -5,6 +5,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **Updates happen quietly inside Photo Studio.** A new version now downloads and unpacks itself in the
+  background while you work. When the update button turns green, clicking it is just a quick restart; the
+  "Photo Studio: getting ready" window no longer appears after an update. (The update to this version
+  still shows it once.)
+
 ### Added
 - **A simpler, colour-coded interface.** Statuses are coloured everywhere: amber needs you (to review,
   to check), green approved, blue being made, red didn't work, violet waiting on a website. Each image in a

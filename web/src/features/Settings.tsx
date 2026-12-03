@@ -573,6 +573,7 @@ function Updates() {
   const head =
     u.status === 'ready' ? <Status kind="approved">Update ready</Status>
     : u.status === 'downloading' ? <Status kind="generating">Downloading</Status>
+    : u.status === 'preparing' ? <Status kind="generating">Getting it ready</Status>
     : u.status === 'checking' ? <Status kind="generating">Checking</Status>
     : u.status === 'failed' ? <Status kind="failed">Couldn't check</Status>
     : u.available ? <Status kind="pending">Newer version</Status>
@@ -589,7 +590,7 @@ function Updates() {
       </p>
       {restarting ? (
         <div style={{ display: 'grid', gap: 8 }} aria-live="polite">
-          <span className="small">Installing {u.latest} and restarting Photo Studio. It closes and opens again on the new version, usually within a minute.</span>
+          <span className="small">Restarting Photo Studio on {u.latest}. It closes and opens again in a few seconds.</span>
           <div className="meter indeterminate" role="progressbar" aria-label="Updating"><i /></div>
           {restarting === 'slow' && (
             <span className="small muted">It's taking longer than usual. If Photo Studio doesn't come back, double-click Photo Studio.exe; the log folder has an update.log.</span>
@@ -603,7 +604,8 @@ function Updates() {
               <div className="meter" role="progressbar" aria-label="Downloading the update" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${pct}%` }} /></div>
             </div>
           )}
-          {u.status === 'ready' && <p className="small"><strong>{u.latest}</strong> is downloaded and ready to install.</p>}
+          {u.status === 'preparing' && <p className="small">Getting {u.latest} ready in the background. You can keep working.</p>}
+          {u.status === 'ready' && <p className="small"><strong>{u.latest}</strong> is ready. Updating is a quick restart.</p>}
           {u.available && u.status === 'idle' && (
             <p className="small">
               <strong>{u.latest}</strong> is available.{' '}
@@ -621,7 +623,7 @@ function Updates() {
             {u.status === 'ready' && u.canInstall && (
               <Button variant="primary" icon="check" busy={busy === 'install'} onClick={install}>Update and restart</Button>
             )}
-            <Button variant={u.status === 'ready' ? undefined : 'primary'} busy={busy === 'check' || u.status === 'checking'} disabled={u.status === 'downloading'} onClick={check}>
+            <Button variant={u.status === 'ready' ? undefined : 'primary'} busy={busy === 'check' || u.status === 'checking'} disabled={u.status === 'downloading' || u.status === 'preparing'} onClick={check}>
               Check for updates
             </Button>
           </div>
