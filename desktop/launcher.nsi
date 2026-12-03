@@ -9,12 +9,16 @@
 ; with Windows, and it needs no administrator rights.
 ;
 ; Built by the Windows workflow after electron-builder has made release\win-unpacked:
-;   makensis /DVERSION=1.4.40 /DSRC=<win-unpacked> /DOUT=<Photo-Studio.exe> desktop\launcher.nsi
+;   makensis /DVERSION=1.4.40 /DSRC=<win-unpacked> /DSPLASH=<splash.exe> /DOUT=<Photo-Studio.exe> desktop\launcher.nsi
+;
+; It never shows a window of its own: while it unpacks, it shows Photo Studio's start-up window
+; (desktop/splash/Splash.cs, unpacked first), which hands over to the app's identical start-up window.
 
 Unicode true
 ManifestDPIAware true
 RequestExecutionLevel user
-SetCompressor /SOLID lzma
+; Not solid: each file can be unpacked on its own, so the start-up window is out before the rest.
+SetCompressor lzma
 SetCompressorDictSize 64
 XPStyle on
 
@@ -24,6 +28,9 @@ XPStyle on
 !ifndef SRC
   !error "Pass /DSRC=<the unpacked app folder>"
 !endif
+!ifndef SPLASH
+  !error "Pass /DSPLASH=<splash.exe>"
+!endif
 !ifndef OUT
   !define OUT "Photo-Studio.exe"
 !endif
@@ -31,16 +38,13 @@ XPStyle on
 
 !include FileFunc.nsh
 !include LogicLib.nsh
+!include WinMessages.nsh
 
 Name "Photo Studio"
 Caption "Photo Studio"
-SubCaption 3 ": getting ready"
-SubCaption 4 ": ready"
 OutFile "${OUT}"
 Icon "build\icon.ico"
-BrandingText "Photo Studio ${VERSION}"
-ShowInstDetails nevershow
-AutoCloseWindow true
+SilentInstall silent
 InstallDir "$EXEDIR"
 
 VIProductVersion "${VERSION}.0"
@@ -50,23 +54,30 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "Photo Studio"
 
-Page instfiles
-
 Var Data
 Var App
 Var Args
 Var Smoke
 Var Prepare
+Var Took
+
+; Closes the start-up window (before a message, so the message isn't hidden behind it).
+Function CloseSplash
+  FindWindow $0 "" "Photo Studio getting ready"
+  ${If} $0 != 0
+    SendMessage $0 ${WM_CLOSE} 0 0
+  ${EndIf}
+FunctionEnd
 
 ; Starts the unpacked app. It is told where this file is, so it can update it.
 Function Launch
   SetOutPath "$App"
   ${If} $Smoke == 1
     ; Self-test: wait for it and pass on its result.
-    ExecWait '"$App\Photo Studio.exe" --launcher="$EXEPATH" $Args' $0
+    ExecWait '"$App\Photo Studio.exe" --launcher="$EXEPATH" $Took$Args' $0
     SetErrorLevel $0
   ${Else}
-    Exec '"$App\Photo Studio.exe" --launcher="$EXEPATH" $Args'
+    Exec '"$App\Photo Studio.exe" --launcher="$EXEPATH" $Took$Args'
   ${EndIf}
 FunctionEnd
 
@@ -147,7 +158,9 @@ Function .onInit
   CreateDirectory "$Data\program"
   FileOpen $0 "$Data\program\.write-test" w
   ${If} ${Errors}
-    MessageBox MB_OK|MB_ICONSTOP "Photo Studio can't save anything in this folder:$\r$\n$EXEDIR$\r$\n$\r$\nIt keeps your photos and its database next to this file. Move it to a folder of your own (for example C:\Photo Studio) and start it from there." /SD IDOK
+    ${If} $Prepare != 1
+      MessageBox MB_OK|MB_ICONSTOP "Photo Studio can't save anything in this folder:$\r$\n$EXEDIR$\r$\n$\r$\nIt keeps your photos and its database next to this file. Move it to a folder of your own (for example C:\Photo Studio) and start it from there."
+    ${EndIf}
     SetErrorLevel 2
     Quit
   ${EndIf}
@@ -156,9 +169,18 @@ Function .onInit
 FunctionEnd
 
 Section
-  SetDetailsPrint textonly
-  DetailPrint "Getting Photo Studio ready (about a minute, only this once)..."
-  SetDetailsPrint none
+  StrCpy $Took ""
+  System::Call 'kernel32::GetTickCount() i .r6'
+  ; Photo Studio's start-up window, first (it closes itself once the app's own start-up window is up).
+  ${If} $Prepare != 1
+  ${AndIf} $Smoke != 1
+    SetOutPath "$Data\program"
+    SetOverwrite try
+    File "/oname=.splash.exe" "${SPLASH}"
+    SetOverwrite on
+    System::Call 'kernel32::GetCurrentProcessId() i .r0'
+    Exec '"$Data\program\.splash.exe" "${VERSION}" $0'
+  ${EndIf}
   ; Unpack beside the final folder and only then put it in place, so a half-unpacked copy is never used.
   RMDir /r "$App.part"
   SetOutPath "$App.part"
@@ -168,7 +190,10 @@ Section
   ClearErrors
   Rename "$App.part" "$App"
   ${If} ${Errors}
-    MessageBox MB_OK|MB_ICONSTOP "Photo Studio couldn't finish unpacking into:$\r$\n$App$\r$\n$\r$\nClose anything using that folder and start Photo Studio again." /SD IDOK
+    ${If} $Prepare != 1
+      Call CloseSplash
+      MessageBox MB_OK|MB_ICONSTOP "Photo Studio couldn't finish unpacking into:$\r$\n$App$\r$\n$\r$\nClose anything using that folder and start Photo Studio again."
+    ${EndIf}
     SetErrorLevel 3
     Quit
   ${EndIf}
@@ -178,7 +203,10 @@ Section
   ${If} $Prepare == 1
     Return
   ${EndIf}
-  SetDetailsPrint textonly
-  DetailPrint "Starting Photo Studio..."
+  ; The app's start-up window carries on the same list, with "Getting Photo Studio ready" done.
+  System::Call 'kernel32::GetTickCount() i .r7'
+  IntOp $7 $7 - $6
+  IntOp $7 $7 / 1000
+  StrCpy $Took "--prepared-in=$7 "
   Call Launch
 SectionEnd

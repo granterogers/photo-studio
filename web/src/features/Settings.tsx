@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { Link, NavLink, Navigate, useParams } from 'react-router-dom';
 import { PROVIDERS, type ProviderId } from '../../../shared/constants';
 import { parseKeyText } from '../../../shared/keyfile';
-import { Button, Confirm, ErrorText, Field, IconButton, Segmented, Status, Toggle, errMsg, useToast } from '../components/ui';
+import { Button, Confirm, ErrorText, Field, Icon, IconButton, Segmented, Status, Toggle, errMsg, useToast } from '../components/ui';
 import { ago, bytes, del, downloadTicket, get, money, patch, post, put } from '../lib/api';
 import { useBootstrap, useEngines, useInvalidate, useUpdates, type EngineInfo } from '../lib/queries';
 import { LocalAiSettings } from './LocalAi';
@@ -100,7 +100,15 @@ function Engines() {
         </select>
         {error && <ErrorText>{error}</ErrorText>}
       </section>
-      {engines.data?.map((e) => <EngineCard key={e.id} e={e} />)}
+      <section className="card" aria-labelledby="engines-title">
+        <div className="card-head">
+          <h3 id="engines-title">Engines</h3>
+          <span className="xs muted">Turn one on or off here. Open it to change its model or settings.</span>
+        </div>
+        <div className="engine-list">
+          {engines.data?.map((e) => <EngineCard key={e.id} e={e} />)}
+        </div>
+      </section>
       <section className="card">
         <div className="card-head"><h3>Engine scorecard</h3><span className="xs muted">Information only. It never chooses or approves anything.</span></div>
         {score.data?.engines.length ? (
@@ -132,6 +140,7 @@ function EngineCard({ e }: { e: EngineInfo }) {
   const [extra, setExtra] = useState(JSON.stringify(e.config.extra ?? {}, null, 0));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
   useEffect(() => setC(e.config), [e.config]);
   const dirty = JSON.stringify(c) !== JSON.stringify(e.config) || pricing !== JSON.stringify(e.config.pricing ?? {}, null, 0) || extra !== JSON.stringify(e.config.extra ?? {}, null, 0);
   const save = async (next = c) => {
@@ -149,17 +158,26 @@ function EngineCard({ e }: { e: EngineInfo }) {
     setBusy(false);
   };
   const id = `eng-${e.id}`;
+  const access =
+    e.provider === 'local' ? <span className="small"><Link to="/settings/local">Free on this PC</Link></span>
+    : e.provider === 'website' ? <span className="xs muted">Free, on the website</span>
+    : e.provider === 'stub' ? null
+    : e.keyConfigured ? <Status kind="approved">Key added</Status>
+    : <span className="small"><Link to="/settings/keys">Add an API key</Link></span>;
   return (
-    <section className="card" aria-labelledby={id}>
-      <div className="card-head">
-        <h3 id={id}>{e.label}</h3>
-        <div className="btn-row">
-          {e.provider === 'local' && <span className="small"><Link to="/settings/local">Free on this PC: set up</Link></span>}
-          {e.provider === 'website' && <span className="small muted">Free: you make it on the website with your own account</span>}
-          {e.provider !== 'stub' && e.provider !== 'local' && e.provider !== 'website' && <span className="small">{e.keyConfigured ? <Status kind="approved">Key configured</Status> : <Link to="/settings/keys">Add an API key</Link>}</span>}
-          <Toggle checked={c.enabled} label={c.enabled ? 'On' : 'Off'} onChange={(enabled) => { const n = { ...c, enabled }; setC(n); save(n); }} />
-        </div>
+    <section className={`engine-row ${open ? 'open' : ''} ${c.enabled ? '' : 'off'}`} aria-labelledby={id}>
+      <div className="engine-head">
+        <button className="engine-toggle" aria-expanded={open} aria-controls={`${id}-body`} onClick={() => setOpen(!open)}>
+          <Icon name="chevron" />
+          <span id={id} className="engine-name">{e.label}</span>
+          <span className="engine-model xs muted">{c.model_id}</span>
+          {dirty && !open && <span className="xs" style={{ color: 'var(--pending)' }}>Not saved</span>}
+        </button>
+        {access}
+        <Toggle checked={c.enabled} label={c.enabled ? 'On' : 'Off'} onChange={(enabled) => { const n = { ...c, enabled }; setC(n); save(n); }} />
       </div>
+      {open && (
+      <div id={`${id}-body`} className="engine-body">
       <div className="row-2">
         <Field label="Model ID" htmlFor={`${id}-model`} hint="Update this when a provider retires or renames a model.">
           <input id={`${id}-model`} className="input" value={c.model_id} onChange={(x) => setC({ ...c, model_id: x.target.value })} spellCheck={false} />
@@ -200,6 +218,9 @@ function EngineCard({ e }: { e: EngineInfo }) {
           <Button variant="quiet" onClick={() => { setC(e.config); setPricing(JSON.stringify(e.config.pricing ?? {}, null, 0)); setExtra(JSON.stringify(e.config.extra ?? {}, null, 0)); }}>Discard changes</Button>
         </div>
       )}
+      </div>
+      )}
+      {!open && error && <ErrorText>{error}</ErrorText>}
     </section>
   );
 }

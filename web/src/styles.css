@@ -590,3 +590,24 @@ h1, h2, h3, p { margin: 0; }
 .more-options > summary::before { content: '›'; display: inline-block; transition: transform var(--d-fast) var(--ease); color: var(--text-2); }
 .more-options[open] > summary::before { transform: rotate(90deg); }
 .more-body { display: grid; gap: 18px; padding: 4px 0 16px; }
+
+/* Settings → Engines: one row per engine, opened to change its settings. */
+.engine-list { display: grid; border-top: 1px solid var(--hairline); }
+.engine-row { border-bottom: 1px solid var(--hairline); }
+.engine-head { display: flex; align-items: center; gap: 12px; min-height: 52px; }
+.engine-toggle {
+  flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; padding: 14px 0; text-align: left;
+  background: none; border: 0; color: inherit; font: inherit; cursor: pointer;
+}
+.engine-toggle svg { flex: none; width: 16px; height: 16px; align-self: center; color: var(--text-2); transform: rotate(-90deg); transition: transform 0.15s ease; }
+.engine-row.open .engine-toggle svg { transform: none; }
+.engine-toggle:hover .engine-name { color: var(--accent-hover); }
+.engine-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.engine-name { font-weight: 600; font-size: var(--t-md); }
+.engine-model { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.engine-row.off .engine-name { color: var(--text-2); }
+.engine-body { display: grid; gap: 14px; padding: 2px 0 18px 26px; }
+@media (max-width: 600px) {
+  .engine-model { display: none; }
+  .engine-body { padding-left: 0; }
+}

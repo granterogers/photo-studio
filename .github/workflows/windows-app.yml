@@ -75,8 +75,17 @@ jobs:
           }
           & $makensis -VERSION
           New-Item -ItemType Directory upload | Out-Null
+          # The start-up window shown while it unpacks, built with the C# compiler that comes with Windows.
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /target:winexe /optimize+ /win32icon:desktop\build\icon.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll "/out:$pwd\splash.exe" desktop\splash\Splash.cs
+          if ($LASTEXITCODE) { throw 'Building the start-up window failed' }
+          # It opens and keeps running (it closes itself once the app's window is up).
+          $p = Start-Process "$pwd\splash.exe" -ArgumentList '0.0.0', '1' -PassThru
+          Start-Sleep 3
+          if ($p.HasExited) { throw "The start-up window closed straight away (exit code $($p.ExitCode))" }
+          Stop-Process $p -Force
           $src = Resolve-Path release/win-unpacked
-          & $makensis /V2 "/DVERSION=$env:VERSION" "/DSRC=$src" "/DOUT=$pwd\upload\Photo-Studio.exe" desktop\launcher.nsi
+          & $makensis /V2 "/DVERSION=$env:VERSION" "/DSRC=$src" "/DSPLASH=$pwd\splash.exe" "/DOUT=$pwd\upload\Photo-Studio.exe" desktop\launcher.nsi
           if ($LASTEXITCODE) { throw 'makensis failed' }
           $size = (Get-Item upload/Photo-Studio.exe).Length
           Write-Host "Photo-Studio.exe: $([math]::Round($size / 1MB)) MB"
