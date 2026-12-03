@@ -88,5 +88,5 @@ test('a new version: one coloured button installs it, with what\'s new beside it
   await page.keyboard.press('Escape');
   await button.click();
   expect(installed).toBe(true);
-  await expect(page.getByRole('button', { name: 'Updating, back in a minute…' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Restarting on the new version…' })).toBeDisabled();
 });

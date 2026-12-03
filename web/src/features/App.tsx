@@ -141,11 +141,13 @@ function UpdateButton() {
     setBusy(false);
   };
   const label = restarting === 'slow'
-    ? 'Still updating…'
+    ? 'Still restarting…'
     : restarting || u.status === 'installing'
-      ? 'Updating, back in a minute…'
+      ? 'Restarting on the new version…'
       : u.status === 'downloading'
         ? `Update available · getting it ${pct}%`
+        : u.status === 'preparing'
+          ? 'Update available · getting it ready'
         : u.status === 'failed'
           ? 'Update available · try again'
           : u.status === 'ready'
@@ -157,7 +159,7 @@ function UpdateButton() {
         className={`update-btn ${u.status === 'ready' && !restarting ? 'ready' : ''}`}
         onClick={() => void update()}
         disabled={busy || !!restarting || u.status === 'installing'}
-        title={u.status === 'ready' ? `Install ${u.latest} now. Photo Studio restarts on the new version.` : u.status === 'downloading' ? 'Downloading in the background; you can keep working.' : undefined}
+        title={u.status === 'ready' ? `Install ${u.latest} now. Photo Studio restarts on the new version.` : u.status === 'downloading' || u.status === 'preparing' ? 'Getting it ready in the background; you can keep working.' : undefined}
       >
         <Icon name="download" />
         <span>{label}</span>
@@ -173,8 +175,8 @@ function UpdateButton() {
           <p className="small" style={{ whiteSpace: 'pre-wrap', margin: 0, maxHeight: 320, overflow: 'auto' }}>{u.notes}</p>
           {u.status === 'ready' ? (
             <Button variant="primary" icon="check" onClick={() => void update()}>Update now</Button>
-          ) : u.status === 'downloading' ? (
-            <span className="small muted">Getting it in the background ({pct}%). The button turns green when it's ready.</span>
+          ) : u.status === 'downloading' || u.status === 'preparing' ? (
+            <span className="small muted">Getting it ready in the background{u.status === 'downloading' ? ` (${pct}%)` : ''}. The button turns green when it's ready; then updating is just a quick restart.</span>
           ) : null}
         </div>
       )}

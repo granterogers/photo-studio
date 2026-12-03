@@ -3,7 +3,9 @@
 ; Double-click it and it starts Photo Studio. Everything Photo Studio keeps (photos, database, settings,
 ; logs) goes in a "Photo Studio Data" folder next to it, so the two belong together. The app itself is
 ; unpacked into that folder too (Photo Studio Data\program\<version>), the first time each version starts;
-; after that it starts straight from there with no window of its own. Nothing is installed or registered
+; after that it starts straight from there with no window of its own. An update is unpacked ahead of time,
+; while the old version is still in use: Photo Studio starts the downloaded file with PHOTO_STUDIO_PREPARE
+; set to the data folder, and it unpacks there silently and exits, so the update itself is just a restart. Nothing is installed or registered
 ; with Windows, and it needs no administrator rights.
 ;
 ; Built by the Windows workflow after electron-builder has made release\win-unpacked:
@@ -54,6 +56,7 @@ Var Data
 Var App
 Var Args
 Var Smoke
+Var Prepare
 
 ; Starts the unpacked app. It is told where this file is, so it can update it.
 Function Launch
@@ -109,6 +112,18 @@ Function .onInit
   StrCpy $Data "$EXEDIR\${DATA_FOLDER}"
   StrCpy $App "$Data\program\${VERSION}"
   StrCpy $Smoke 0
+  StrCpy $Prepare 0
+  ; Unpack only, out of sight, for the version of Photo Studio that downloaded this update.
+  ReadEnvStr $0 PHOTO_STUDIO_PREPARE
+  ${If} $0 != ""
+    StrCpy $Prepare 1
+    StrCpy $Data $0
+    StrCpy $App "$Data\program\${VERSION}"
+    SetSilent silent
+    ${If} ${FileExists} "$App\.ready"
+      Quit
+    ${EndIf}
+  ${EndIf}
   ClearErrors
   ${GetOptions} $Args "--smoke-test" $0
   ${IfNot} ${Errors}
@@ -123,6 +138,7 @@ Function .onInit
 
   ${IfNot} ${FileExists} "$Data\*.*"
   ${AndIf} $Smoke != 1
+  ${AndIf} $Prepare != 1
     Call CheckFolder
   ${EndIf}
 
@@ -141,7 +157,7 @@ FunctionEnd
 
 Section
   SetDetailsPrint textonly
-  DetailPrint "Unpacking Photo Studio ${VERSION}. Only the first time this version starts; about a minute."
+  DetailPrint "Getting Photo Studio ready (about a minute, only this once)..."
   SetDetailsPrint none
   ; Unpack beside the final folder and only then put it in place, so a half-unpacked copy is never used.
   RMDir /r "$App.part"
@@ -159,6 +175,9 @@ Section
   FileOpen $0 "$App\.ready" w
   FileWrite $0 "${VERSION}"
   FileClose $0
+  ${If} $Prepare == 1
+    Return
+  ${EndIf}
   SetDetailsPrint textonly
   DetailPrint "Starting Photo Studio..."
   Call Launch

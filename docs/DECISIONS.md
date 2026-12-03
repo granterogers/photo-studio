@@ -233,3 +233,11 @@ earlier decision was reversed, the entry says so.
     Data\local-ai` through a junction, `%LOCALAPPDATA%\PSAI-<hash of the folder>` (about 24 characters
     shorter), made without administrator rights and re-pointed if Photo Studio moves. Data stays next to
     the exe; saved paths (learned models) use the real folder. Migration 015 restarts the run that failed.
+
+54. **Updates unpack ahead of time.** The single-file Photo Studio.exe unpacks each new version on its first
+    start, which showed an NSIS "getting ready" window for about a minute after every update. Now, once
+    the server has downloaded an update, it runs the downloaded exe with `PHOTO_STUDIO_PREPARE=<data
+    folder>`: the launcher goes silent, unpacks into `Photo Studio Data\program\<version>` and exits without
+    starting anything. Installing is then a swap of the exe and a restart that finds the version ready.
+    The running version leaves newer folders in `program` alone. If unpacking ahead fails, the update still
+    installs and unpacks on first start, as before.

@@ -137,6 +137,21 @@ jobs:
           if (Test-Path $download) { throw 'The downloaded update was not cleaned up' }
           if (Test-Path "$exe.old") { throw 'The old exe was left behind' }
 
+          Write-Host '== a downloaded update unpacks itself out of sight, ahead of the restart'
+          $prepData = Join-Path $env:RUNNER_TEMP 'prepare test\Photo Studio Data'
+          $env:PHOTO_STUDIO_PREPARE = $prepData
+          try {
+            $t = [Diagnostics.Stopwatch]::StartNew()
+            $p = Start-Process -FilePath upload/Photo-Studio.exe -PassThru
+            if (-not $p.WaitForExit(600000)) { throw 'Unpacking ahead of time hung' }
+            Write-Host "Unpacked ahead of time in $([math]::Round($t.Elapsed.TotalSeconds))s (exit code $($p.ExitCode))"
+          } finally { Remove-Item Env:PHOTO_STUDIO_PREPARE }
+          if (-not (Test-Path (Join-Path $prepData "program\$env:VERSION\.ready"))) { throw 'The update was not unpacked ahead of time' }
+          if (Test-Path (Join-Path $prepData 'database')) { throw 'Unpacking ahead of time started Photo Studio' }
+          $started = Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($prepData) }
+          if ($started) { $started | Format-Table Id, ProcessName, Path; throw 'Unpacking ahead of time started Photo Studio' }
+          Remove-Item (Split-Path $prepData) -Recurse -Force
+
           $left = Get-Process | Where-Object { ($_.Path -and $_.Path.StartsWith($root)) -or $_.ProcessName -eq 'postgres' }
           if ($left) { $left | Format-Table Id, ProcessName, Path; throw 'Processes were left running after quitting' }
           Remove-Item $root -Recurse -Force

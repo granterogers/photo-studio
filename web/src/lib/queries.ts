@@ -188,7 +188,7 @@ export interface UpdateState {
   current: string;
   latest: string | null;
   available: boolean;
-  status: 'idle' | 'checking' | 'up-to-date' | 'downloading' | 'ready' | 'failed' | 'installing';
+  status: 'idle' | 'checking' | 'up-to-date' | 'downloading' | 'preparing' | 'ready' | 'failed' | 'installing';
   downloadedBytes: number;
   totalBytes: number;
   notes: string | null;

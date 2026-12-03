@@ -96,7 +96,8 @@ let quitting = false;
 const iconPath = join(app.getAppPath(), 'desktop', 'build', 'icon.png');
 
 // Updates: the single-file Photo Studio.exe is replaced with the new one. It isn't running (it only starts
-// this app and exits), so it can simply be swapped; the new version unpacks itself when it next starts.
+// this app and exits), so it can simply be swapped. The new version has already unpacked itself in the
+// background (server/updates.ts), so it starts straight away.
 let launcherPath: string | null = null;
 /** A downloaded update. Installed when the user asks (Settings → Updates) or when Photo Studio quits. */
 let pendingUpdate: { file: string; tag: string } | null = null;
@@ -156,12 +157,24 @@ async function installUpdate(restart: boolean) {
   return done;
 }
 
-/** Older versions of the app in Photo Studio Data\program are no longer needed once this one runs. */
+/** "1.4.65" as a number that sorts by version; null if it isn't one. */
+const versionKey = (v: string) => {
+  const m = v.match(/^(\d+)\.(\d+)\.(\d+)$/);
+  return m ? Number(m[1]) * 1e8 + Number(m[2]) * 1e4 + Number(m[3]) : null;
+};
+
+/**
+ * Older versions of the app in Photo Studio Data\program are no longer needed once this one runs. A newer
+ * one is an update unpacked ahead of time, waiting for a restart: that stays.
+ */
 function removeOldVersions() {
   if (!singleFile) return;
   const dir = dirname(programDir);
+  const mine = versionKey(basename(programDir));
   for (const name of readdirSync(dir)) {
     if (name === basename(programDir) || name.endsWith('.part') || name.startsWith('.')) continue;
+    const v = versionKey(name);
+    if (v !== null && mine !== null && v > mine) continue;
     try {
       rmSync(join(dir, name), { recursive: true, force: true, maxRetries: 2 });
     } catch {
