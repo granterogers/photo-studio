@@ -197,7 +197,7 @@ export async function setActive(id: string, active: boolean) {
   if (active && !p.active) {
     const { n } = await one(db(), `select count(*)::int as n from studio.photos where active and deleted_at is null and person_id = $1`, [p.person_id]);
     if (n >= MAX_ACTIVE_PHOTOS)
-      throw conflict('ACTIVE_LIMIT', `${MAX_ACTIVE_PHOTOS} of ${MAX_ACTIVE_PHOTOS} photos are active. Deactivate one to make room.`);
+      throw conflict('ACTIVE_LIMIT', `${MAX_ACTIVE_PHOTOS} of ${MAX_ACTIVE_PHOTOS} photos are in use for making images. Turn one off to make room.`);
   }
   try {
     return await one(db(), 'update studio.photos set active = $2 where id = $1 returning *', [id, active]);

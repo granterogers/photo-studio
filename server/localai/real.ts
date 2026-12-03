@@ -169,29 +169,35 @@ export class RealRuntime implements LocalRuntime {
     const base = join(this.d.training, input.modelId);
     const datasetDir = join(base, 'dataset');
     const outputDir = join(base, 'output');
-    await rm(datasetDir, { recursive: true, force: true });
+    // Carrying on after a restart: the photos were already read, so go straight back to learning.
+    const captioned = join(base, 'captions.done');
+    const readBefore = existsSync(captioned) && (await readFile(captioned, 'utf8').catch(() => '')) === String(input.photos.length);
+    if (!readBefore) await rm(datasetDir, { recursive: true, force: true });
     await mkdir(datasetDir, { recursive: true });
     await mkdir(outputDir, { recursive: true });
     for (const [i, p] of input.photos.entries()) await writeFile(join(datasetDir, `${String(i + 1).padStart(3, '0')}.${p.ext}`), p.bytes);
     const env = toolkitEnv(this.root);
     const log = (line: string) => onProgress({ log: line });
-
-    // 1. Captions: what is in each photo apart from the person (so the model learns only the person).
-    onProgress({ stage: 'Reading your photos' });
-    const capFile = join(base, 'caption.json');
     const lowMemory = await this.lowMemory();
     if (lowMemory) log('Low-memory mode: this graphics card has less than 16 GB, so learning is slower.');
-    await writeFile(capFile, JSON.stringify(captionJob(datasetDir, CAPTION_PROMPT, 80, lowMemory), null, 1));
-    try {
-      await this.run(this.venvPython(), ['run.py', capFile], { cwd: this.d.toolkit, env, signal, log, onLine: (l) => stage(l, onProgress) });
-    } catch (e) {
-      if (signal.aborted) throw e;
-      log('Captioning failed; learning from tags only.');
-    }
-    for (const [i, p] of input.photos.entries()) {
-      const txt = join(datasetDir, `${String(i + 1).padStart(3, '0')}.txt`);
-      const scene = (await readFile(txt, 'utf8').catch(() => '')).replace(/\s+/g, ' ').trim();
-      await writeFile(txt, ['a photo of [trigger]', p.hint, scene].filter(Boolean).join(', '));
+
+    if (!readBefore) {
+      // 1. Captions: what is in each photo apart from the person (so the model learns only the person).
+      onProgress({ stage: 'Reading your photos' });
+      const capFile = join(base, 'caption.json');
+      await writeFile(capFile, JSON.stringify(captionJob(datasetDir, CAPTION_PROMPT, 80, lowMemory), null, 1));
+      try {
+        await this.run(this.venvPython(), ['run.py', capFile], { cwd: this.d.toolkit, env, signal, log, onLine: (l) => stage(l, onProgress) });
+      } catch (e) {
+        if (signal.aborted) throw e;
+        log('Captioning failed; learning from tags only.');
+      }
+      for (const [i, p] of input.photos.entries()) {
+        const txt = join(datasetDir, `${String(i + 1).padStart(3, '0')}.txt`);
+        const scene = (await readFile(txt, 'utf8').catch(() => '')).replace(/\s+/g, ' ').trim();
+        await writeFile(txt, ['a photo of [trigger]', p.hint, scene].filter(Boolean).join(', '));
+      }
+      await writeFile(captioned, String(input.photos.length));
     }
 
     // 2. Learn. AI Toolkit resumes from its last checkpoint if this was interrupted before.

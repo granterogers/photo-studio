@@ -52,7 +52,7 @@ test('acceptance 16a: the loupe works entirely by keyboard on desktop', async ({
 
   // A approves and moves on; the toast offers Undo
   await page.keyboard.press('a');
-  await expect(page.getByText('Approved. Copied to Finished.')).toBeVisible();
+  await expect(page.getByText('Approved. Copied to Approved images.')).toBeVisible();
   await expect(page).toHaveURL(new RegExp(candidates[1].id));
   await showing(1);
 
@@ -66,7 +66,7 @@ test('acceptance 16a: the loupe works entirely by keyboard on desktop', async ({
   await page.keyboard.press('t');
   const confirm = page.getByRole('dialog', { name: 'Try again with the same settings?' });
   await expect(confirm).toBeVisible();
-  await expect(confirm.getByRole('button', { name: /Generate another version/ })).toContainText('$0.01');
+  await expect(confirm.getByRole('button', { name: /Make another version/ })).toContainText('$0.01');
   await page.keyboard.press('Escape');
   await expect(confirm).toHaveCount(0);
 
@@ -151,7 +151,7 @@ test.describe('phone', () => {
     await expect(page.locator('.loupe-pane.ref-pane')).toBeHidden();
 
     await swipe(page, 160);
-    await expect(page.getByText('Approved. Copied to Finished.')).toBeVisible();
+    await expect(page.getByText('Approved. Copied to Approved images.')).toBeVisible();
     await expect(page).toHaveURL(new RegExp(candidates[1].id));
     await page.getByRole('button', { name: 'Undo' }).click();
     await expect(page).toHaveURL(new RegExp(candidates[0].id));

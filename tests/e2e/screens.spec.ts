@@ -126,8 +126,11 @@ test('populated workspace', async ({ page }) => {
   await shoot(page, '06b-photo-low-res', `/library/${photos[11]}`, undefined, [1440]);
   await shoot(page, '07-gallery', g);
   await shoot(page, '08-shot-editor', `${g}/shots/${shots[0].id}`);
+  // Two photos not made yet, to show what "Make missing photos" asks before spending anything.
+  for (const name of ['Garden stretch', 'Team workshop']) await api('POST', `/api/galleries/${gallery.id}/shots`, { name, prompt: 'Me outdoors, candid.', engine_id: 'stub' });
   await shoot(page, '10-generate-missing', g, async (p) => {
-    await p.getByRole('button', { name: /Generate all missing/ }).click();
+    await p.getByRole('button', { name: 'More' }).click();
+    await p.getByRole('menuitem', { name: /missing photo/ }).click();
   }, [390, 1440]);
   await shoot(page, '11-loupe', `/review/${pendingOne.id}`);
   await shoot(page, '11b-loupe-flip', `/review/${pendingOne.id}`, async (p) => {
@@ -146,7 +149,9 @@ test('populated workspace', async ({ page }) => {
 
   // Errors: an engine that can't take this many photos (blocked, never trimmed)
   await api('PATCH', `/api/shots/${shots[1].id}`, { engine_id: 'stub-compact', supporting_photo_ids: photos.slice(1, 6) });
-  await shoot(page, '16-shot-error-limit', `${g}/shots/${shots[1].id}`);
+  await shoot(page, '16-shot-error-limit', `${g}/shots/${shots[1].id}`, async (p) => {
+    await p.getByText('More options').click();
+  });
   await shoot(page, '09-compare-dialog', `${g}/shots/${shots[1].id}`, async (p) => {
     await p.getByRole('button', { name: 'Compare engines' }).click();
     await expect(p.getByRole('dialog', { name: /Compare engines/ })).toBeVisible();
@@ -157,9 +162,9 @@ test('populated workspace', async ({ page }) => {
   const more = await seedPhotos(11, { approve: 11, active: 0, offset: 20 });
   for (const id of [...photos.slice(6, 9), ...more.slice(0, 7)]) await api('PATCH', `/api/photos/${id}`, { active: true });
   await shoot(page, '17-active-limit', `/library/${more[8]}`, async (p) => {
-    await p.locator('label.toggle', { hasText: 'Active for generation' }).click();
-    await expect(p.getByText(/16 of 16 photos are active/)).toBeVisible();
-    await p.getByText(/16 of 16 photos are active/).scrollIntoViewIfNeeded();
+    await p.locator('label.toggle', { hasText: 'Use for making images' }).click();
+    await expect(p.getByText(/16 of 16 photos are in use/)).toBeVisible();
+    await p.getByText(/16 of 16 photos are in use/).scrollIntoViewIfNeeded();
   });
   // Spending cap reached
   await api('PATCH', '/api/settings', { monthly_cap_usd: 0.05 });
@@ -239,9 +244,12 @@ test('people and the free image AI on this PC', async ({ page }) => {
   // A shot made with the personal model: nothing is sent and it's free.
   const { gallery, shots } = await seedGallery('Website — Coaching', photos.slice(0, 6));
   await api('PATCH', `/api/shots/${shots[0].id}`, { engine_id: 'local' });
-  await shoot(page, '26-shot-personal-model', `/galleries/${gallery.id}/shots/${shots[0].id}`, undefined, [390, 1440]);
+  await shoot(page, '26-shot-personal-model', `/galleries/${gallery.id}/shots/${shots[0].id}`, async (p) => {
+    await p.getByText('More options').click();
+  }, [390, 1440]);
   await api('PATCH', `/api/shots/${shots[1].id}`, { framing: 'full-body' });
   await shoot(page, '27-shot-choose-photos', `/galleries/${gallery.id}/shots/${shots[1].id}`, async (p) => {
+    if (!(await p.getByRole('button', { name: 'Pick again' }).isVisible())) await p.getByText('More options').click();
     await p.getByRole('button', { name: 'Pick again' }).click();
     await expect(p.getByText(/Main photo:/)).toBeVisible();
   }, [1440]);

@@ -16,7 +16,7 @@ test('a new user is always told what to do next', async ({ page }) => {
   const card = page.getByRole('region', { name: /Check your 4 new photos/ });
   await expect(card).toBeVisible();
   await expect(card.getByRole('list', { name: 'Getting started' })).toContainText('Add photos of yourself');
-  await expect(page.getByText('Not checked yet').first()).toBeVisible();
+  await expect(page.getByText('To check').first()).toBeVisible();
   await card.getByRole('button', { name: 'Check them now' }).click();
 
   // One at a time: yes, no, and the framing chips (by mouse and by keyboard).

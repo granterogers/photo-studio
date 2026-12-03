@@ -145,9 +145,9 @@ export function LibraryPage({ onNewGallery }: { onNewGallery: () => void }) {
       <div className="page">
         <div className="page-head">
           <div>
-            <h1 className="page-title">Core photos{many && personId !== SELF_PERSON_ID ? ` of ${people.find((x) => x.id === personId)?.name}` : ''}</h1>
+            <h1 className="page-title">{many && personId !== SELF_PERSON_ID ? 'Photos' : 'My photos'}{many && personId !== SELF_PERSON_ID ? ` of ${people.find((x) => x.id === personId)?.name}` : ''}</h1>
             <p className="page-sub num">
-              {counts.approved} approved · {counts.active}/{MAX_ACTIVE_PHOTOS} active · {counts.uploaded} to check
+              {counts.approved} approved{counts.uploaded ? ` · ${counts.uploaded} to check` : ''} · {counts.active} used for making images
             </p>
           </div>
           {(all.length > 0 || uploads.length > 0) && <UploadButtons onFiles={addFiles} />}
@@ -175,7 +175,7 @@ export function LibraryPage({ onNewGallery }: { onNewGallery: () => void }) {
               { id: 'all', label: 'All', count: counts.all },
               { id: 'uploaded', label: 'To check', count: counts.uploaded },
               { id: 'approved', label: 'Approved', count: counts.approved },
-              { id: 'active', label: 'Active', count: counts.active },
+              { id: 'active', label: 'In use', count: counts.active },
             ]}
           />
           {finishedUploads.length > 0 && !activeUploads.length && (
@@ -354,7 +354,7 @@ function PhotoTile({ p, selected, onSelect }: { p: Photo; selected: boolean; onS
       </button>
       <div className="tile-meta">
         <Status kind={p.status === 'uploaded' ? 'uploaded' : p.status}>{p.status === 'rejected' ? 'Not used' : undefined}</Status>
-        {p.active && <span className="small" style={{ color: 'var(--accent)', fontWeight: 500 }}>Active</span>}
+        {p.active && <Status kind="active" />}
       </div>
     </div>
   );
@@ -424,11 +424,11 @@ function PhotoPanel({ p, onClose, activeCount, people }: { p: Photo; onClose: ()
             checked={p.active}
             disabled={p.status !== 'approved'}
             onChange={(v) => save({ active: v }, setActiveError)}
-            label={<span>Active for generation <span className="muted num">· {activeCount}/{MAX_ACTIVE_PHOTOS}</span></span>}
+            label={<span>Use for making images <span className="muted num">· {activeCount}/{MAX_ACTIVE_PHOTOS}</span></span>}
             describedBy="active-help"
           />
           <div id="active-help" className="hint">
-            {p.status !== 'approved' ? 'Approve this photo first. Only approved real photos can be active.' : 'Active photos can be chosen as primary or supporting references.'}
+            {p.status !== 'approved' ? 'Approve this photo first. Only approved real photos are used.' : 'Photo Studio picks from these when it makes an image of you.'}
           </div>
           {activeError && (
             <ErrorText>

@@ -26,7 +26,11 @@ type Plan = {
   paid: boolean;
 };
 
+let moreOptionsOpen = false;
+
 export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Gallery; onClose: () => void }) {
+  const [moreOpen, setMoreOpenState] = useState(moreOptionsOpen);
+  const setMoreOpen = (v: boolean) => { moreOptionsOpen = v; setMoreOpenState(v); };
   const inv = useInvalidate();
   const photos = usePhotos();
   const engines = useEngines();
@@ -154,6 +158,85 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
         <Field label="Name" htmlFor="shot-name">
           <input id="shot-name" className="input" value={s.name} onChange={(e) => update({ name: e.target.value })} />
         </Field>
+        <Field label="Describe this photo" htmlFor="shot-prompt" hint="Where you are, what you're doing, how it's framed, and any space the layout needs for text.">
+          <textarea id="shot-prompt" className="textarea" rows={5} value={s.prompt} onChange={(e) => update({ prompt: e.target.value })} />
+        </Field>
+        <div className="row-2">
+          <Field label="Made with" htmlFor="shot-engine">
+            <select id="shot-engine" className="select" value={s.engine_id} onChange={(e) => {
+              const ne = engines.data?.find((x) => x.id === e.target.value);
+              update({ engine_id: e.target.value, quality: ne?.capabilities.qualities.includes(s.quality) ? s.quality : ne?.config.default_quality ?? s.quality });
+            }}>
+              {enabled.filter((e) => e.provider !== 'website').map((e) => <option key={e.id} value={e.id}>{e.label}{e.keyConfigured ? '' : ' (no key)'}</option>)}
+              {enabled.some((e) => e.provider === 'website') && (
+                <optgroup label="Free: on a website with your own account">
+                  {enabled.filter((e) => e.provider === 'website').map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}
+                </optgroup>
+              )}
+              {engine && !engine.config.enabled && <option value={engine.id}>{engine.label} (turned off)</option>}
+            </select>
+          </Field>
+        </div>
+        <div className="field">
+          <span className="label">Shape</span>
+          <Segmented label="Aspect ratio" value={s.aspect} onChange={(aspect) => update({ aspect })} options={ASPECTS.map((a) => ({ id: a.id, label: a.label, disabled: engine ? !engine.capabilities.sizes.includes(a.id) : false }))} />
+        </div>
+
+        <div style={{ display: 'grid', gap: 10 }}>
+          <div className="btn-row">
+            <Button
+              variant="primary"
+              size="large"
+              busy={busy}
+              disabled={inflight || waitingHere || !online || !p || p.errors.length > 0 || saveState === 'saving' || !!unknownJob}
+              cost={website ? undefined : p?.estimateUsd}
+              onClick={generate}
+            >
+              {inflight
+                ? 'Being made…'
+                : waitingHere
+                  ? 'Waiting for the image'
+                  : website
+                    ? s.candidates.length ? 'Make another version on the website' : 'Make it on the website'
+                    : s.candidates.length ? 'Make another version' : 'Make this photo'}
+            </Button>
+            <Button size="large" icon="compare" disabled={!online || saveState === 'saving'} onClick={() => setComparing(true)}>
+              Compare engines
+            </Button>
+          </div>
+          {p?.errors.map((e) => <ErrorText key={e.code + e.message}>{e.message}</ErrorText>)}
+          {engine && !engine.keyConfigured && <ErrorText><span>{engine.label} has no API key yet. <Link to="/settings/keys">Add it in Settings</Link>.</span></ErrorText>}
+          {genError && <ErrorText>{genError.message}</ErrorText>}
+          {saveError && <ErrorText>{saveError}</ErrorText>}
+          {inflight && <p className="hint">You can close this window. Photo Studio keeps working and the result appears here.</p>}
+          {waitingJobs.map((j) => (
+            <WebsiteHandoff key={j.id} job={j} galleryId={gallery.id} />
+          ))}
+          {unknownJob && (
+            <div className="inline-confirm">
+              <span><Status kind="unknown" />{' '}{unknownJob.error_message ?? 'The engine did not answer in time. It may have made and charged for the image.'}</span>
+              <div className="btn-row">
+                <Button size="small" variant="danger" onClick={() => setResend(unknownJob.id)}>Send again (may be charged twice)</Button>
+                <Button size="small" onClick={async () => { await post(`/api/jobs/${unknownJob.id}/dismiss`); inv(['gallery', gallery.id]); }}>Mark as settled</Button>
+              </div>
+            </div>
+          )}
+          {failedJob && !inflight && s.status === 'failed' && (
+            <div className="inline-confirm">
+              <ErrorText>{failedJob.error_message}</ErrorText>
+              <div className="btn-row">
+                <Button size="small" icon="retry" onClick={async () => {
+                  try { await post(`/api/jobs/${failedJob.id}/retry`, { clientKey: clientKey() }); inv(['gallery', gallery.id]); }
+                  catch (e) { toast({ message: errMsg(e), kind: 'error' }); }
+                }}>Try this photo again</Button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <details className="more-options" open={moreOpen} onToggle={(e) => setMoreOpen((e.target as HTMLDetailsElement).open)}>
+          <summary>More options <span className="xs muted">type, framing, look, quality, which of your photos are used</span></summary>
+          <div className="more-body">
         <div className="stack-fields">
           <div className="field">
             <span className="label">Type</span>
@@ -182,9 +265,6 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
             </Field>
           </div>
         )}
-        <Field label="Shot prompt" htmlFor="shot-prompt" hint="Where you are, what you're doing, framing, and any copy space the layout needs.">
-          <textarea id="shot-prompt" className="textarea" rows={5} value={s.prompt} onChange={(e) => update({ prompt: e.target.value })} />
-        </Field>
         <div className="look" aria-label="This shot's look">
           <div className="btn-row" style={{ justifyContent: 'space-between' }}>
             <span className="small">This shot's look</span>
@@ -208,37 +288,16 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
           <p className="xs muted">Each shot gets its own light, camera, colour, expression and clothes, so the gallery doesn't look like AI. Anything your prompt already says is left to your prompt.</p>
         </div>
 
-        <div className="row-2">
-          <Field label="Engine" htmlFor="shot-engine">
-            <select id="shot-engine" className="select" value={s.engine_id} onChange={(e) => {
-              const ne = engines.data?.find((x) => x.id === e.target.value);
-              update({ engine_id: e.target.value, quality: ne?.capabilities.qualities.includes(s.quality) ? s.quality : ne?.config.default_quality ?? s.quality });
-            }}>
-              {enabled.filter((e) => e.provider !== 'website').map((e) => <option key={e.id} value={e.id}>{e.label}{e.keyConfigured ? '' : ' (no key)'}</option>)}
-              {enabled.some((e) => e.provider === 'website') && (
-                <optgroup label="Free: on a website with your own account">
-                  {enabled.filter((e) => e.provider === 'website').map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}
-                </optgroup>
-              )}
-              {engine && !engine.config.enabled && <option value={engine.id}>{engine.label} (turned off)</option>}
-            </select>
-          </Field>
-          <Field label="Quality" htmlFor="shot-quality">
+        <Field label="Quality" htmlFor="shot-quality">
             <select id="shot-quality" className="select" value={s.quality} onChange={(e) => update({ quality: e.target.value })}>
               {qualities.map((q) => <option key={q} value={q}>{q}</option>)}
               {!qualities.includes(s.quality) && <option value={s.quality}>{s.quality} (not supported)</option>}
             </select>
           </Field>
-        </div>
-        <div className="field">
-          <span className="label">Aspect ratio</span>
-          <Segmented label="Aspect ratio" value={s.aspect} onChange={(aspect) => update({ aspect })} options={ASPECTS.map((a) => ({ id: a.id, label: a.label, disabled: engine ? !engine.capabilities.sizes.includes(a.id) : false }))} />
-        </div>
-
         {s.kind === 'portrait' && s.mode === 'new_scene' && personal && (
           <p className="hint">
             {engine?.label} uses the personal model learned from {personName === 'me' ? 'your' : `${personName}'s`} approved photos on this PC. No photos are sent anywhere, and it's free.{' '}
-            <Link to={`/people/${s.person_id}`}>People & likeness</Link>
+            <Link to={`/people/${s.person_id}`}>Likeness</Link>
           </p>
         )}
         {s.kind === 'portrait' && s.mode === 'new_scene' && !personal && (
@@ -268,56 +327,8 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
           </label>
         )}
 
-        <div style={{ display: 'grid', gap: 10 }}>
-          <div className="btn-row">
-            <Button
-              variant="primary"
-              size="large"
-              busy={busy}
-              disabled={inflight || waitingHere || !online || !p || p.errors.length > 0 || saveState === 'saving' || !!unknownJob}
-              cost={website ? undefined : p?.estimateUsd}
-              onClick={generate}
-            >
-              {inflight
-                ? 'Generating…'
-                : waitingHere
-                  ? 'Waiting for the image'
-                  : website
-                    ? s.candidates.length ? 'Make another version on the website' : 'Make it on the website'
-                    : s.candidates.length ? 'Generate another version' : 'Generate'}
-            </Button>
-            <Button size="large" icon="compare" disabled={!online || saveState === 'saving'} onClick={() => setComparing(true)}>
-              Compare engines
-            </Button>
           </div>
-          {engine && !engine.keyConfigured && <ErrorText><span>{engine.label} has no API key yet. <Link to="/settings/keys">Add it in Settings</Link>.</span></ErrorText>}
-          {genError && <ErrorText>{genError.message}</ErrorText>}
-          {saveError && <ErrorText>{saveError}</ErrorText>}
-          {inflight && <p className="hint">You can close this window. Photo Studio keeps working and the result appears here.</p>}
-          {waitingJobs.map((j) => (
-            <WebsiteHandoff key={j.id} job={j} galleryId={gallery.id} />
-          ))}
-          {unknownJob && (
-            <div className="inline-confirm">
-              <span><Status kind="unknown" />{' '}{unknownJob.error_message ?? 'The engine did not answer in time. It may have made and charged for the image.'}</span>
-              <div className="btn-row">
-                <Button size="small" variant="danger" onClick={() => setResend(unknownJob.id)}>Send again (may be charged twice)</Button>
-                <Button size="small" onClick={async () => { await post(`/api/jobs/${unknownJob.id}/dismiss`); inv(['gallery', gallery.id]); }}>Mark as settled</Button>
-              </div>
-            </div>
-          )}
-          {failedJob && !inflight && s.status === 'failed' && (
-            <div className="inline-confirm">
-              <ErrorText>{failedJob.error_message}</ErrorText>
-              <div className="btn-row">
-                <Button size="small" icon="retry" onClick={async () => {
-                  try { await post(`/api/jobs/${failedJob.id}/retry`, { clientKey: clientKey() }); inv(['gallery', gallery.id]); }
-                  catch (e) { toast({ message: errMsg(e), kind: 'error' }); }
-                }}>Retry this shot</Button>
-              </div>
-            </div>
-          )}
-        </div>
+        </details>
 
         <Versions shot={s} engines={engines.data ?? []} onOpen={(id) => nav(`/review/${id}`)} />
 
@@ -515,7 +526,6 @@ function WillBeSent({ plan, loading, kind, mode, personal }: { plan?: Plan; load
         <div className="prompt-block" style={{ marginTop: 8 }}>{plan.finalPrompt}</div>
       </details>
       <span className="xs muted">{plan.modelId} · {plan.estimateBasis}</span>
-      {plan.errors.map((e) => <ErrorText key={e.code + e.message}>{e.message}</ErrorText>)}
     </section>
   );
 }

@@ -6,6 +6,20 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **A simpler, colour-coded interface.** Statuses are coloured everywhere: amber needs you (to review,
+  to check), green approved, blue being made, red didn't work, violet waiting on a website. Each image in a
+  gallery wears its status, and a click does the obvious thing (review a new image, look at a finished
+  one, describe an empty one). Each gallery shows one clear next step (**Review 5 new images**, **Make 3
+  missing photos**) with everything else under **⋯**. The sidebar is a short list with coloured counts and
+  a **Review new images** shortcut; the header keeps only what you need. Plain words throughout: **My
+  photos**, **Approved images**, **Describe this photo**, **Made with**, **Shape**, **Make this photo**. The
+  photo editor shows the essentials first and folds the rest under **More options**. Backgrounds stay
+  neutral grey so the screen never tints how your skin looks.
+- **Learning your face keeps going by itself.** If Photo Studio closes or restarts, learning carries on
+  from its last save at the next start without you pressing anything, and skips straight back to learning
+  if your photos were already read. If a run fails, it tries again by itself (after a minute, up to three
+  times) before it stops and asks. Only **Stop learning** stops it. Setup and describing carry on after a
+  restart in the same way.
 - **The prompt you wrote is kept, and the prompt used shows which words are yours.** A gallery made from a
   prompt keeps it exactly as you wrote it (**Your original prompt, as you wrote it** on the gallery page).
   Each image's details now show the prompt used part by part: your gallery prompt and your shot's prompt,

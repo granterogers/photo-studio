@@ -370,7 +370,7 @@ function Progress({ model, onStop, busy }: { model: PersonalModel; onStop: () =>
       <div className={`meter ${model.progress_step > 0 ? '' : 'indeterminate'}`} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Learning progress">
         <i style={model.progress_step > 0 ? { width: `${pct}%` } : undefined} />
       </div>
-      <p className="xs muted">Leave Photo Studio running (it can sit in the tray). If it's closed, learning carries on from its last save when you continue.</p>
+      <p className="xs muted">It keeps going by itself, even in the tray. If Photo Studio closes or something goes wrong, it carries on from its last save on its own. Only Stop learning stops it.</p>
       <div><Button size="small" busy={busy} onClick={onStop}>Stop learning</Button></div>
     </div>
   );

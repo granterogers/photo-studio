@@ -25,7 +25,7 @@ test('paste a prompt, get a gallery of photos, and browse them', async ({ page }
 
   // A priced engine (the test engine pretends $0.01 an image): the estimate is shown before anything is sent.
   await expect(page.getByRole('heading', { name: 'Coaching website' })).toBeVisible();
-  await page.getByRole('dialog', { name: 'Generate all missing shots' }).getByRole('button', { name: /Generate 8 shots/ }).click();
+  await page.getByRole('dialog', { name: 'Make the missing photos' }).getByRole('button', { name: /Make 8 photos/ }).click();
   const g = (await api('GET', '/api/galleries')).galleries.find((x: any) => x.name === 'Coaching website');
   const { gallery, shots } = await until(async () => {
     const r = await api('GET', `/api/galleries/${g.id}`);

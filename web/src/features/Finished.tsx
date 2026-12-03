@@ -62,8 +62,8 @@ export function FinishedPage() {
       <div className="page">
         <div className="page-head">
           <div>
-            <h1 className="page-title">Finished</h1>
-            <p className="page-sub num">{list.data ? `${images.length} approved image${images.length === 1 ? '' : 's'}${filtered ? ' match' : ''}` : ' '} · originals, never re-encoded</p>
+            <h1 className="page-title">Approved images</h1>
+            <p className="page-sub num">{list.data ? `${images.length} approved image${images.length === 1 ? '' : 's'}${filtered ? ' match' : ''}` : ' '} · the original files, ready to use</p>
           </div>
           <div className="btn-row">
             <Button icon="download" disabled={!images.length} onClick={() => downloadTicket({ kind: 'all' })}>Download all</Button>
@@ -95,7 +95,7 @@ export function FinishedPage() {
             <p className="muted">
               {filtered
                 ? 'Try another gallery, engine or date range.'
-                : 'When a generated image really looks like you, choose Approve likeness in the loupe. The exact file is copied here, ready to download or publish.'}
+                : 'When a generated image really looks like you, press Approve when you review it. The exact file is copied here, ready to download or publish.'}
             </p>
             {!filtered && <Link to="/library">Start from your core photos</Link>}
           </div>
@@ -161,7 +161,7 @@ function FinishedPanel({ image: i, engineLabel, onClose }: { image: FinishedImag
               await copy(r.url, 'Private link (works for 7 days)');
             } catch (e) { setError(errMsg(e)); }
           }}>Copy link</Button>
-          <Link className="btn quiet" to={`/review/${i.candidate_id}`}>Open in loupe</Link>
+          <Link className="btn quiet" to={`/review/${i.candidate_id}`}>Open it full size</Link>
         </div>
         {link && (
           <div className="hint">
