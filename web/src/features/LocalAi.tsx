@@ -123,7 +123,7 @@ export function LocalAiSettings() {
           <li>On any shot, choose the engine <strong>Personal model on this PC (free)</strong>. Each image takes under a minute once the model is loaded.</li>
         </ol>
         <p className="xs muted">
-          Everything lives in the <code>local-ai</code> folder inside Photo Studio's data folder (tray icon → Open the folder with your images, then go up one level). Delete that
+          Everything lives in the <code>local-ai</code> folder inside the <code>Photo Studio Data</code> folder next to Photo Studio.exe. Delete that
           folder to remove it completely; your personal models are in <code>local-ai\models</code>.
         </p>
       </section>

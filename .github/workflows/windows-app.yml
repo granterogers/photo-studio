@@ -107,12 +107,13 @@ jobs:
           Start-Test 'first start (unpacks the app, creates the database)'
           if (-not (Test-Path (Join-Path $data "program\$env:VERSION\Photo Studio.exe"))) { throw 'The app was not unpacked into Photo Studio Data\program' }
           if (-not (Test-Path (Join-Path $data 'database\PG_VERSION'))) { throw 'The database is not in Photo Studio Data' }
+          if (-not (Test-Path (Join-Path $root 'Saved Photos'))) { throw 'There is no Saved Photos folder next to the exe' }
           $t = [Diagnostics.Stopwatch]::StartNew()
           Start-Test 'second start (already unpacked: starts straight away)'
           Write-Host "Second start and self-test took $([math]::Round($t.Elapsed.TotalSeconds))s"
           if ($t.Elapsed.TotalSeconds -gt 75) { Dump; throw 'Starting took far too long' }
-          $leftovers = Get-ChildItem $root -Force | Where-Object { $_.Name -notin 'Photo Studio.exe', 'Photo Studio Data' }
-          if ($leftovers) { $leftovers | Format-Table Name; throw 'Something other than Photo Studio Data was put next to the exe' }
+          $leftovers = Get-ChildItem $root -Force | Where-Object { $_.Name -notin 'Photo Studio.exe', 'Photo Studio Data', 'Saved Photos' }
+          if ($leftovers) { $leftovers | Format-Table Name; throw 'Something other than Photo Studio Data and Saved Photos was put next to the exe' }
 
           Write-Host '== moving data from where older versions kept it (%LOCALAPPDATA%\Photo Studio)'
           $fakeLocal = Join-Path $env:RUNNER_TEMP 'fake LocalAppData'

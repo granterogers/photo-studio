@@ -253,8 +253,15 @@ PC.
 
 ## Where everything is stored
 
-Everything is in the **Photo Studio Data** folder next to Photo Studio.exe (or use the tray icon's **Open
-the folder with your images**). Keep the two together: to move Photo Studio, move both. Avoid a folder
+Next to Photo Studio.exe there are two folders:
+
+- **Saved Photos**: a copy of every photo you upload (`Saved Photos\Uploaded`) and every image Photo
+  Studio creates (`Saved Photos\Created\<gallery>\<shot> v1.png`, `v2`, ...), added automatically within
+  a few seconds. Open, copy or back them up like any other files (tray icon → **Open Saved Photos**).
+  Photo Studio never changes or deletes anything in it, and a file you delete there isn't put back.
+- **Photo Studio Data**: Photo Studio's own library, database and settings. Leave this one to Photo Studio.
+
+Keep them together: to move Photo Studio, move both. Avoid a folder
 OneDrive syncs (it would upload gigabytes, and syncing can damage the database); Photo Studio warns you.
 Versions before the single file kept everything in `%LOCALAPPDATA%\Photo Studio`; the first start of the
 single file moves it here.

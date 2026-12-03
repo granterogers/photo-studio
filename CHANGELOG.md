@@ -6,6 +6,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **A Saved Photos folder next to Photo Studio.exe.** Every photo you upload is copied into `Saved
+  Photos\Uploaded`, and every image Photo Studio creates into `Saved Photos\Created\<gallery>`, named after
+  its shot (`Office portrait v2.png`), automatically and within a few seconds. Photos and images you already
+  have are copied on the first start. Photo Studio never changes or deletes anything there. Tray icon →
+  **Open Saved Photos**.
 - **Write the face-and-body profile from your photos, with one button.** In People, **Write it from the
   photos** describes you from up to six approved photos (hair, build, age and so on) with your Google key
   (free on Google's free tier) or OpenAI key (about 1¢, in Spend, within your monthly cap). Nothing runs
