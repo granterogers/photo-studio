@@ -208,9 +208,7 @@ function download() {
         }
       }
       st.downloadedBytes = r.asset.size;
-      st.status = 'ready';
-      readyTag = r.tag;
-      process.send?.({ type: 'update-ready', file, tag: r.tag });
+      // The notification is saved before the status says "ready", so anything that sees "ready" also sees it.
       await db()
         .query(
           `insert into studio.notifications (kind, message, data)
@@ -218,6 +216,9 @@ function download() {
           [`Photo Studio ${r.tag} is ready. Settings → Updates to install it.`, JSON.stringify({ tag: r.tag }), r.tag],
         )
         .catch(() => {});
+      st.status = 'ready';
+      readyTag = r.tag;
+      process.send?.({ type: 'update-ready', file, tag: r.tag });
     } catch (e) {
       st.status = 'failed';
       st.error = `Couldn't download ${r.tag}: ${(e as Error).message}. Photo Studio tries again within the hour.`;
