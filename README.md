@@ -318,8 +318,9 @@ single file moves it here.
 
 - **Updates are automatic.** Every change merged into this repository's `main` branch is built and
   published as a new version (v1.4.*N*) about 15 minutes later. Photo Studio checks GitHub every hour and
-  downloads a new version in the background; an **Update ready** badge appears at the top. Press **Update
-  and restart** in **Settings → Updates** (or quit from the tray icon, which installs it then). To get a
+  downloads a new version in the background; a coloured **Update available** button appears at the top
+  (it turns green once the new version is downloaded, and **What's new** next to it lists the changes). Press
+  it to install and restart (or quit from the tray icon, which installs it then). To get a
   change straight away, press **Check for updates** there. The page reloads by itself on the new version.
   Nothing is installed while images are being made or a face is being learned. Your photos, galleries and
   settings are never touched; a failed update leaves the old version in place (details in the log

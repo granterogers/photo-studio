@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { REJECT_REASONS } from '../../../shared/constants';
+import { explainPrompt } from '../../../shared/promptParts';
 import { Button, Confirm, ErrorText, IconButton, Status, errMsg, useOnline, useToast } from '../components/ui';
 import { clientKey, get, money, post } from '../lib/api';
 import { usePending, type Photo } from '../lib/queries';
@@ -577,9 +578,22 @@ function DetailsPanel({ c, refs, onClose }: { c: LoupeCandidate; refs: Photo[]; 
             {c.references_downscaled.length > 0 && <p className="hint">Downscaled to fit the engine's limits: {c.references_downscaled.map((r) => `${r.fromWidth}px to ${r.toWidth}px wide`).join(', ')}.</p>}
           </div>
         )}
-        <div className="field"><span className="label">Shot prompt</span><div className="prompt-block">{c.shot_prompt_snapshot || '—'}</div></div>
-        <div className="field"><span className="label">Gallery prompt</span><div className="prompt-block">{c.gallery_prompt_snapshot || '—'}</div></div>
-        <div className="field"><span className="label">Exact text sent</span><div className="prompt-block">{c.final_prompt}</div></div>
+        <div className="field">
+          <span className="label">Prompt used</span>
+          <p className="hint" style={{ marginTop: 0 }}>Your words, in full, with what Photo Studio added around them marked as added.</p>
+          <div className="prompt-parts">
+            {explainPrompt(c.final_prompt, c.gallery_prompt_snapshot, c.shot_prompt_snapshot).map((p, i) => (
+              <div key={i} className={`prompt-part ${p.source}`}>
+                <span className="xs">{p.source === 'added' ? `Added by Photo Studio: ${p.label.charAt(0).toLowerCase()}${p.label.slice(1)}` : p.label}</span>
+                <div className="prompt-block">{p.text}</div>
+              </div>
+            ))}
+          </div>
+          <details className="small">
+            <summary>Exact text sent, as one block</summary>
+            <div className="prompt-block">{c.final_prompt}</div>
+          </details>
+        </div>
         <div className="xs muted">Shortcuts: A approve · R reject · 1–7 reject with a reason · T try again · ← → move · Space flip · + − 0 zoom · Shift+1 actual size · G engines · I details</div>
       </div>
     </aside>

@@ -39,6 +39,18 @@ const META = [
   /\b(need|want|make|create|generate|give me)\b[^.]*\b\d+\s+(\w+\s+)?(photos|images|pictures|shots)\b/i,
 ];
 
+const COUNTED = /^.*?\b\d+\s+(?:[\w-]+\s+){0,2}?(?:photos|images|pictures|shots)\b\s*(of\s+(?:me|myself)\b)?\s*(?:of\b|showing\b|with\b|where\b|in which\b)?[\s,:;-]*/i;
+
+/** What a "make N photos of…" sentence asks to see, without the count; '' when it's only the count. */
+function pictureIn(sentence: string): string {
+  if (!/\b(need|want|make|create|generate|give me)\b/i.test(sentence) || META.slice(0, -1).some((r) => r.test(sentence))) return '';
+  const m = sentence.match(COUNTED);
+  if (!m) return '';
+  const rest = sentence.slice(m[0].length).trim();
+  if (rest.replace(/[.!?"”']/g, '').split(/\s+/).filter(Boolean).length < 3 || /^(for|to|that|so)\b/i.test(rest)) return '';
+  return m[1] ? `Me ${rest}` : cap(rest);
+}
+
 export function aspectFrom(text: string): PlanAspect | null {
   if (/\b(square|1:1)\b/i.test(text)) return 'square';
   if (/\b(wide|landscape|horizontal|banner|16:9|3:2)\b/i.test(text)) return 'landscape';
@@ -106,11 +118,14 @@ export function planFromPrompt(text: string, count = 1): PromptPlan {
   const dropped: string[] = [];
   const keep = (p: string) =>
     sentences(p)
-      .filter((s) => {
-        const meta = META.some((r) => r.test(s));
-        if (meta) dropped.push(s);
-        return !meta;
+      .map((s) => {
+        if (!META.some((r) => r.test(s))) return s;
+        // "Create 8 photos of me doing yoga on a beach": only the count is an instruction; the picture is kept.
+        const picture = pictureIn(s);
+        dropped.push(picture ? s.slice(0, s.length - picture.length + (picture.startsWith('Me ') ? 3 : 0)).trim() || s : s);
+        return picture;
       })
+      .filter(Boolean)
       .join(' ');
   const paragraphs = rest
     .join('\n')

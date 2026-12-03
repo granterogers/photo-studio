@@ -108,13 +108,13 @@ export async function templatePrompt(template: string) {
 
 type StartShot = { name: string; prompt: string; kind: string; aspect: string; quality?: string; engine_id?: string; mode?: string; person_id?: string; framing?: string };
 
-export async function createGallery(input: { name: string; prompt: string; template: string; defaultEngine: string; shots?: StartShot[] }) {
+export async function createGallery(input: { name: string; prompt: string; template: string; defaultEngine: string; shots?: StartShot[]; sourcePrompt?: string }) {
   const name = (input.name ?? '').trim();
   if (!name) throw badRequest('NAME_REQUIRED', 'Give the gallery a name.');
   if (name.length > 120) throw badRequest('NAME_TOO_LONG', 'Keep the gallery name under 120 characters.');
   return tx(async (c) => {
     const slug = await uniqueGallerySlug(c, name);
-    const g = await one(c, `insert into studio.galleries (name, slug, prompt) values ($1,$2,$3) returning *`, [name, slug, input.prompt ?? '']);
+    const g = await one(c, `insert into studio.galleries (name, slug, prompt, source_prompt) values ($1,$2,$3,$4) returning *`, [name, slug, input.prompt ?? '', input.sourcePrompt ?? '']);
     // Starting shots. An existing-gallery template copies shot settings only: fresh shots, empty history.
     let shots: StartShot[] = [];
     if (input.shots) shots = input.shots;
@@ -153,7 +153,7 @@ export async function createFromPrompt(input: { text: string; count?: number; na
   const plan = planFromPrompt(text, Number(input.count) || 1);
   if (!plan.shots.some((s) => s.prompt.trim()) && !plan.galleryPrompt) throw badRequest('PROMPT_REQUIRED', 'The prompt only had instructions, nothing to picture.');
   const name = (input.name ?? '').trim() || plan.name;
-  return createGallery({ name: name.slice(0, 120), prompt: plan.galleryPrompt, template: 'empty', defaultEngine: input.engineId, shots: plan.shots });
+  return createGallery({ name: name.slice(0, 120), prompt: plan.galleryPrompt, template: 'empty', defaultEngine: input.engineId, shots: plan.shots, sourcePrompt: text });
 }
 
 async function defaultQuality(q: Queryable, engineId: string) {

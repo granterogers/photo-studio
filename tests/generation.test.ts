@@ -80,7 +80,7 @@ describe('generation with the stub engine', () => {
     // The shot's own look follows the shot prompt, then the real-photo cues.
     const look = (await db().query('select look from studio.shots where id = $1', [shot.id])).rows[0].look;
     expect(look).toMatchObject({ light: expect.any(String), camera: expect.any(String), colour: expect.any(String), expression: expect.any(String), clothes: expect.any(String) });
-    const expected = [REFERENCE_LABELS, DEFAULT_LIKENESS_INSTRUCTION, 'Gallery prompt.', 'Coaching at a laptop.', lookText(look), REALISM].join('\n\n');
+    const expected = [REFERENCE_LABELS, DEFAULT_LIKENESS_INSTRUCTION, 'Gallery prompt.', 'Coaching at a laptop.', lookText(look, { gallery: 'Gallery prompt.', shot: 'Coaching at a laptop.' }), REALISM].join('\n\n');
     expect(call.prompt).toBe(expected);
     // The candidate stores the exact final prompt and reference order.
     const c = (await db().query('select * from studio.candidates where shot_id = $1', [shot.id])).rows[0];
