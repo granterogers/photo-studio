@@ -161,6 +161,9 @@ jobs:
           $env:PHOTO_STUDIO_DATA_DIR = Join-Path $fakeLocal 'Photo Studio'
           Start-Bounded 'The folder version'
           $env:PHOTO_STUDIO_DATA_DIR = ''
+          # Its helpers (the database, Electron's own processes) can take a moment to go after it quits; until then
+          # Windows won't let the update rename the folder. A real update waits far longer than this.
+          for ($i = 0; $i -lt 60 -and (Get-Process | Where-Object { ($_.Path -and $_.Path.StartsWith($root)) -or $_.ProcessName -eq 'postgres' }); $i++) { Start-Sleep 1 }
 
           # Its update: the ZIP published for it, which holds just the single-file Photo Studio.exe.
           New-Item -ItemType Directory -Force (Join-Path $root 'zip\Photo Studio') | Out-Null
