@@ -520,3 +520,5 @@ h1, h2, h3, p { margin: 0; }
 .handoff-prompt { white-space: pre-wrap; font-size: 12px; max-height: 220px; overflow: auto; background: var(--deep); padding: 8px; margin: 6px 0 0; user-select: all; }
 .handoff-drop { padding: 16px; margin-bottom: 0; gap: 8px; }
 .status.waiting::before { background: var(--accent); }
+.look { display: grid; gap: 4px; margin: -4px 0 16px; }
+.look p { margin: 0; }

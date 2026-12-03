@@ -69,6 +69,8 @@ export interface Shot {
   protect_regions: { x: number; y: number; w: number; h: number }[];
   person_id: string;
   framing: 'auto' | 'close-up' | 'half-body' | 'full-body';
+  /** Its own light, camera, colour, expression and clothes, so a gallery's images differ. */
+  look?: { light: string; camera: string; colour: string; expression?: string; clothes?: string } | null;
   candidates: Candidate[];
   jobs: Job[];
   status: 'approved' | 'pending' | 'generating' | 'waiting' | 'failed' | 'unknown' | 'missing';

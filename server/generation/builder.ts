@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { EDIT_LABELS, REFERENCE_LABELS, cleanPrompt } from '../../shared/constants';
+import { REALISM, lookText, type Look } from '../../shared/looks';
 import { profileSentence, type PersonProfile } from '../../shared/people';
 import { db, many, maybe, one, type Queryable } from '../db/pool';
 import { getEngine, engineConfig } from '../engines/registry';
-import { pickReferences } from '../library/galleries';
+import { ensureLook, pickReferences } from '../library/galleries';
 import type { CostEstimate, EngineConfig, GenerationRequest, ImageEngine, ValidationError } from '../engines/types';
 import { badRequest, notFound } from '../lib/errors';
 
@@ -31,6 +32,8 @@ export interface RequestSnapshot {
   profileText?: string | null;
   /** The personal model used (engines that draw the person from it rather than from photos). */
   personalModel?: { id: string; file: string; triggerWord: string } | null;
+  /** The shot's look (light, camera, colour, expression, clothes) as written into the prompt. */
+  look?: Look | null;
 }
 
 export interface PlannedRequest {
@@ -59,6 +62,8 @@ export function assemblePrompt(p: {
   referenceCount: number;
   profile?: string | null;
   triggerWord?: string | null;
+  /** The shot's own look, so a gallery's images don't all share one light, smile and shirt. */
+  look?: string | null;
 }): string {
   const parts: string[] = [];
   const profile = p.profile?.trim() || '';
@@ -73,6 +78,8 @@ export function assemblePrompt(p: {
   const s = cleanPrompt(p.shotPrompt).trim();
   if (g) parts.push(g);
   if (s) parts.push(s);
+  if (p.look?.trim()) parts.push(p.look.trim());
+  parts.push(REALISM);
   if (p.kind === 'no_person') parts.push('No people appear in this image.');
   if (p.adapter.trim()) parts.push(p.adapter.trim());
   return parts.join('\n\n');
@@ -108,7 +115,7 @@ export async function planRequest(
   // No reference photos chosen yet (e.g. photos were approved after the gallery was made): choose them now,
   // the same way a new shot does. The user never has to pick a primary photo.
   if (shot.kind === 'portrait' && !shot.primary_photo_id && !shot.edit_source_photo_id && !engine.usesPersonalModel) {
-    const refs = await pickReferences(q, shot.person_id, engineId, shot.prompt, shot.framing);
+    const refs = await pickReferences(q, shot.person_id, engineId, shot.prompt, shot.framing, { galleryId: shot.gallery_id, shotId: shot.id });
     if (refs.primary) {
       // Picked from approved photos that weren't switched on (none were): switch these on.
       await q.query(`update studio.photos set active = true where id = any($1) and not active`, [[refs.primary, ...refs.supporting]]);
@@ -119,6 +126,12 @@ export async function planRequest(
       );
     }
   }
+  shot = await ensureLook(q, shot);
+  const look: Look | null = shot.look
+    ? shot.kind === 'portrait'
+      ? shot.look
+      : { light: shot.look.light, camera: shot.look.camera, colour: shot.look.colour }
+    : null;
   const gallery = await one(q, 'select * from studio.galleries where id = $1', [shot.gallery_id]);
   const config = await engineConfig(engineId);
   const errors: ValidationError[] = [];
@@ -191,6 +204,7 @@ export async function planRequest(
     referenceCount: ordered.length,
     profile: profileText,
     triggerWord: personalModel?.triggerWord ?? null,
+    look: lookText(look),
   });
   const snapshot: RequestSnapshot = {
     shotId: shot.id,
@@ -212,6 +226,7 @@ export async function planRequest(
     personId: shot.person_id ?? null,
     profileText: profileText || null,
     personalModel,
+    look,
   };
   const req = toEngineRequest(snapshot, references.map((r) => ({ ...r, bytes: Buffer.alloc(0) })));
   if (!errors.some((e) => e.code === 'MISSING_SOURCE' || e.code === 'NOT_APPROVED' || e.code === 'NOT_ACTIVE')) {

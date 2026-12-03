@@ -99,6 +99,15 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
     }
     setBusy(false);
   };
+  const shuffleLook = async () => {
+    try {
+      const r = await post<{ shot: Shot }>(`/api/shots/${s.id}/look/shuffle`);
+      setS((cur) => ({ ...cur, look: r.shot.look }));
+      inv(['gallery', gallery.id], ['plan', s.id]);
+    } catch (e) {
+      toast({ message: errMsg(e), kind: 'error' });
+    }
+  };
   const plan = useQuery({
     queryKey: ['plan', s.id, s.engine_id, draft, saveState === 'saving'],
     enabled: saveState !== 'saving',
@@ -172,6 +181,22 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
         <Field label="Shot prompt" htmlFor="shot-prompt" hint="Where you are, what you're doing, framing, and any copy space the layout needs.">
           <textarea id="shot-prompt" className="textarea" rows={5} value={s.prompt} onChange={(e) => update({ prompt: e.target.value })} />
         </Field>
+        <div className="look" aria-label="This shot's look">
+          <div className="btn-row" style={{ justifyContent: 'space-between' }}>
+            <span className="small">This shot's look</span>
+            <Button size="small" icon="retry" disabled={busy || !online} onClick={() => void shuffleLook()}>Shuffle the look</Button>
+          </div>
+          {s.look ? (
+            <p className="xs muted">
+              {[s.look.light.charAt(0).toUpperCase() + s.look.light.slice(1), s.look.camera.charAt(0).toLowerCase() + s.look.camera.slice(1), `${s.look.colour}`, s.kind === 'portrait' ? s.look.expression : null, s.kind === 'portrait' && s.look.clothes ? `wearing ${s.look.clothes}` : null]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          ) : (
+            <p className="xs muted">Chosen when it's first made, different from the gallery's other shots.</p>
+          )}
+          <p className="xs muted">Each shot gets its own light, camera, colour, expression and clothes, so the gallery doesn't look like AI. Your prompt wins where they disagree.</p>
+        </div>
 
         <div className="row-2">
           <Field label="Engine" htmlFor="shot-engine">
