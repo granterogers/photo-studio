@@ -2,12 +2,13 @@ import sharp from 'sharp';
 import { config } from '../config';
 import { db, many, maybe, one, tx } from '../db/pool';
 import { engineConfig, getEngine } from '../engines/registry';
-import { EngineError, type ReferenceImage } from '../engines/types';
+import { EngineError, type GenerationResult, type ReferenceImage } from '../engines/types';
 import { scrub } from '../lib/log';
 import { fitWithin, heicToPng, sha256 } from '../library/images';
 import { getKey } from '../settings/service';
 import { blobs } from '../storage';
 import { toEngineRequest, type RequestSnapshot } from './builder';
+import { websiteFor, websitePrompt } from '../../shared/websites';
 import { compositeProtected, guidanceMask } from './composite';
 
 type Log = { info: (o: any, m?: string) => void; warn: (o: any, m?: string) => void; error: (o: any, m?: string) => void };
@@ -117,6 +118,62 @@ async function notifyBatch(job: any) {
   await db().query(`insert into studio.notifications (kind, message, data) values ($1, $2, $3)`, [kind, msg, JSON.stringify({ key, shotId: job.shot_id })]);
 }
 
+/**
+ * Stores an image an engine made (or the user brought back from a website) as the shot's next version,
+ * with its cost in the ledger, and marks the job done. The bytes are stored exactly as received.
+ */
+export async function storeCandidate(
+  job: any,
+  snap: RequestSnapshot,
+  finalPrompt: string,
+  result: GenerationResult,
+  sourcePng: Buffer | null,
+  downscaled: unknown[],
+): Promise<Buffer> {
+  const store = blobs();
+  const ext = result.mime === 'image/png' ? 'png' : result.mime === 'image/webp' ? 'webp' : 'jpg';
+  const rawKey = `candidates/${snap.shotId}/${job.id}.${ext}`;
+  await store.put('candidates', rawKey, result.bytes, { contentType: result.mime, noOverwrite: true });
+  let finalBytes = result.bytes;
+  let finalKey = rawKey;
+  let finalMime = result.mime;
+  let protectedVerified: boolean | null = null;
+  if (sourcePng) {
+    const comp = await compositeProtected(sourcePng, result.bytes, snap.protectRegions);
+    finalBytes = comp.png;
+    finalMime = 'image/png';
+    finalKey = `candidates/${snap.shotId}/${job.id}.protected.png`;
+    protectedVerified = comp.verified;
+    await store.put('candidates', finalKey, finalBytes, { contentType: 'image/png', noOverwrite: true });
+  }
+  const meta = await sharp(finalBytes).metadata();
+
+  await tx(async (c) => {
+    await c.query('select pg_advisory_xact_lock(hashtext($1))', [snap.shotId]);
+    const v = await one(c, `select coalesce(max(version), 0) + 1 as v from studio.candidates where shot_id = $1`, [snap.shotId]);
+    await c.query(
+      `insert into studio.candidates (job_id, shot_id, gallery_id, version, engine_id, model_id, mode, gallery_prompt_snapshot, shot_prompt_snapshot,
+         final_prompt, likeness_instruction_id, likeness_instruction_version, quality, aspect, requested_size, width, height, format, mime, bytes, sha256,
+         reference_photo_ids, primary_photo_id, references_downscaled, usage, cost_usd, cost_is_estimate, request_hash, comparison_group_id,
+         blob_key, raw_blob_key, protected_verified)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32)`,
+      [
+        job.id, snap.shotId, snap.galleryId, v.v, job.engine_id, snap.modelId, snap.mode, snap.galleryPrompt, snap.shotPrompt,
+        finalPrompt, snap.likenessId, snap.likenessVersion, snap.quality, snap.aspect, snap.aspect, meta.width, meta.height,
+        finalMime.split('/')[1], finalMime, finalBytes.length, sha256(finalBytes), snap.referenceIds, snap.primaryId,
+        JSON.stringify(downscaled), JSON.stringify(result.usage), result.costUsd, result.costIsEstimate, job.request_hash,
+        job.comparison_group_id, finalKey, sourcePng ? rawKey : null, protectedVerified,
+      ],
+    );
+    await c.query(
+      `insert into studio.spend_ledger (job_id, engine_id, model_id, cost_usd, is_estimate, usage) values ($1,$2,$3,$4,$5,$6)`,
+      [job.id, job.engine_id, snap.modelId, result.costUsd, result.costIsEstimate, JSON.stringify(result.usage)],
+    );
+    await c.query(`update studio.jobs set status = 'done', finished_at = now(), updated_at = now() where id = $1`, [job.id]);
+  });
+  return finalBytes;
+}
+
 export async function processJob(job: any, log?: Log): Promise<void> {
   const snap = job.request_snapshot as RequestSnapshot;
   const engine = getEngine(job.engine_id);
@@ -147,6 +204,13 @@ export async function processJob(job: any, log?: Log): Promise<void> {
       await finishJob(job.id, 'failed', errors[0].code, errors[0].message);
       return;
     }
+    if (engine.provider === 'website') {
+      // Made on the website by the user: wait for them to bring the image back.
+      const site = websiteFor(engine.id);
+      const handoff = { site: site?.id ?? 'other', url: site?.url ?? '', prompt: websitePrompt(req.prompt, snap.aspect, refs.length), photoIds: snap.referenceIds };
+      await db().query(`update studio.jobs set status = 'waiting', handoff = $2, updated_at = now() where id = $1 and status = 'sending'`, [job.id, JSON.stringify(handoff)]);
+      return;
+    }
     let sourcePng: Buffer | null = null;
     if (snap.mode === 'edit_photo' && snap.protectRegions.length && refs[0]?.sourcePng) {
       sourcePng = await refs[0].sourcePng();
@@ -172,48 +236,8 @@ export async function processJob(job: any, log?: Log): Promise<void> {
     });
 
     // 3. Store the exact output bytes (never re-encoded). Edit mode also stores the composite.
-    const store = blobs();
-    const ext = result.mime === 'image/png' ? 'png' : result.mime === 'image/webp' ? 'webp' : 'jpg';
-    const rawKey = `candidates/${snap.shotId}/${job.id}.${ext}`;
-    await store.put('candidates', rawKey, result.bytes, { contentType: result.mime, noOverwrite: true });
-    let finalBytes = result.bytes;
-    let finalKey = rawKey;
-    let finalMime = result.mime;
-    let protectedVerified: boolean | null = null;
-    if (sourcePng) {
-      const comp = await compositeProtected(sourcePng, result.bytes, snap.protectRegions);
-      finalBytes = comp.png;
-      finalMime = 'image/png';
-      finalKey = `candidates/${snap.shotId}/${job.id}.protected.png`;
-      protectedVerified = comp.verified;
-      await store.put('candidates', finalKey, finalBytes, { contentType: 'image/png', noOverwrite: true });
-    }
-    const meta = await sharp(finalBytes).metadata();
     const downscaled = refs.filter((r) => r.downscaled).map((r) => ({ photoId: r.photoId, ...r.downscaled }));
-
-    await tx(async (c) => {
-      await c.query('select pg_advisory_xact_lock(hashtext($1))', [snap.shotId]);
-      const v = await one(c, `select coalesce(max(version), 0) + 1 as v from studio.candidates where shot_id = $1`, [snap.shotId]);
-      await c.query(
-        `insert into studio.candidates (job_id, shot_id, gallery_id, version, engine_id, model_id, mode, gallery_prompt_snapshot, shot_prompt_snapshot,
-           final_prompt, likeness_instruction_id, likeness_instruction_version, quality, aspect, requested_size, width, height, format, mime, bytes, sha256,
-           reference_photo_ids, primary_photo_id, references_downscaled, usage, cost_usd, cost_is_estimate, request_hash, comparison_group_id,
-           blob_key, raw_blob_key, protected_verified)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32)`,
-        [
-          job.id, snap.shotId, snap.galleryId, v.v, job.engine_id, snap.modelId, snap.mode, snap.galleryPrompt, snap.shotPrompt,
-          req.prompt, snap.likenessId, snap.likenessVersion, snap.quality, snap.aspect, snap.aspect, meta.width, meta.height,
-          finalMime.split('/')[1], finalMime, finalBytes.length, sha256(finalBytes), snap.referenceIds, snap.primaryId,
-          JSON.stringify(downscaled), JSON.stringify(result.usage), result.costUsd, result.costIsEstimate, job.request_hash,
-          job.comparison_group_id, finalKey, sourcePng ? rawKey : null, protectedVerified,
-        ],
-      );
-      await c.query(
-        `insert into studio.spend_ledger (job_id, engine_id, model_id, cost_usd, is_estimate, usage) values ($1,$2,$3,$4,$5,$6)`,
-        [job.id, job.engine_id, snap.modelId, result.costUsd, result.costIsEstimate, JSON.stringify(result.usage)],
-      );
-      await c.query(`update studio.jobs set status = 'done', finished_at = now(), updated_at = now() where id = $1`, [job.id]);
-    });
+    const finalBytes = await storeCandidate(job, snap, req.prompt, result, sourcePng, downscaled);
     log?.info({ jobId: job.id, engine: job.engine_id, bytes: finalBytes.length }, 'candidate stored');
   } catch (e: any) {
     if (e instanceof EngineError) {

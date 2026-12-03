@@ -195,6 +195,7 @@ flowchart LR
 | **FLUX 3 Image** | Black Forest Labs | up to 10 | $0.05–0.10 |
 | **Seedream 5 Pro** | fal.ai | up to 10 | $0.07–0.14 |
 | **Personal model on this PC** | Your graphics card | none: it has learned you | **free** |
+| **On a website, with your own account** | ChatGPT, Google Gemini, Google AI Studio, Microsoft Copilot, Grok, Meta AI, or any other | up to 6 (you paste them in) | **free** (or within your plan) |
 
 - **Default engine**: **Settings → Engines → Default engine**. New shots start with it.
 - **Per shot**: every shot has an **Engine** menu.
@@ -205,6 +206,23 @@ flowchart LR
 
 Each engine needs its provider's API key (pay as you go, from your own account). Details, exact pricing and
 how to add an engine: [docs/ENGINES.md](docs/ENGINES.md).
+
+### Free: make it on a website with your own account
+
+Pick an engine under **Free: on a website with your own account** (ChatGPT uses your ChatGPT plan; the
+others have free daily limits) and press **Make it on the website**. Photo Studio gets everything ready and
+waits:
+
+1. **Open ChatGPT** (or Gemini, Copilot...). In the app it opens in Photo Studio's own website window, which
+   remembers your sign-in. **Open in my browser** uses your normal browser instead.
+2. **Copy** each photo and paste it into the chat (Ctrl+V), then **Copy the prompt**, paste it and send.
+3. Bring the image back. In the website window, click the website's **Download** button (or right-click
+   the image → **Use this image in Photo Studio**) and it arrives by itself. Anywhere else, right-click the
+   image → **Copy image** and press Ctrl+V in Photo Studio, or drop the saved file on the box.
+
+It becomes the shot's next version at $0, for review like any other. Photo Studio never controls the
+website: you do the clicking, as their terms expect, so your account is never at risk from automation.
+Google may refuse to sign in inside the website window; use **Open in my browser** if it does.
 
 ## Keeping it realistic
 
@@ -231,6 +249,7 @@ What makes the difference between "a photo of you" and AI slop, and how Photo St
 | --- | --- | --- |
 | The image engine you choose | Only when you press a paid button or **Test key** | The photos selected for that shot and the prompt. For fal.ai the photos go to fal's file storage first, under fal's retention policy. |
 | GitHub, Python's package index, PyTorch and Hugging Face | Only during **Free on this PC → Set it up** | Nothing of yours: they're downloads of AI Toolkit, Python, PyTorch and the models. Learning and making images then run offline; your photos never leave the PC. |
+| The website you choose (ChatGPT, Gemini...) | Only when you open it from a shot and paste things in yourself | What you paste: the photos and prompt for that shot. Photo Studio sends nothing there itself; the website window is an ordinary browser with its own sign-in. |
 | GitHub | When you download Photo Studio, and to look for updates: once an hour while it runs, and when you press **Check for updates** | Nothing of yours. It asks GitHub for the newest version's number and, if there is one, downloads it (`server/updates.ts`). |
 
 Nothing else: no account, no analytics, no tracking, no cloud storage. The app's code contacts only the
@@ -249,6 +268,7 @@ PC.
 | Photo Studio | **Free.** No subscription, hosting or account. |
 | Disk space | Your own. A finished 2K image is about 3–8 MB; 1,000 images ≈ 5 GB. |
 | Personal model on this PC | **Free.** Your electricity and about 50 GB of disk. Needs an NVIDIA card: 16 GB recommended, less works in a slower low-memory mode. |
+| Websites with your own account | **Free** within their limits (ChatGPT: within your plan). About 10 seconds of clicking per image. |
 | Online engines (optional) | Pay per image from your own provider accounts (table above). 100 images a month is roughly **$5–15**. Every paid button shows the estimate first. |
 
 ## Where everything is stored

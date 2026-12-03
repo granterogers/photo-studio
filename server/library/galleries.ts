@@ -129,7 +129,7 @@ export async function getGallery(id: string) {
   );
   const jobs = await many(
     db(),
-    `select distinct on (shot_id, engine_id) id, shot_id, engine_id, model_id, status, error_code, error_message, estimated_cost_usd, comparison_group_id, created_at
+    `select distinct on (shot_id, engine_id) id, shot_id, engine_id, model_id, status, error_code, error_message, estimated_cost_usd, comparison_group_id, created_at, handoff
      from studio.jobs where shot_id = any($1) order by shot_id, engine_id, created_at desc`,
     [shots.map((s) => s.id)],
   );
@@ -146,6 +146,7 @@ export async function getGallery(id: string) {
 
 export function shotStatus(cands: { status: string }[], jobs: { status: string }[]) {
   if (jobs.some((j) => ['queued', 'sending', 'generating'].includes(j.status))) return 'generating';
+  if (jobs.some((j) => j.status === 'waiting')) return 'waiting';
   if (jobs.some((j) => j.status === 'unknown')) return 'unknown';
   if (cands.some((c) => c.status === 'pending')) return 'pending';
   if (cands.some((c) => c.status === 'approved')) return 'approved';

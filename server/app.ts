@@ -30,6 +30,8 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   });
 
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 8 * 1024 * 1024 }, (_req, b, done) => done(null, b));
+  // Images brought back from a website (sent as the file itself).
+  app.addContentTypeParser(/^image\/(png|jpeg|webp)$/, { parseAs: 'buffer', bodyLimit: 60 * 1024 * 1024 }, (_req, b, done) => done(null, b));
 
   // Security headers. The SPA talks only to this origin.
   app.addHook('onSend', async (_req, reply) => {

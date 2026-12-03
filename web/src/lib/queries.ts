@@ -48,6 +48,8 @@ export interface Job {
   estimated_cost_usd: number;
   comparison_group_id: string | null;
   created_at: string;
+  /** Made on a website: what to give it (set while the job is 'waiting' for the image). */
+  handoff?: { site: string; url: string; prompt: string; photoIds: string[] } | null;
 }
 
 export interface Shot {
@@ -69,7 +71,7 @@ export interface Shot {
   framing: 'auto' | 'close-up' | 'half-body' | 'full-body';
   candidates: Candidate[];
   jobs: Job[];
-  status: 'approved' | 'pending' | 'generating' | 'failed' | 'unknown' | 'missing';
+  status: 'approved' | 'pending' | 'generating' | 'waiting' | 'failed' | 'unknown' | 'missing';
 }
 
 export interface Gallery {
@@ -225,7 +227,8 @@ export const useGallery = (id: string | undefined) =>
     queryKey: ['gallery', id],
     enabled: !!id,
     queryFn: () => get<{ gallery: Gallery; shots: Shot[] }>(`/api/galleries/${id}`),
-    refetchInterval: (q) => (q.state.data?.shots.some((s) => s.status === 'generating') ? 2000 : false),
+    // While an image is being made, or waits to be brought back from a website (the website window can hand it back).
+    refetchInterval: (q) => (q.state.data?.shots.some((s) => s.status === 'generating' || s.status === 'waiting') ? 2000 : false),
   });
 
 /** UI collapse state etc. is stored server-side so it follows you across devices. */

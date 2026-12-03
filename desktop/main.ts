@@ -12,6 +12,7 @@ import { app, BrowserWindow, dialog, Menu, nativeImage, nativeTheme, safeStorage
 import { dirsFor, startBackend, type Backend } from './backend';
 import { carryKey, moveData, needsMove, OldAppRunning, removeLeftovers } from './relocate';
 import { splashHtml, type StepId } from './splash';
+import { openWebsite, type WebsiteHost } from './websites';
 
 const PRODUCT = 'Photo Studio';
 const DEFAULT_PORT = 8080;
@@ -224,6 +225,15 @@ function savedBounds() {
   }
 }
 
+/** What the website window needs from the app. */
+const websiteHost = (): WebsiteHost => ({
+  studioUrl,
+  tempDir: join(dirsFor(dataDir).uploads, 'from-websites'),
+  icon: existsSync(iconPath) ? iconPath : undefined,
+  showStudio: () => void openStudio(),
+  log: (line) => logLine('startup.log', line),
+});
+
 /** Opens Photo Studio in its own window (or brings the window forward if it's already open). */
 async function openStudio() {
   if (!backend) return;
@@ -255,6 +265,12 @@ async function openStudio() {
   // Links to other sites (provider pages, GitHub), and anything opened "in a new tab", go to the normal
   // browser rather than a second Photo Studio window.
   w.webContents.setWindowOpenHandler(({ url }) => {
+    // "Open ChatGPT" (and the other websites) for a shot waiting on an image: Photo Studio's website window.
+    if (local(url) && new URL(url).pathname === '/website-window') {
+      const q = new URL(url).searchParams;
+      openWebsite(websiteHost(), q.get('site') ?? '', q.get('job') ?? '');
+      return { action: 'deny' };
+    }
     void shell.openExternal(url);
     return { action: 'deny' };
   });

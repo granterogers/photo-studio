@@ -8,6 +8,7 @@ import { ApiError, clientKey, del, money, patch, post } from '../lib/api';
 import { useBootstrap, useEngines, useInvalidate, usePhotos, type EngineInfo, type Gallery, type Photo, type Shot } from '../lib/queries';
 import { ratioOf } from './Gallery';
 import { capture } from '../lib/pointer';
+import { WebsiteHandoff } from './WebsiteHandoff';
 
 type Plan = {
   engineId: string;
@@ -104,6 +105,10 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
     queryFn: async () => (await post<{ plans: Plan[] }>(`/api/shots/${s.id}/plan`, { engineIds: [s.engine_id], draft })).plans[0],
   });
   const inflight = s.jobs.some((j) => j.engine_id === s.engine_id && ['queued', 'sending', 'generating'].includes(j.status));
+  // Made on a website: waits for the user to bring the image back (shown below the Generate button).
+  const waitingJobs = s.jobs.filter((j) => j.status === 'waiting' && j.handoff);
+  const waitingHere = waitingJobs.some((j) => j.engine_id === s.engine_id);
+  const website = engine?.provider === 'website';
   const unknownJob = s.jobs.find((j) => j.status === 'unknown');
   const failedJob = s.jobs.find((j) => j.status === 'failed');
   const p = plan.data;
@@ -115,7 +120,7 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
       clearTimeout(timer.current);
       await post(`/api/shots/${s.id}/generate`, { engineIds: [s.engine_id], clientKey: clientKey(), draft });
       await inv(['gallery', gallery.id], ['bootstrap']);
-      toast({ message: `Generating with ${engine?.label}. You can leave this page.` });
+      toast({ message: website ? 'Ready: follow the steps below to make it on the website.' : `Generating with ${engine?.label}. You can leave this page.` });
     } catch (e) {
       setGenError(e as ApiError);
     }
@@ -174,7 +179,12 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
               const ne = engines.data?.find((x) => x.id === e.target.value);
               update({ engine_id: e.target.value, quality: ne?.capabilities.qualities.includes(s.quality) ? s.quality : ne?.config.default_quality ?? s.quality });
             }}>
-              {enabled.map((e) => <option key={e.id} value={e.id}>{e.label}{e.keyConfigured ? '' : ' (no key)'}</option>)}
+              {enabled.filter((e) => e.provider !== 'website').map((e) => <option key={e.id} value={e.id}>{e.label}{e.keyConfigured ? '' : ' (no key)'}</option>)}
+              {enabled.some((e) => e.provider === 'website') && (
+                <optgroup label="Free: on a website with your own account">
+                  {enabled.filter((e) => e.provider === 'website').map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}
+                </optgroup>
+              )}
               {engine && !engine.config.enabled && <option value={engine.id}>{engine.label} (turned off)</option>}
             </select>
           </Field>
@@ -229,11 +239,17 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
               variant="primary"
               size="large"
               busy={busy}
-              disabled={inflight || !online || !p || p.errors.length > 0 || saveState === 'saving' || !!unknownJob}
-              cost={p?.estimateUsd}
+              disabled={inflight || waitingHere || !online || !p || p.errors.length > 0 || saveState === 'saving' || !!unknownJob}
+              cost={website ? undefined : p?.estimateUsd}
               onClick={generate}
             >
-              {inflight ? 'Generating…' : s.candidates.length ? 'Generate another version' : 'Generate'}
+              {inflight
+                ? 'Generating…'
+                : waitingHere
+                  ? 'Waiting for the image'
+                  : website
+                    ? s.candidates.length ? 'Make another version on the website' : 'Make it on the website'
+                    : s.candidates.length ? 'Generate another version' : 'Generate'}
             </Button>
             <Button size="large" icon="compare" disabled={!online || saveState === 'saving'} onClick={() => setComparing(true)}>
               Compare engines
@@ -243,6 +259,9 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
           {genError && <ErrorText>{genError.message}</ErrorText>}
           {saveError && <ErrorText>{saveError}</ErrorText>}
           {inflight && <p className="hint">You can close this window. Photo Studio keeps working and the result appears here.</p>}
+          {waitingJobs.map((j) => (
+            <WebsiteHandoff key={j.id} job={j} galleryId={gallery.id} />
+          ))}
           {unknownJob && (
             <div className="inline-confirm">
               <span><Status kind="unknown" />{' '}{unknownJob.error_message ?? 'The engine did not answer in time. It may have made and charged for the image.'}</span>

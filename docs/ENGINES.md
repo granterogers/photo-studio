@@ -103,3 +103,12 @@ the server.
 | LoRA on fal.ai (not used) | Training $6.40 per 1000 steps once; inference $0.021/MP | ~$0.02–0.05 |
 
 
+
+## Websites with your own account (free)
+
+`server/engines/website.ts`, with the list of websites in `shared/websites.ts`: ChatGPT, Google Gemini,
+Google AI Studio, Microsoft Copilot, Grok, Meta AI, and "Another website". They have no API: the job
+waits in `waiting` with a hand-off (`jobs.handoff`: the website, the prompt to paste and the photos, in
+order) and the user makes the image on the website. `POST /api/jobs/:id/image` takes the image back (the
+file itself as the body) and stores it through `storeCandidate`, like an engine's result, at $0. To add a
+website, add it to `WEBSITES`; the engine id is `web-<id>`.

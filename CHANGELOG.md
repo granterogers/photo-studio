@@ -6,6 +6,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Make images for free on a website with your own account.** New engines for ChatGPT (your plan),
+  Google Gemini, Google AI Studio, Microsoft Copilot, Grok, Meta AI, or any other website. **Make it on the
+  website** gets the prompt and photos ready to copy, opens the website (in the app, in a window that
+  remembers your sign-in), and waits. Bring the image back by clicking the website's Download button in that
+  window, by right-click → **Use this image in Photo Studio**, by pasting (Ctrl+V) or by dropping the file.
+  It becomes the shot's next version at $0. Photo Studio never controls the website itself.
 - **A Saved Photos folder next to Photo Studio.exe.** Every photo you upload is copied into `Saved
   Photos\Uploaded`, and every image Photo Studio creates into `Saved Photos\Created\<gallery>`, named after
   its shot (`Office portrait v2.png`), automatically and within a few seconds. Photos and images you already

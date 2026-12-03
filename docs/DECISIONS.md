@@ -176,3 +176,12 @@ earlier decision was reversed, the entry says so.
     (`name (2).png` instead), and never deleted or re-added by Photo Studio. It costs disk space: one more
     copy of each image.
 
+47. **Free images through websites, by hand, never by automation.** You have a ChatGPT plan and asked for
+    the free options. Driving ChatGPT (or Gemini, Copilot...) from a hidden browser would break their terms
+    and put the account at risk, and would break whenever the page changed. So Photo Studio does everything
+    around the website and nothing on it: a job waits (`waiting`, migration 010) with the prompt (told to make
+    an image, in the shot's shape) and the photos ready to copy; you paste and send; the image comes back by
+    paste, drop, file, or a download in Photo Studio's website window (its own browser profile, which keeps
+    the sign-in). It's stored byte-for-byte as the next version at $0, through the same code as engine
+    results (`storeCandidate`), and refused if it's one of your own photos or a thumbnail.
+
