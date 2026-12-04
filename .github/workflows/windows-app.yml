@@ -62,6 +62,81 @@ jobs:
       - run: npm run build
       - run: npx electron-builder --win --x64 --publish never
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: The free AI's model downloads fit in Windows' path limit (real AI Toolkit code)
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          # The failure people saw: Photo Studio in Downloads\Photo Studio; AI Toolkit (pinned commit) downloads
+          # a model with huggingface_hub 1.23.0 into ai-toolkit\models, whose temporary file name goes past
+          # 259 characters. Reproduce it first, then show that the folder as Photo Studio now places it works.
+          $ErrorActionPreference = 'Stop'
+          # Windows as people have it: long paths not switched on (that needs an administrator).
+          Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' LongPathsEnabled 0
+          npx esbuild tests/windows/place.ts --bundle --platform=node --format=esm --outfile="$env:RUNNER_TEMP\place.mjs" --log-level=warning
+          $commit = (Select-String -Path server/localai/toolkit.ts -Pattern "TOOLKIT_COMMIT = '([0-9a-f]{40})'").Matches[0].Groups[1].Value
+          Invoke-WebRequest "https://codeload.github.com/ostris/ai-toolkit/zip/$commit" -OutFile "$env:RUNNER_TEMP\aitk.zip"
+          Expand-Archive "$env:RUNNER_TEMP\aitk.zip" "$env:RUNNER_TEMP\aitk"
+          $env:PYTHONPATH = (Get-ChildItem "$env:RUNNER_TEMP\aitk" -Directory)[0].FullName
+          $hub = (Select-String -Path "$env:PYTHONPATH\requirements_base.txt" -Pattern '^huggingface_hub==(.+)$').Matches[0].Groups[1].Value
+          Write-Host "AI Toolkit $commit uses huggingface_hub $hub"
+
+          # A folder as deep as the one in the report (C:\Users\<name>\Downloads\Photo Studio\...), padded so the
+          # temporary file of this (shallower) test file is exactly as long as the real model's: 260 characters.
+          $repo = 'hf-internal-testing/tiny-random-bert'; $rel = 'onnx/model.onnx'
+          $tail = 1 + '.cache\huggingface\download\'.Length + 'onnx\'.Length + 28 + 1 + 64 + 1 + 8 + '.incomplete'.Length
+          $base = Join-Path $env:USERPROFILE 'Downloads'
+          $fixed = '\Photo Studio\Photo Studio Data\local-ai\ai-toolkit\models'
+          $pad = 260 - $tail - $base.Length - $fixed.Length - 1
+          if ($pad -lt 1) { throw "The runner's user folder is too long for this test ($base)" }
+          $top = Join-Path $base ('p' * $pad)
+          $root = Join-Path $top 'Photo Studio\Photo Studio Data\local-ai'
+          $models = Join-Path $root 'ai-toolkit\models'
+          New-Item -ItemType Directory -Force $models | Out-Null
+          Write-Host "Temporary file would be $($models.Length + $tail) characters"
+
+          # A Python environment inside the folder, as setup makes (it must keep working after the move).
+          python -m venv (Join-Path $root 'ai-toolkit\.venv')
+          $py = Join-Path $root 'ai-toolkit\.venv\Scripts\python.exe'
+          & $py -m pip install --quiet "huggingface_hub==$hub"
+          if ($LASTEXITCODE) { throw 'pip failed' }
+
+          function Download($label) {
+            $out = & $py -I -c "import runpy,sys; sys.path.insert(0, r'$env:PYTHONPATH'); sys.argv=['download.py','$repo','$rel']; runpy.run_path(r'$pwd\tests\windows\download.py', run_name='__main__')" 2>&1 | Out-String
+            Write-Host "== $label (exit $LASTEXITCODE)"; Write-Host ($out.Trim() -split "`n" | Select-Object -Last 4 | Out-String)
+            return @{ ok = ($LASTEXITCODE -eq 0); out = $out }
+          }
+
+          # 1. Before: the real folder, as AI Toolkit worked it out. It must fail as people saw it.
+          $env:MODELS_PATH = $models
+          $r = Download 'before (the long folder)'
+          if ($r.ok -or $r.out -notmatch 'No such file or directory') { throw "Couldn't reproduce the failure, so this test proves nothing" }
+
+          # 2. v1.4.65 to v1.4.71: a short junction. huggingface_hub follows it back to the long folder: fails too.
+          $old = node "$env:RUNNER_TEMP\place.mjs" old $root
+          $env:MODELS_PATH = Join-Path $old 'ai-toolkit\models'
+          $r = Download 'through the short junction only (v1.4.65 to v1.4.71)'
+          if ($r.ok) { throw 'Expected the junction-only fix to fail here' }
+
+          # 3. Now: Photo Studio keeps the folder somewhere short at start, then AI Toolkit gets its MODELS_PATH.
+          'kept' | Set-Content (Join-Path $root 'marker.txt')
+          $real = node "$env:RUNNER_TEMP\place.mjs" place $root
+          Write-Host "The free AI's folder is now $real"
+          if (-not ((Get-Item $root).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'The old place should now lead to the new one' }
+          if ((Get-Content (Join-Path $root 'marker.txt')) -ne 'kept') { throw 'The files did not come along' }
+          $env:MODELS_PATH = node "$env:RUNNER_TEMP\place.mjs" models $root
+          # The Python environment that moved with it, run from where Photo Studio runs it.
+          $py = Join-Path $env:MODELS_PATH '..\.venv\Scripts\python.exe'
+          $r = Download 'after (Photo Studio now)'
+          if (-not $r.ok) { throw 'The model download still fails' }
+          if (-not (Test-Path (Join-Path $root "ai-toolkit\models\$rel"))) { throw 'The downloaded file is not in the free AI folder' }
+          # Starting again changes nothing.
+          if ((node "$env:RUNNER_TEMP\place.mjs" place $root) -ne $real) { throw 'A second start moved it again' }
+          Write-Host 'The model download works where it failed before.'
+
       - name: Pack it into one file, Photo Studio.exe
         shell: pwsh
         env:

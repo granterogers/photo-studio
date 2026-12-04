@@ -11,6 +11,7 @@ import { basename, dirname, join } from 'node:path';
 import { app, BrowserWindow, dialog, Menu, nativeImage, nativeTheme, safeStorage, screen, shell, Tray } from 'electron';
 import { dirsFor, startBackend, type Backend } from './backend';
 import { carryKey, moveData, needsMove, OldAppRunning, removeLeftovers } from './relocate';
+import { placeLocalAi } from '../server/localai/shortPath';
 import { splashHtml, type StepId } from './splash';
 import { openWebsite, type WebsiteHost } from './websites';
 
@@ -470,6 +471,9 @@ async function boot() {
     app.exit(1);
     return;
   }
+  // The free AI's folder must be short enough for its model downloads (Windows' path limit), so it may be
+  // moved (server/localai/shortPath.ts). Before anything runs from it.
+  placeLocalAi(join(dataDir, 'local-ai'), { log: (m) => logLine('local-ai.log', m) });
   const settings = await loadSettings();
   // Started by Photo Studio.exe (which says where it is), or as last time.
   const given = arg('launcher');

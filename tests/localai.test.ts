@@ -50,6 +50,8 @@ describe('AI Toolkit job files', () => {
     expect(env.PYTHONPATH).toBeUndefined();
     expect(env.HF_HOME?.replace(/\\/g, '/')).toBe('/root/local-ai/hf-cache');
     expect(env.HF_HUB_DISABLE_TELEMETRY).toBe('1');
+    // AI Toolkit's own downloads go through the same (short) folder.
+    expect(env.MODELS_PATH?.replace(/\\/g, '/')).toBe('/root/local-ai/ai-toolkit/models');
   });
 });
 
