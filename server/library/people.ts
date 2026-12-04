@@ -50,6 +50,7 @@ export function waitingFor(
       : 'Waiting for the download for learning: press Download above while the internet is good.';
   }
   if (local?.worker_activity === 'describe') return 'Waiting while it finishes describing someone from their photos.';
+  if (local?.worker_activity === 'tag') return 'Waiting a moment while it tags your photos.';
   if (local?.worker_activity === 'train') return 'Waiting for the other personal model to finish learning.';
   if ((m.attempts ?? 0) > 0 && m.stage) return m.stage;
   return 'Starting…';
@@ -135,7 +136,7 @@ export async function assignPhoto(photoId: string, personId: string) {
 export async function trainingPhotos(personId: string) {
   const rows = await many(
     db(),
-    `select id, tags, original_filename, created_at, low_resolution from studio.photos
+    `select id, tags, original_filename, created_at, low_resolution, auto_tagged_at from studio.photos
      where person_id = $1 and status = 'approved' and deleted_at is null order by low_resolution, active desc, created_at desc`,
     [personId],
   );
@@ -146,10 +147,18 @@ export async function trainingPlan(personId: string) {
   const photos = await trainingPhotos(personId);
   const body = photos.filter((p) => p.tags.includes('half-body') || p.tags.includes('full-body')).length;
   const closeUps = photos.filter((p) => p.tags.includes('close-up')).length;
+  const local = await maybe(db(), 'select status, tag_status, tag_error from studio.local_ai where id');
+  const autoTags = local?.status === 'ready';
+  const untagged = autoTags ? photos.filter((p) => !p.auto_tagged_at).length : 0;
+  const tagging = { auto: autoTags, waiting: untagged, failed: untagged && local?.tag_status === 'failed' ? local.tag_error : null };
   const tips: string[] = [];
   if (photos.length < RECOMMENDED_TRAINING_PHOTOS) tips.push(`${RECOMMENDED_TRAINING_PHOTOS}–30 approved photos give the best likeness (you have ${photos.length}).`);
-  if (body < 4) tips.push('Add at least 4 waist-up or full-body photos (and tag them) so it learns your build and proportions, not just your face.');
-  if (closeUps < 4) tips.push('Include at least 4 clear head-and-shoulders photos for facial detail.');
+  // While photos are still being tagged, the counts aren't final: no advice about them yet.
+  if (!untagged) {
+    if (body < 4)
+      tips.push(`Add at least 4 waist-up or full-body photos${autoTags ? '' : ' (and tag them)'} so it learns your build and proportions, not just your face.`);
+    if (closeUps < 4) tips.push('Include at least 4 clear head-and-shoulders photos for facial detail.');
+  }
   return {
     photos: photos.length,
     body,
@@ -159,6 +168,7 @@ export async function trainingPlan(personId: string) {
     canStart: photos.length >= MIN_TRAINING_PHOTOS,
     steps: DEFAULT_STEPS,
     tips,
+    tagging,
   };
 }
 

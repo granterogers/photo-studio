@@ -48,6 +48,8 @@ export interface LocalRuntime {
   train(input: TrainInput, onProgress: (p: Progress) => void, signal: AbortSignal): Promise<string>;
   /** Describes the person in each photo ("label: value" lines), for a draft profile. */
   describe(photos: { id: string; bytes: Buffer; ext: string }[], onProgress: (p: Progress) => void, signal: AbortSignal): Promise<Record<string, string>>;
+  /** Tags each photo (TAG_PROMPT's lines: framing, angle, expression, light), as text for parseTags. */
+  tag(photos: { id: string; bytes: Buffer; ext: string }[], onProgress: (p: Progress) => void, signal: AbortSignal): Promise<Record<string, string>>;
   generate(input: GenerateInput, signal: AbortSignal): Promise<Buffer>;
   /** Frees the graphics card (stops the image server). */
   stopEngine(): Promise<void>;

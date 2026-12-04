@@ -613,3 +613,4 @@ h1, h2, h3, p { margin: 0; }
 .step-dot { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font: 600 var(--t-xs)/1 inherit; color: var(--text-2); border: 1.5px solid color-mix(in srgb, var(--text) 25%, transparent); align-self: center; }
 .step-dot.on { color: var(--accent); border-color: var(--accent); }
 .callout-error { display: grid; gap: 8px; justify-items: start; padding: 10px 12px; border-radius: var(--r-control); background: color-mix(in srgb, var(--rejected) 14%, transparent); color: var(--text); }
+.spinner-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: 1px; animation: pulse 1.2s var(--ease) infinite; }

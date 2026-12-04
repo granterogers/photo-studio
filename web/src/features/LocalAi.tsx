@@ -128,7 +128,7 @@ export function LocalAiSettings() {
       <section className="card">
         <div className="card-head"><h3>How it works</h3></div>
         <ol className="small" style={{ display: 'grid', gap: 6, paddingLeft: 18, margin: 0 }}>
-          <li>Approve 15–30 real photos of yourself in <Link to="/library">Core photos</Link>: close-ups and some waist-up or full-body ones, tagged.</li>
+          <li>Approve 15–30 real photos of yourself in <Link to="/library">Core photos</Link>: close-ups and some waist-up or full-body ones. Photo Studio sorts them by itself.</li>
           <li>
             In <Link to="/people">People</Link>, check your face-and-body profile. Then two steps: <strong>Download</strong> what learning needs (12.3 GB, once) while the
             internet is good, and later <strong>Learn</strong>: a few hours on a 16 GB card with no internet needed. Leave Photo Studio running.

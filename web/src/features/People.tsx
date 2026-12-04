@@ -271,7 +271,18 @@ function FieldsGroup({ group, p, setP }: { group: 'about' | 'face' | 'body'; p: 
 
 // ---------------------------------------------------------------------------------- learning
 
-interface Plan { photos: number; body: number; closeUps: number; minimum: number; recommended: number; canStart: boolean; steps: number; tips: string[] }
+interface Plan {
+  photos: number;
+  body: number;
+  closeUps: number;
+  minimum: number;
+  recommended: number;
+  canStart: boolean;
+  steps: number;
+  tips: string[];
+  /** Automatic tags from the vision model on this PC: on (set up), photos still to tag, why it failed. */
+  tagging: { auto: boolean; waiting: number; failed: string | null };
+}
 
 function LearnCard({ person }: { person: Person }) {
   const local = useLocalAi();
@@ -281,13 +292,18 @@ function LearnCard({ person }: { person: Person }) {
   const [error, setError] = useState<string | null>(null);
   const running = person.models.find((m) => m.status === 'queued' || m.status === 'training');
   const otherRunning = local.data?.training && local.data.training.person_id !== person.id ? local.data.training : null;
+  const tagging = !!plan?.tagging.waiting && !plan.tagging.failed;
   useEffect(() => {
     let live = true;
-    get<Plan>(`/api/people/${person.id}/learn`).then((r) => live && setPlan(r)).catch(() => {});
+    const load = () => get<Plan>(`/api/people/${person.id}/learn`).then((r) => live && setPlan(r)).catch(() => {});
+    load();
+    // While photos are being tagged, the counts fill in by themselves.
+    const t = tagging ? window.setInterval(load, 3000) : undefined;
     return () => {
       live = false;
+      window.clearInterval(t);
     };
-  }, [person.id, person.approved_count, person.body_count]);
+  }, [person.id, person.approved_count, person.body_count, tagging]);
 
   const act = async (key: string, fn: () => Promise<unknown>) => {
     setBusy(key);
@@ -319,9 +335,23 @@ function LearnCard({ person }: { person: Person }) {
       {plan && (
         <ul className="checklist">
           <li><span aria-hidden="true">{plan.photos >= plan.recommended ? '✓' : plan.photos >= plan.minimum ? '•' : '✕'}</span><span><strong className="num">{plan.photos}</strong> approved photos (at least {plan.minimum}; {plan.recommended}–30 is best)</span></li>
-          <li><span aria-hidden="true">{plan.closeUps >= 4 ? '✓' : '•'}</span><span><strong className="num">{plan.closeUps}</strong> tagged head-and-shoulders</span></li>
-          <li><span aria-hidden="true">{plan.body >= 4 ? '✓' : '•'}</span><span><strong className="num">{plan.body}</strong> tagged waist-up or full-body (for {person.is_self ? 'your' : 'their'} build)</span></li>
+          <li><span aria-hidden="true">{plan.closeUps >= 4 ? '✓' : '•'}</span><span><strong className="num">{plan.closeUps}</strong> head-and-shoulders</span></li>
+          <li><span aria-hidden="true">{plan.body >= 4 ? '✓' : '•'}</span><span><strong className="num">{plan.body}</strong> waist-up or full-body (for {person.is_self ? 'your' : 'their'} build)</span></li>
         </ul>
+      )}
+      {tagging && (
+        <p className="small" aria-live="polite">
+          <span className="spinner-dot" aria-hidden="true" /> Sorting {plan!.tagging.waiting === 1 ? 'a photo' : <><span className="num">{plan!.tagging.waiting}</span> photos</>} into head-and-shoulders, waist-up and full-body automatically, on this PC…
+        </p>
+      )}
+      {plan?.tagging.failed && (
+        <div className="callout-error">
+          <span className="small">Couldn't sort the photos automatically: {plan.tagging.failed} It tries again in half an hour; you can also tag them yourself in Core photos.</span>
+          <CopyButton label="Copy the error" text={() => debugText('Tagging photos automatically', [plan.tagging.failed])} />
+        </div>
+      )}
+      {plan?.tagging.auto && !plan.tagging.waiting && plan.photos > 0 && (
+        <p className="xs muted">Sorted automatically from the photos. A tag you set yourself in Core photos always wins.</p>
       )}
       {plan?.tips.map((t) => <p key={t} className="xs muted">{t}</p>)}
 
@@ -347,7 +377,7 @@ function LearnCard({ person }: { person: Person }) {
               >
                 {person.models.some((m) => m.status === 'ready') ? 'Learn again with the current photos' : 'Learn (free, a few hours)'}
               </Button>
-              <Link to={`/library?person=${person.id}`} className="small">Add or tag photos</Link>
+              <Link to={`/library?person=${person.id}`} className="small">Add photos</Link>
             </div>
             {!downloaded && <span className="xs muted">Available once the download above is done.</span>}
           </div>

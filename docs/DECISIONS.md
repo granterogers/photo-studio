@@ -278,3 +278,12 @@ earlier decision was reversed, the entry says so.
     to start until it's there and runs with `HF_HUB_OFFLINE=1`, so nothing in it can wait on the internet.
     Setup also fetches it, so a fresh setup is ready to learn. The Windows workflow checks, with AI
     Toolkit's own resolver and the internet off, that it picks up the file.
+59. **Photos are tagged by the vision model on this PC, not by hand.** Learning and reference choice need
+    framing tags (head-and-shoulders, waist-up, full-body), and people didn't add them. Once the free AI
+    is set up, the worker runs Qwen3-VL (already downloaded for describing people) over approved photos
+    that haven't been tagged automatically yet (`photos.auto_tagged_at`), 40 at a time, with a fixed
+    four-line answer format (`TAG_PROMPT`) read leniently by `parseTags`. Each of the four groups (framing,
+    angle, expression, light) is filled only if the person hasn't tagged that group themselves, so a
+    manual tag always wins. It runs before learning, never while this PC is making an image, and after a
+    failure waits half an hour before trying again. A photo is marked done even when the answer was
+    unclear, so it's never asked again in a loop. Without the free AI, tags stay manual.
