@@ -35,11 +35,10 @@ npm run test:e2e       # browser tests: loupe keyboard and swipe, synchronized z
 npm run screenshots    # every screen at 390, 1440 and 2560 wide → docs/screenshots/
 ```
 
-The website (GitHub Pages) is built from `site/`, the screenshots and `CHANGELOG.md`:
+The README banner and the social preview are made from `scripts/banner.html`:
 
 ```bash
-node scripts/build-site.mjs    # → _site/ (open _site/index.html); published by .github/workflows/pages.yml
-node scripts/make-banner.cjs   # README banner and social preview, from scripts/banner.html
+node scripts/make-banner.cjs   # → docs/assets/banner.png and social-preview.png (set CHROMIUM_PATH if needed)
 ```
 
 Placeholder people in tests and screenshots are drawn by `server/engines/stub-art.ts` (an illustration of a

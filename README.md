@@ -7,7 +7,6 @@
   <a href="https://github.com/granterogers/photo-studio/actions/workflows/ci.yml"><img src="https://github.com/granterogers/photo-studio/actions/workflows/ci.yml/badge.svg" alt="Tests"></a>
   <a href="https://github.com/granterogers/photo-studio/releases/latest"><img src="https://img.shields.io/github/v/release/granterogers/photo-studio?color=7a9cc6&label=release" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-3a3a3a?logo=windows" alt="Windows 10 and 11">
-  <a href="https://granterogers.github.io/photo-studio/"><img src="https://img.shields.io/badge/website-photo--studio-3fb8a9" alt="Website"></a>
   <img src="https://img.shields.io/badge/install-none%20needed-8db596" alt="Nothing to install">
   <img src="https://img.shields.io/badge/your%20photos-stay%20on%20your%20PC-8db596" alt="Your photos stay on your PC">
 </p>
@@ -19,8 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://granterogers.github.io/photo-studio/"><b>Website</b></a> ·
-  <a href="https://granterogers.github.io/photo-studio/tour.html">Tour of every screen</a> ·
+  <a href="docs/TOUR.md"><b>Tour of every screen</b></a> ·
   <a href="#get-started">Get started</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#image-engines">Image engines</a> ·
@@ -52,7 +50,7 @@
   <img src="docs/screenshots/11-loupe-1440.png" alt="The zoom view: one large generated image with Replace and Delete" width="49%">
   <img src="docs/screenshots/13-loupe-comparison-1440.png" alt="The same shot from three engines side by side" width="49%">
 </p>
-<p align="center"><sub>Screenshots use illustrated placeholder people, never real photos. <a href="https://granterogers.github.io/photo-studio/tour.html">See every screen →</a></sub></p>
+<p align="center"><sub>Screenshots use illustrated placeholder people, never real photos. <a href="docs/TOUR.md">See every screen →</a></sub></p>
 
 ## What you can do
 
@@ -83,7 +81,7 @@
 | ![Updates](docs/screenshots/20d-settings-update-ready-1440.png) Settings → Updates: a new version is ready | ![Settings over a gallery](docs/screenshots/20b-settings-over-gallery-1440.png) Settings over a gallery |
 | ![People](docs/screenshots/24-people-learning-1440.png) People: learning | ![Free on this PC](docs/screenshots/21-settings-local-1440.png) Settings → Free on this PC |
 
-Every screen in every state, at 390, 1440 and 2560 pixels wide: [docs/screenshots](docs/screenshots/).
+A guided [tour of every screen](docs/TOUR.md), and every state at 390, 1440 and 2560 pixels wide in [docs/screenshots](docs/screenshots/).
 </details>
 
 ## Get started

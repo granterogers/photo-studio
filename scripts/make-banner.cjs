@@ -1,5 +1,5 @@
 // Renders scripts/banner.html into docs/assets/banner.png (README) and docs/assets/social-preview.png
-// (GitHub's social preview and the website's link preview). Run after re-shooting the screenshots:
+// (GitHub's social preview, the picture shown when the repository link is shared). Run after re-shooting the screenshots:
 //   node scripts/make-banner.cjs
 const { chromium } = require('playwright');
 const { pathToFileURL } = require('node:url');

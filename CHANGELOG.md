@@ -6,9 +6,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- **A website.** [granterogers.github.io/photo-studio](https://granterogers.github.io/photo-studio/) shows
-  what Photo Studio does, how to install it, a tour of every screen at laptop, 4K and phone width, and this
-  changelog. It's rebuilt automatically when any of them change.
+- **A tour of every screen.** [docs/TOUR.md](docs/TOUR.md) walks through all 50 screens with a line on each.
 - **Better placeholder people.** The free test engines and the screenshots now draw an illustrated person
   in different settings (golden hour, a beach, a studio, a garden, a loft, a city at dusk, a yoga studio)
   instead of grey shapes, and each engine gives its own take when you compare them.
