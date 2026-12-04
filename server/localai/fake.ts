@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
+import { portraitSvg } from '../engines/stub-art';
 import type { GenerateInput, LocalRuntime, Progress, TrainInput } from './runtime';
 import { dirs, LEARNING_DOWNLOAD_BYTES, NEEDS_DOWNLOAD } from './toolkit';
 
@@ -138,9 +139,7 @@ export class FakeRuntime implements LocalRuntime {
     if (input.loraFile) await readFile(input.loraFile); // the personal model must exist
     fakeControl.generated.push(input);
     const h = createHash('sha256').update(input.prompt).update(String(input.seed)).digest();
-    return sharp({ create: { width: input.width, height: input.height, channels: 3, background: { r: 120 + (h[0] % 60), g: 110 + (h[1] % 60), b: 100 + (h[2] % 60) } } })
-      .png()
-      .toBuffer();
+    return sharp(Buffer.from(portraitSvg(input.width, input.height, h))).png().toBuffer();
   }
 
   async stopEngine() {}

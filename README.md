@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.png" alt="Photo Studio: realistic photos of you, made with the image engines you choose, kept on your PC" width="100%">
+  <img src="docs/assets/banner.png" alt="Photo Studio: realistic photos of you, made on your PC" width="100%">
 </p>
 
 <p align="center">
@@ -7,17 +7,20 @@
   <a href="https://github.com/granterogers/photo-studio/actions/workflows/ci.yml"><img src="https://github.com/granterogers/photo-studio/actions/workflows/ci.yml/badge.svg" alt="Tests"></a>
   <a href="https://github.com/granterogers/photo-studio/releases/latest"><img src="https://img.shields.io/github/v/release/granterogers/photo-studio?color=7a9cc6&label=release" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-3a3a3a?logo=windows" alt="Windows 10 and 11">
+  <a href="https://granterogers.github.io/photo-studio/"><img src="https://img.shields.io/badge/website-photo--studio-3fb8a9" alt="Website"></a>
   <img src="https://img.shields.io/badge/install-none%20needed-8db596" alt="Nothing to install">
   <img src="https://img.shields.io/badge/your%20photos-stay%20on%20your%20PC-8db596" alt="Your photos stay on your PC">
 </p>
 
 <p align="center">
   <b>A private studio for making realistic photos of yourself</b>: for a website, a profile, a campaign.<br>
-  Upload real photos of you, generate new ones with the best image engines side by side, and approve
-  only what truly looks like you.
+  Upload real photos of you, make new ones free on your PC or with the best image engines side by side,
+  and keep the ones that truly look like you.
 </p>
 
 <p align="center">
+  <a href="https://granterogers.github.io/photo-studio/"><b>Website</b></a> ·
+  <a href="https://granterogers.github.io/photo-studio/tour.html">Tour of every screen</a> ·
   <a href="#get-started">Get started</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#image-engines">Image engines</a> ·
@@ -49,7 +52,7 @@
   <img src="docs/screenshots/11-loupe-1440.png" alt="The zoom view: one large generated image with Replace and Delete" width="49%">
   <img src="docs/screenshots/13-loupe-comparison-1440.png" alt="The same shot from three engines side by side" width="49%">
 </p>
-<p align="center"><sub>Screenshots use generated placeholder portraits, never real photos.</sub></p>
+<p align="center"><sub>Screenshots use illustrated placeholder people, never real photos. <a href="https://granterogers.github.io/photo-studio/tour.html">See every screen →</a></sub></p>
 
 ## What you can do
 

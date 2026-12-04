@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- The README banner and social preview. Rendered by scripts/make-banner.cjs; not part of the website. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: 'Hanken Grotesk', sans-serif; color: #eef1f2; overflow: hidden; position: relative;
+    background:
+      radial-gradient(520px 340px at 12% 18%, rgba(63, 184, 169, 0.28), transparent 70%),
+      radial-gradient(620px 380px at 88% 8%, rgba(91, 143, 214, 0.28), transparent 70%),
+      radial-gradient(420px 260px at 60% 95%, rgba(240, 169, 58, 0.1), transparent 70%),
+      #0f1112;
+  }
+  body::after { content: ''; position: absolute; inset: 0; opacity: 0.4; background-image: linear-gradient(rgba(255,255,255,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.06) 1px, transparent 1px); background-size: 44px 44px; mask-image: radial-gradient(ellipse 60% 70% at 30% 40%, #000 20%, transparent 75%); }
+  .copy { position: absolute; left: 64px; top: 50%; transform: translateY(-50%); z-index: 2; width: 560px; }
+  .brand { display: flex; align-items: center; gap: 16px; font-weight: 800; font-size: 30px; letter-spacing: -0.02em; }
+  .brand img { width: 54px; height: 54px; }
+  h1 { font-size: 54px; line-height: 1.04; letter-spacing: -0.035em; font-weight: 800; margin: 22px 0 18px; }
+  .grad { background: linear-gradient(100deg, #8ee6da, #3fb8a9 35%, #7fb0f0 75%, #a9c4f5); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill { padding: 6px 13px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.04); color: #c9d1d5; font-size: 15px; font-weight: 500; display: inline-flex; align-items: center; gap: 7px; }
+  .pill i { width: 7px; height: 7px; border-radius: 50%; background: #4fc47f; }
+  .shot { position: absolute; right: -60px; top: 50%; width: 760px; transform: translateY(-46%) perspective(1600px) rotateY(-14deg) rotateX(4deg); border-radius: 12px; overflow: hidden; border: 1px solid rgba(255,255,255,0.14); box-shadow: 0 40px 100px rgba(0,0,0,0.6), 0 0 80px rgba(63,184,169,0.15); background: #1f1f1f; }
+  .bar { height: 26px; background: #2a2a2a; border-bottom: 1px solid #3a3a3a; display: flex; gap: 7px; align-items: center; padding: 0 11px; }
+  .bar i { width: 10px; height: 10px; border-radius: 50%; background: #4a4a4a; }
+  .shot img { display: block; width: 100%; }
+  body.social .copy { width: 600px; }
+  body.social h1 { font-size: 64px; }
+  body.social .shot { width: 700px; right: -90px; }
+</style>
+</head>
+<body>
+  <div class="copy">
+    <div class="brand"><img src="../desktop/build/icon.png" alt="">Photo Studio</div>
+    <h1>Realistic photos of <span class="grad">you</span>.<br>Made on your PC.</h1>
+    <div class="pills">
+      <span class="pill"><i></i>Free on your graphics card</span>
+      <span class="pill"><i></i>Every engine in one place</span>
+      <span class="pill"><i></i>No account, no cloud</span>
+      <span class="pill"><i></i>No silent spending</span>
+    </div>
+  </div>
+  <div class="shot"><div class="bar"><i></i><i></i><i></i></div><img src="../docs/screenshots/07-gallery-1440.png" alt=""></div>
+  <script>if (location.hash === '#social') document.body.classList.add('social');</script>
+</body>
+</html>
