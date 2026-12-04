@@ -6,7 +6,8 @@ const { pathToFileURL } = require('node:url');
 const { resolve } = require('node:path');
 
 (async () => {
-  const browser = await chromium.launch();
+  // CHROMIUM_PATH: use an already-installed Chromium instead of Playwright's own download.
+  const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   const url = pathToFileURL(resolve(__dirname, 'banner.html')).href;
   for (const [file, width, height, hash] of [
     ['docs/assets/banner.png', 1280, 460, ''],
