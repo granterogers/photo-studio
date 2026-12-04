@@ -107,7 +107,7 @@ recently:
 | Photo viewer and zoom view | `web/src/features/{GalleryViewer,Loupe}.tsx` |
 | Migrations | `server/db/migrations/0NN_*.sql`; the latest is `020_no_review.sql` |
 | Windows-only checks | `.github/workflows/windows-app.yml`, `tests/windows/` |
-| Website (GitHub Pages) | `site/`, `scripts/build-site.mjs` (tour and changelog pages), `.github/workflows/pages.yml`, banner: `scripts/make-banner.cjs` |
+| README banner and tour | `scripts/banner.html` and `scripts/make-banner.cjs`; `docs/TOUR.md` |
 | Placeholder people | `server/engines/stub-art.ts` (stub engines, simulated local AI, test photos) |
 
 ## Recent work (v1.4.80 to v1.4.90)

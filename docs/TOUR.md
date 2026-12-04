@@ -1,0 +1,100 @@
+# Tour of Photo Studio
+
+Every screen and its key states, as it looks on a laptop (1440 pixels wide). Click any screenshot for full size. The same screens at phone width (390) and 4K (2560) are in [screenshots/](screenshots/).
+
+Every person shown is an illustrated placeholder, never a real photo.
+
+- [Getting started](#getting-started)
+- [My photos](#my-photos)
+- [My likeness and the free image AI](#my-likeness-and-the-free-image-ai)
+- [Galleries](#galleries)
+- [Shots](#shots)
+- [Looking closely](#looking-closely)
+- [All images](#all-images)
+- [Spending and settings](#spending-and-settings)
+
+## Getting started
+
+A card at the top of My photos always says what to do next, from the first photo to the first gallery.
+
+| | |
+| --- | --- |
+| <a href="screenshots/03-library-empty-1440.png"><img src="screenshots/03-library-empty-1440.png" alt="An empty studio"></a><br><b>An empty studio</b><br>One clear first step: add photos of yourself. | <a href="screenshots/03c-next-step-check-1440.png"><img src="screenshots/03c-next-step-check-1440.png" alt="What to do next"></a><br><b>What to do next</b><br>The four steps, and where you are. |
+| <a href="screenshots/03d-photo-check-1440.png"><img src="screenshots/03d-photo-check-1440.png" alt="Check your photos"></a><br><b>Check your photos</b><br>One photo at a time: is this a good, recent photo of you? | <a href="screenshots/03e-photo-check-done-1440.png"><img src="screenshots/03e-photo-check-done-1440.png" alt="All checked"></a><br><b>All checked</b><br>Only the photos you said yes to are ever used. |
+| <a href="screenshots/01b-update-available-1440.png"><img src="screenshots/01b-update-available-1440.png" alt="A new version"></a><br><b>A new version</b><br>One coloured button installs it, with what's new beside it. |  |
+
+<a href="screenshots/03b-menu-drawer-390.png"><img src="screenshots/03b-menu-drawer-390.png" alt="The menu on a narrow window" width="260"></a><br><b>The menu on a narrow window</b>: The side bar folds away.
+
+## My photos
+
+Your real photos are the only evidence of what you look like. They are kept byte for byte and tag themselves.
+
+| | |
+| --- | --- |
+| <a href="screenshots/05-library-1440.png"><img src="screenshots/05-library-1440.png" alt="My photos"></a><br><b>My photos</b><br>Approved, to check, and in use, with guidance on good references. | <a href="screenshots/06-photo-panel-1440.png"><img src="screenshots/06-photo-panel-1440.png" alt="One photo"></a><br><b>One photo</b><br>Framing, angle, expression and light, set automatically or by you. |
+| <a href="screenshots/06b-photo-low-res-1440.png"><img src="screenshots/06b-photo-low-res-1440.png" alt="A low-resolution photo"></a><br><b>A low-resolution photo</b><br>Flagged, so it doesn't weaken the likeness. | <a href="screenshots/17-active-limit-1440.png"><img src="screenshots/17-active-limit-1440.png" alt="The 16-photo limit"></a><br><b>The 16-photo limit</b><br>Says what to do instead of silently dropping one. |
+
+## My likeness and the free image AI
+
+A face-and-body profile for every engine, and a personal model learned free on your own graphics card.
+
+| | |
+| --- | --- |
+| <a href="screenshots/22-people-start-1440.png"><img src="screenshots/22-people-start-1440.png" alt="My likeness"></a><br><b>My likeness</b><br>Start here: a profile and, optionally, a personal model. | <a href="screenshots/22a-people-write-button-1440.png"><img src="screenshots/22a-people-write-button-1440.png" alt="Write it from the photos"></a><br><b>Write it from the photos</b><br>One button writes the profile. |
+| <a href="screenshots/22b-people-auto-profile-1440.png"><img src="screenshots/22b-people-auto-profile-1440.png" alt="The written profile"></a><br><b>The written profile</b><br>Build, height, hair and features, in every prompt. | <a href="screenshots/23-people-draft-1440.png"><img src="screenshots/23-people-draft-1440.png" alt="Change it yourself"></a><br><b>Change it yourself</b><br>Optional: every word is editable. |
+| <a href="screenshots/21-settings-local-1440.png"><img src="screenshots/21-settings-local-1440.png" alt="Set up the free AI"></a><br><b>Set up the free AI</b><br>Checks your graphics card first. | <a href="screenshots/21b-settings-local-ready-1440.png"><img src="screenshots/21b-settings-local-ready-1440.png" alt="Ready on this PC"></a><br><b>Ready on this PC</b><br>Everything in Photo Studio's own folder. |
+| <a href="screenshots/23a-people-download-1440.png"><img src="screenshots/23a-people-download-1440.png" alt="One big download"></a><br><b>One big download</b><br>Resumable: carries on after a dropped connection. | <a href="screenshots/23b-people-download-failed-1440.png"><img src="screenshots/23b-people-download-failed-1440.png" alt="If the download fails"></a><br><b>If the download fails</b><br>A plain reason, and a Copy button for the details. |
+| <a href="screenshots/24-people-learning-1440.png"><img src="screenshots/24-people-learning-1440.png" alt="Learning"></a><br><b>Learning</b><br>A few hours, offline, and it carries on after a restart. | <a href="screenshots/25-people-learned-1440.png"><img src="screenshots/25-people-learned-1440.png" alt="Learned"></a><br><b>Learned</b><br>Your personal model, ready to use on any shot. |
+
+## Galleries
+
+A gallery is a photo shoot: one overall prompt and a shot per photo you need.
+
+| | |
+| --- | --- |
+| <a href="screenshots/28-new-gallery-prompt-1440.png"><img src="screenshots/28-new-gallery-prompt-1440.png" alt="A gallery from one prompt"></a><br><b>A gallery from one prompt</b><br>Paste a list; each line becomes a photo. | <a href="screenshots/04-new-gallery-1440.png"><img src="screenshots/04-new-gallery-1440.png" alt="Or shot by shot"></a><br><b>Or shot by shot</b><br>Start from a template, with style suggestions. |
+| <a href="screenshots/29-prompt-gallery-1440.png"><img src="screenshots/29-prompt-gallery-1440.png" alt="The finished gallery"></a><br><b>The finished gallery</b><br>Every image is kept the moment it's made. | <a href="screenshots/07-gallery-1440.png"><img src="screenshots/07-gallery-1440.png" alt="A gallery in progress"></a><br><b>A gallery in progress</b><br>Made, being made, and not made yet. |
+| <a href="screenshots/10-generate-missing-1440.png"><img src="screenshots/10-generate-missing-1440.png" alt="Make the missing photos"></a><br><b>Make the missing photos</b><br>The estimate first, always. | <a href="screenshots/30-photo-viewer-1440.png"><img src="screenshots/30-photo-viewer-1440.png" alt="Browse one at a time"></a><br><b>Browse one at a time</b><br>Replace or Delete right there. |
+| <a href="screenshots/30b-photo-viewer-wide-1440.png"><img src="screenshots/30b-photo-viewer-wide-1440.png" alt="Wide photos"></a><br><b>Wide photos</b><br>Shown whole, never cropped. |  |
+
+## Shots
+
+Each shot has its own scene, framing, engine and look, and shows exactly what will be sent.
+
+| | |
+| --- | --- |
+| <a href="screenshots/08-shot-editor-1440.png"><img src="screenshots/08-shot-editor-1440.png" alt="A shot"></a><br><b>A shot</b><br>The photos and prompt that will be sent, and the cost. | <a href="screenshots/26-shot-personal-model-1440.png"><img src="screenshots/26-shot-personal-model-1440.png" alt="With your personal model"></a><br><b>With your personal model</b><br>Free, on your PC, nothing sent. |
+| <a href="screenshots/27-shot-choose-photos-1440.png"><img src="screenshots/27-shot-choose-photos-1440.png" alt="Choose photos for me"></a><br><b>Choose photos for me</b><br>Matched to the framing, covering different angles. | <a href="screenshots/08b-shot-website-1440.png"><img src="screenshots/08b-shot-website-1440.png" alt="Make it on ChatGPT"></a><br><b>Make it on ChatGPT</b><br>Copy, make it there, bring it back. |
+| <a href="screenshots/09-compare-dialog-1440.png"><img src="screenshots/09-compare-dialog-1440.png" alt="Compare engines"></a><br><b>Compare engines</b><br>Up to five at once; problems flagged before sending. | <a href="screenshots/16-shot-error-limit-1440.png"><img src="screenshots/16-shot-error-limit-1440.png" alt="Too many photos for an engine"></a><br><b>Too many photos for an engine</b><br>Blocked with the reason, never trimmed. |
+| <a href="screenshots/09b-prompt-used-1440.png"><img src="screenshots/09b-prompt-used-1440.png" alt="The prompt that was used"></a><br><b>The prompt that was used</b><br>Which parts are yours and which Photo Studio added. |  |
+
+## Looking closely
+
+Zoom to 100% and beyond. Replace what misses, delete what you don't need.
+
+| | |
+| --- | --- |
+| <a href="screenshots/11-loupe-1440.png"><img src="screenshots/11-loupe-1440.png" alt="One image, large"></a><br><b>One image, large</b><br>Replace or Delete, nothing else in the way. | <a href="screenshots/11c-loupe-zoom-1440.png"><img src="screenshots/11c-loupe-zoom-1440.png" alt="Zoomed in"></a><br><b>Zoomed in</b><br>Wheel, keys or pinch; drag to pan. |
+| <a href="screenshots/12-loupe-details-1440.png"><img src="screenshots/12-loupe-details-1440.png" alt="Details"></a><br><b>Details</b><br>Engine, model, cost, the photos and the prompt. | <a href="screenshots/13-loupe-comparison-1440.png"><img src="screenshots/13-loupe-comparison-1440.png" alt="Engines side by side"></a><br><b>Engines side by side</b><br>The same shot from three engines. |
+
+## All images
+
+Everything made, byte-identical to what the engine returned. Download one, a gallery, or everything.
+
+| | |
+| --- | --- |
+| <a href="screenshots/14-finished-1440.png"><img src="screenshots/14-finished-1440.png" alt="All images"></a><br><b>All images</b><br>By gallery, with filters. | <a href="screenshots/15-finished-panel-1440.png"><img src="screenshots/15-finished-panel-1440.png" alt="One image"></a><br><b>One image</b><br>Download, copy a link, or mark it published. |
+
+## Spending and settings
+
+A cap you set, keys that never leave the PC, and a trash that keeps things for 30 days.
+
+| | |
+| --- | --- |
+| <a href="screenshots/18-cap-reached-1440.png"><img src="screenshots/18-cap-reached-1440.png" alt="The monthly cap"></a><br><b>The monthly cap</b><br>Spending stops until you raise it. | <a href="screenshots/19-settings-spending-1440.png"><img src="screenshots/19-settings-spending-1440.png" alt="Spending"></a><br><b>Spending</b><br>Estimates, real costs and a per-engine scorecard. |
+| <a href="screenshots/20-settings-engines-1440.png"><img src="screenshots/20-settings-engines-1440.png" alt="Engines"></a><br><b>Engines</b><br>Models, quality and prices, editable. | <a href="screenshots/20-settings-keys-1440.png"><img src="screenshots/20-settings-keys-1440.png" alt="API keys"></a><br><b>API keys</b><br>Encrypted, never shown again in full. |
+| <a href="screenshots/20-settings-likeness-1440.png"><img src="screenshots/20-settings-likeness-1440.png" alt="The likeness instruction"></a><br><b>The likeness instruction</b><br>What must never change, in every prompt. | <a href="screenshots/20-settings-storage-1440.png"><img src="screenshots/20-settings-storage-1440.png" alt="Storage and backup"></a><br><b>Storage and backup</b><br>One-click export of the whole workspace. |
+| <a href="screenshots/20-settings-trash-1440.png"><img src="screenshots/20-settings-trash-1440.png" alt="Trash"></a><br><b>Trash</b><br>Thirty days to change your mind. | <a href="screenshots/20b-settings-over-gallery-1440.png"><img src="screenshots/20b-settings-over-gallery-1440.png" alt="Settings over any page"></a><br><b>Settings over any page</b><br>A pop-up, so you never lose your place. |
+| <a href="screenshots/20c-settings-updates-1440.png"><img src="screenshots/20c-settings-updates-1440.png" alt="Updates"></a><br><b>Updates</b><br>Checks hourly and downloads in the background. | <a href="screenshots/20d-settings-update-ready-1440.png"><img src="screenshots/20d-settings-update-ready-1440.png" alt="Ready to install"></a><br><b>Ready to install</b><br>With what's new. |
+
+[← Back to the README](../README.md)
