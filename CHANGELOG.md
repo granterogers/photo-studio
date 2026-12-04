@@ -6,6 +6,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
+- **Reviewing is simpler: one big image and Reject / Try again / Approve.** The review screen no longer
+  puts your own photo beside the generated one, and the "Compare with" thumbnails and Hold to flip are
+  gone. Zoom, reject-with-a-reason and details stay. Clicking a photo in a gallery now shows Reject, Try
+  again and Approve right there too (keys R, T, A), and moves on to the next photo to review.
+
+### Changed
 - **Learning is now two steps: Download, then Learn.** People → Learn your face and body has a
   **Download (12.3 GB)** button: start it while the internet is good. It carries on by itself after a
   dropped connection, a pause or a restart, from where it got to, and checks the file when it's done.

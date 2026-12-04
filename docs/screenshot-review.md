@@ -13,7 +13,7 @@ and 2560 × 1440.
 | New gallery | template, edited prompt, style suggestion chosen, draft saved |
 | Gallery | approved / pending / generating / missing shots, generate all missing (estimate + confirm), **spending cap reached** |
 | Shot editor | "Will be sent" preview with labelled images and cost, **engine reference-limit error**, compare engines dialog with a flagged engine |
-| Likeness Loupe | side by side, flip to your photo, synchronized zoom, details panel, engine comparison grid |
+| Review screen | one large image, zoom and pan, Reject / Try again / Approve, details panel, engine comparison grid |
 | Finished | grid by gallery with filters, panel with download / copy link / published state |
 | Settings | engines, API keys, likeness instruction, spending, storage & backup, trash |
 

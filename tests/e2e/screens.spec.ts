@@ -134,10 +134,6 @@ test('populated workspace', async ({ page }) => {
     await p.getByRole('menuitem', { name: /missing photo/ }).click();
   }, [390, 1440]);
   await shoot(page, '11-loupe', `/review/${pendingOne.id}`);
-  await shoot(page, '11b-loupe-flip', `/review/${pendingOne.id}`, async (p) => {
-    await p.keyboard.down(' ');
-  }, [1440]);
-  await page.keyboard.up(' ');
   await shoot(page, '11c-loupe-zoom', `/review/${pendingOne.id}`, async (p) => {
     for (let i = 0; i < 4; i++) await p.keyboard.press('+');
   }, [1440, 2560]);
