@@ -6,13 +6,17 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import type { GenerateInput, LocalRuntime, Progress, TrainInput } from './runtime';
-import { dirs } from './toolkit';
+import { dirs, LEARNING_DOWNLOAD_BYTES, NEEDS_DOWNLOAD } from './toolkit';
 
 /** Test hooks. */
 export const fakeControl = {
   stepDelayMs: 2,
   failInstall: false,
   failTrain: false,
+  /** The learning download fails with this message (null: it works). */
+  failDownload: null as string | null,
+  /** How many simulated progress steps the learning download takes. */
+  downloadSteps: 5,
   gpu: { name: 'NVIDIA RTX PRO 2000 Blackwell (simulated)', memoryMb: 16303, driver: '590.00' } as null | { name: string; memoryMb: number; driver: string | null },
   /** What the simulated vision model "sees" in each photo. */
   description: 'gender: man\nage: late 40s\nheight: tall\nbuild: lean, athletic build\nface: oval face, strong jaw\neyes: brown eyes, straight brows\nhair: short dark-brown hair, receding at the temples\nfacial hair: short salt-and-pepper beard\nskin: light olive skin with fine lines\nposture: upright, relaxed\nfeatures: unknown',
@@ -53,14 +57,42 @@ export class FakeRuntime implements LocalRuntime {
     if (fakeControl.failInstall) throw new Error('Simulated install failure.');
     await mkdir(this.d.root, { recursive: true });
     await writeFile(this.d.installedMarker, JSON.stringify({ commit: 'simulated', at: new Date().toISOString() }));
+    await this.downloadLearningFiles(onProgress, signal);
     return { version: 'simulated' };
   }
 
   async uninstall() {
     await rm(this.d.installedMarker, { force: true });
+    await rm(this.learnMarker(), { force: true });
+  }
+
+  private learnMarker() {
+    return join(this.d.root, 'learning-files.simulated');
+  }
+
+  async learningFiles() {
+    const done = existsSync(this.learnMarker()) ? Number(await readFile(this.learnMarker(), 'utf8')) || 0 : 0;
+    return { ready: done >= LEARNING_DOWNLOAD_BYTES, done, total: LEARNING_DOWNLOAD_BYTES };
+  }
+
+  async downloadLearningFiles(onProgress: (p: Progress & { done?: number }) => void, signal: AbortSignal) {
+    await mkdir(this.d.root, { recursive: true });
+    let { done } = await this.learningFiles();
+    onProgress({ stage: 'Downloading the image model for learning (12.3 GB)' });
+    const step = Math.ceil(LEARNING_DOWNLOAD_BYTES / fakeControl.downloadSteps);
+    while (done < LEARNING_DOWNLOAD_BYTES) {
+      await wait(fakeControl.stepDelayMs, signal).catch(() => {
+        throw new Error('Paused.');
+      });
+      if (fakeControl.failDownload) throw new Error(fakeControl.failDownload);
+      done = Math.min(LEARNING_DOWNLOAD_BYTES, done + step);
+      await writeFile(this.learnMarker(), String(done));
+      onProgress({ done, detail: `${(done / 1e9).toFixed(1)} GB of 12.3 GB (simulated)` });
+    }
   }
 
   async train(input: TrainInput, onProgress: (p: Progress) => void, signal: AbortSignal) {
+    if (!(await this.learningFiles()).ready) throw new Error(NEEDS_DOWNLOAD);
     onProgress({ stage: 'Reading your photos' });
     await wait(fakeControl.stepDelayMs, signal);
     onProgress({ stage: 'Learning (this takes a few hours; you can keep using Photo Studio)' });

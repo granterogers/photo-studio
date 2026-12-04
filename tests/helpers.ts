@@ -31,9 +31,10 @@ export async function reset() {
   await db().query(`delete from studio.people where id <> '00000000-0000-4000-8000-000000000001'`);
   await db().query(`update studio.people set name = 'Me', profile = '{}', profile_auto = '{}', deleted_at = null`);
   await db().query(`update studio.local_ai set status = 'not_installed', stage = null, error_message = null, log_tail = '', installed_version = null,
-    describe_person_id = null, describe_status = null, describe_result = null, describe_error = null`);
+    describe_person_id = null, describe_status = null, describe_result = null, describe_error = null,
+    learn_files_status = null, learn_files_done = 0, learn_files_detail = null, learn_files_error = null`);
   await (await localRuntime())?.uninstall();
-  Object.assign(fakeControl, { stepDelayMs: 2, failInstall: false, failTrain: false, generated: [], trained: [] });
+  Object.assign(fakeControl, { stepDelayMs: 2, failInstall: false, failTrain: false, failDownload: null, downloadSteps: 5, generated: [], trained: [] });
   fakeControl.gpu = { name: 'NVIDIA RTX PRO 2000 Blackwell (simulated)', memoryMb: 16303, driver: '590.00' };
   stubCalls.length = 0;
   Object.assign(stubControl, { delayMs: 0, failNext: null, hang: false });

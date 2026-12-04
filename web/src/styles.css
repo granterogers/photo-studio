@@ -611,3 +611,11 @@ h1, h2, h3, p { margin: 0; }
   .engine-model { display: none; }
   .engine-body { padding-left: 0; }
 }
+
+/* Learning in two steps: the download (needs the internet), then learning (doesn't). */
+.learn-step { display: grid; gap: 8px; padding: 12px 0 2px; border-top: 1px solid var(--hairline); }
+.learn-step:first-of-type { margin-top: 4px; }
+.learn-step-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.step-dot { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font: 600 var(--t-xs)/1 inherit; color: var(--text-2); border: 1.5px solid color-mix(in srgb, var(--text) 25%, transparent); align-self: center; }
+.step-dot.on { color: var(--accent); border-color: var(--accent); }
+.callout-error { display: grid; gap: 8px; justify-items: start; padding: 10px 12px; border-radius: var(--r-control); background: color-mix(in srgb, var(--rejected) 14%, transparent); color: var(--text); }

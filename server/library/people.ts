@@ -4,7 +4,8 @@ import { SELF_PERSON_ID, cleanProfile, newTriggerWord, profileCompleteness, prof
 import { config } from '../config';
 import { db, many, maybe, one, tx } from '../db/pool';
 import { AppError, badRequest, conflict, fromDbError, notFound } from '../lib/errors';
-import { BASE_MODEL, DEFAULT_STEPS, MAX_TRAINING_PHOTOS, MIN_TRAINING_PHOTOS, RECOMMENDED_TRAINING_PHOTOS } from '../localai/toolkit';
+import { localRuntime } from '../localai/runtime';
+import { BASE_MODEL, DEFAULT_STEPS, MAX_TRAINING_PHOTOS, MIN_TRAINING_PHOTOS, NEEDS_DOWNLOAD, RECOMMENDED_TRAINING_PHOTOS } from '../localai/toolkit';
 import { mergeDescriptions, parseDescription } from '../localai/toolkit';
 
 export async function listPeople() {
@@ -21,7 +22,8 @@ export async function listPeople() {
     [SELF_PERSON_ID],
   );
   const models = await many(db(), `select * from studio.person_models where status <> 'cancelled' order by created_at desc`);
-  const local = await maybe(db(), `select stage, worker_activity, extract(epoch from now() - worker_seen_at) as seen_ago from studio.local_ai where id`);
+  const row = await maybe(db(), `select stage, worker_activity, learn_files_status, extract(epoch from now() - worker_seen_at) as seen_ago from studio.local_ai where id`);
+  const local = row && { ...row, learn_ready: await learningReady() };
   // Can "Write it from the photos" use an online engine? (A Google or OpenAI key; Google first.)
   const reader = await maybe(db(), `select provider from studio.api_keys where provider in ('openai', 'gemini') order by provider asc limit 1`);
   return people.map((p) => ({
@@ -35,14 +37,28 @@ export async function listPeople() {
 }
 
 /** Why a queued model hasn't started yet, in plain words. */
-export function waitingFor(m: { attempts?: number; stage?: string | null }, local: { stage?: string | null; worker_activity?: string | null; seen_ago?: number | string | null } | null) {
+export function waitingFor(
+  m: { attempts?: number; stage?: string | null },
+  local: { stage?: string | null; worker_activity?: string | null; seen_ago?: number | string | null; learn_ready?: boolean; learn_files_status?: string | null } | null,
+) {
   const seen = local?.seen_ago == null ? null : Number(local.seen_ago);
   if (seen === null || seen > 45) return "Photo Studio's background helper isn't running, so learning can't start yet. It starts again by itself; if this message stays for more than a few minutes, quit Photo Studio from the tray and open it again.";
   if (local?.worker_activity === 'install') return `Waiting for the free AI setup to finish first${local.stage ? ` (${local.stage})` : ''}.`;
+  if (local?.learn_ready === false) {
+    return ['queued', 'downloading'].includes(local.learn_files_status ?? '')
+      ? 'Waiting for the download for learning to finish (it needs no internet after that).'
+      : 'Waiting for the download for learning: press Download above while the internet is good.';
+  }
   if (local?.worker_activity === 'describe') return 'Waiting while it finishes describing someone from their photos.';
   if (local?.worker_activity === 'train') return 'Waiting for the other personal model to finish learning.';
   if ((m.attempts ?? 0) > 0 && m.stage) return m.stage;
   return 'Starting…';
+}
+
+/** Is the download learning needs on this PC (and checked)? A file check: no internet. */
+async function learningReady() {
+  const rt = await localRuntime();
+  return !!rt && (await rt.learningFiles().catch(() => null))?.ready === true;
 }
 
 /** The weights' location on this PC isn't needed by the browser. */
@@ -151,6 +167,7 @@ export async function startTraining(personId: string, opts: { steps?: number } =
   if (!person) throw notFound('That person no longer exists.');
   const local = await one(db(), 'select status from studio.local_ai where id');
   if (local.status !== 'ready') throw conflict('LOCAL_NOT_READY', 'Set up the free image AI first: Settings → Free on this PC.');
+  if (!(await learningReady())) throw conflict('NEEDS_DOWNLOAD', NEEDS_DOWNLOAD);
   const photos = await trainingPhotos(personId);
   if (photos.length < MIN_TRAINING_PHOTOS)
     throw badRequest('TOO_FEW_PHOTOS', `Approve at least ${MIN_TRAINING_PHOTOS} real photos of ${person.name} first (${photos.length} so far). ${RECOMMENDED_TRAINING_PHOTOS}–30 is better.`);
@@ -181,6 +198,7 @@ export async function cancelTraining(modelId: string) {
 
 /** Pick up where an interrupted model left off (AI Toolkit resumes from its last checkpoint). */
 export async function resumeTraining(modelId: string) {
+  if (!(await learningReady())) throw conflict('NEEDS_DOWNLOAD', NEEDS_DOWNLOAD);
   try {
     const r = await maybe(
       db(),

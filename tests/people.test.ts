@@ -180,6 +180,63 @@ describe('free image AI on this PC (simulated)', () => {
     expect(ok.gpuCheck.ok).toBe(true);
   });
 
+  it('downloads what learning needs on its own first, and learns without the internet', async () => {
+    const ids = await taggedPhotos(9);
+    await install();
+    // Set up before the download was a separate step: learning refuses until it is downloaded.
+    const { localRuntime } = await import('../server/localai/runtime');
+    const { dirs } = await import('../server/localai/toolkit');
+    const { rm } = await import('node:fs/promises');
+    const { join } = await import('node:path');
+    const { config } = await import('../server/config');
+    await rm(join(dirs(config().LOCAL_AI_DIR).root, 'learning-files.simulated'), { force: true });
+    expect((await (await localRuntime())!.learningFiles()).ready).toBe(false);
+    const refused = await api('POST', `/api/people/${SELF_PERSON_ID}/learn`);
+    expect(refused.json).toMatchObject({ code: 'NEEDS_DOWNLOAD' });
+    expect(refused.json.message).toMatch(/download first.*without the internet/);
+    let s = await api('GET', '/api/local-ai');
+    expect(s.json.learnFiles).toMatchObject({ ready: false, done: 0, status: null });
+
+    // The download fails (no internet): it says why, and Download carries on.
+    fakeControl.failDownload = 'The download keeps failing (fetch failed).';
+    expect((await api('POST', '/api/local-ai/learning-files')).json.learnFiles.status).toBe('queued');
+    await drainLocal();
+    s = await api('GET', '/api/local-ai');
+    expect(s.json.learnFiles).toMatchObject({ ready: false, status: 'failed', error: 'The download keeps failing (fetch failed).' });
+
+    // Paused part-way, then carried on from where it got to.
+    fakeControl.failDownload = null;
+    fakeControl.downloadSteps = 300;
+    fakeControl.stepDelayMs = 20;
+    await api('POST', '/api/local-ai/learning-files');
+    const { localTick } = await import('../server/localai/worker');
+    await new Promise((r) => setTimeout(r, 1600)); // the worker looks every 1.5 s
+    await localTick();
+    await new Promise((r) => setTimeout(r, 200));
+    expect((await api('POST', '/api/local-ai/learning-files/pause')).json.learnFiles.status).toBe('paused');
+    await new Promise((r) => setTimeout(r, 1600));
+    await localTick(); // notices the pause
+    await drainLocal();
+    s = await api('GET', '/api/local-ai');
+    expect(s.json.learnFiles.status).toBe('paused');
+    const part = s.json.learnFiles.done;
+    expect(part).toBeGreaterThan(0);
+    expect(part).toBeLessThan(s.json.learnFiles.total);
+    fakeControl.stepDelayMs = 2;
+    await api('POST', '/api/local-ai/learning-files');
+    await drainLocal();
+    s = await api('GET', '/api/local-ai');
+    expect(s.json.learnFiles).toMatchObject({ ready: true, status: 'done' });
+    expect(s.json.learnFiles.done).toBe(s.json.learnFiles.total);
+    expect((await api('GET', '/api/notifications')).json.notifications.some((n: any) => /download for learning is done/.test(n.message))).toBe(true);
+
+    // Now learning starts.
+    expect((await api('POST', `/api/people/${SELF_PERSON_ID}/learn`, { steps: 500 })).status).toBe(200);
+    await drainLocal();
+    expect(fakeControl.trained).toHaveLength(1);
+    expect(ids.length).toBe(9);
+  });
+
   it('learns a face and body only from approved real photos, then makes free images with it', async () => {
     await api('PATCH', `/api/people/${SELF_PERSON_ID}`, { profile: PROFILE });
     const ids = await taggedPhotos(9);

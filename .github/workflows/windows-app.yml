@@ -137,6 +137,20 @@ jobs:
           if ((node "$env:RUNNER_TEMP\place.mjs" place $root) -ne $real) { throw 'A second start moved it again' }
           Write-Host 'The model download works where it failed before.'
 
+          # 4. Learning runs with no internet: AI Toolkit must find the model Photo Studio downloaded beforehand
+          # (server/localai/toolkit.ts LEARNING_FILES) in its models folder, without trying to download it.
+          $learn = (Select-String -Path server/localai/toolkit.ts -Pattern "path: \['diffusion_models', '([^']+)'\]").Matches[0].Groups[1].Value
+          $file = Join-Path $env:MODELS_PATH "diffusion_models\$learn"
+          New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null
+          'stand-in for the 12.3 GB model' | Set-Content $file
+          $env:HF_HUB_OFFLINE = '1'
+          $cands = "split_files/diffusion_models/z_image_turbo_int8_convrot.safetensors,split_files/diffusion_models/$learn"
+          $out = & $py -I -c "import runpy,sys; sys.path.insert(0, r'$env:PYTHONPATH'); sys.argv=['download.py','Comfy-Org/z_image_turbo','$cands']; runpy.run_path(r'$pwd\tests\windows\download.py', run_name='__main__')" 2>&1 | Out-String
+          Remove-Item Env:HF_HUB_OFFLINE
+          Write-Host "== offline (exit $LASTEXITCODE)"; Write-Host ($out.Trim() -split "`n" | Select-Object -Last 4 | Out-String)
+          if ($LASTEXITCODE -or $out -notmatch [regex]::Escape($learn)) { throw "Without the internet, AI Toolkit didn't use the model downloaded beforehand" }
+          Write-Host 'Learning finds the downloaded model with no internet.'
+
       - name: Pack it into one file, Photo Studio.exe
         shell: pwsh
         env:

@@ -1,9 +1,9 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { BUILD_SUGGESTIONS, PROFILE_FIELDS, cleanProfile, profileSentence, type PersonProfile } from '../../../shared/people';
-import { Button, Confirm, ErrorText, Field, Status, errMsg, useToast } from '../components/ui';
+import { Button, Confirm, CopyButton, ErrorText, Field, Status, errMsg, useToast } from '../components/ui';
 import { ago, del, get, patch, post } from '../lib/api';
-import { useInvalidate, useLocalAi, usePeople, type Person, type PersonalModel } from '../lib/queries';
+import { useInvalidate, useLocalAi, usePeople, type LocalAiStatus, type Person, type PersonalModel } from '../lib/queries';
 
 /** People: each person's face-and-body profile, and learning their personal model on this PC. */
 export function PeoplePage() {
@@ -301,6 +301,8 @@ function LearnCard({ person }: { person: Person }) {
     setBusy(null);
   };
   const ready = local.data?.status === 'ready';
+  const files = local.data?.learnFiles;
+  const downloaded = !!files?.ready;
   const models = useMemo(() => person.models.filter((m) => m.status !== 'queued' && m.status !== 'training'), [person.models]);
   const who = person.is_self ? 'your' : `${person.name}'s`;
 
@@ -328,17 +330,28 @@ function LearnCard({ person }: { person: Person }) {
       ) : !ready ? (
         <p className="small">First <Link to="/settings/local">set up the free image AI on this PC</Link> (once).</p>
       ) : (
-        <div className="btn-row">
-          <Button
-            variant="primary"
-            busy={busy === 'learn'}
-            disabled={!plan?.canStart || !!otherRunning}
-            onClick={() => act('learn', () => post(`/api/people/${person.id}/learn`))}
-          >
-            {person.models.some((m) => m.status === 'ready') ? 'Learn again with the current photos' : 'Learn (free, a few hours)'}
-          </Button>
-          <Link to={`/library?person=${person.id}`} className="small">Add or tag photos</Link>
-        </div>
+        <>
+          {files && <LearningDownload files={files} />}
+          <div className="learn-step">
+            <div className="learn-step-head">
+              <span className={`step-dot ${downloaded ? 'on' : ''}`} aria-hidden="true">2</span>
+              <strong className="small">Learn</strong>
+              <span className="xs muted">A few hours on the graphics card. No internet needed.</span>
+            </div>
+            <div className="btn-row">
+              <Button
+                variant="primary"
+                busy={busy === 'learn'}
+                disabled={!plan?.canStart || !!otherRunning || !downloaded}
+                onClick={() => act('learn', () => post(`/api/people/${person.id}/learn`))}
+              >
+                {person.models.some((m) => m.status === 'ready') ? 'Learn again with the current photos' : 'Learn (free, a few hours)'}
+              </Button>
+              <Link to={`/library?person=${person.id}`} className="small">Add or tag photos</Link>
+            </div>
+            {!downloaded && <span className="xs muted">Available once the download above is done.</span>}
+          </div>
+        </>
       )}
       {otherRunning && !running && <p className="xs muted">Learning {otherRunning.person_name}'s model first: one at a time.</p>}
       {error && <ErrorText>{error}</ErrorText>}
@@ -348,7 +361,7 @@ function LearnCard({ person }: { person: Person }) {
           <div className="section-label">Personal models</div>
           <div style={{ display: 'grid', gap: 10 }}>
             {models.map((m) => (
-              <ModelRow key={m.id} m={m} busy={busy} act={act} />
+              <ModelRow key={m.id} m={m} busy={busy} act={act} downloaded={downloaded} />
             ))}
           </div>
         </>
@@ -387,12 +400,92 @@ function Progress({ model, onStop, busy }: { model: PersonalModel; onStop: () =>
           </button>
         )}
       </div>
-      {details && model.log_tail && <pre className="log-tail">{model.log_tail.split('\n').slice(-15).join('\n')}</pre>}
+      {details && model.log_tail && (
+        <>
+          <pre className="log-tail">{model.log_tail.split('\n').slice(-15).join('\n')}</pre>
+          <div className="btn-row">
+            <CopyButton label="Copy the details" text={() => debugText('Learning a personal model', [model.stage, model.detail, model.error_message && `Last time: ${model.error_message}`], model.log_tail)} />
+          </div>
+        </>
+      )}
     </div>
   );
 }
 
-function ModelRow({ m, busy, act }: { m: PersonalModel; busy: string | null; act: (k: string, fn: () => Promise<unknown>) => Promise<void> }) {
+/** Everything useful for getting help with a problem, as plain text to paste. */
+export function debugText(what: string, lines: (string | null | undefined | false)[], log?: string | null) {
+  return [`Photo Studio — ${what}`, `Copied ${new Date().toLocaleString()}`, '', ...lines.filter(Boolean), ...(log ? ['', 'Output:', log] : [])].join('\n');
+}
+
+/** Step 1 of learning: the download it needs, on its own (start it while the internet is good). */
+function LearningDownload({ files }: { files: LocalAiStatus['learnFiles'] }) {
+  const inv = useInvalidate();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const call = async (url: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await post(url);
+      await inv(['local-ai'], ['people']);
+    } catch (x) {
+      setError(errMsg(x));
+    }
+    setBusy(false);
+  };
+  const gb = (b: number) => `${(b / 1e9).toFixed(1)} GB`;
+  const pct = files.total ? Math.min(100, Math.floor((files.done / files.total) * 100)) : 0;
+  const active = files.status === 'queued' || files.status === 'downloading';
+  if (files.ready)
+    return (
+      <div className="learn-step">
+        <div className="learn-step-head">
+          <span className="step-dot on" aria-hidden="true">✓</span>
+          <strong className="small">Download</strong>
+          <span className="xs muted">Done ({gb(files.total)}). Learning runs without the internet.</span>
+        </div>
+      </div>
+    );
+  return (
+    <div className="learn-step">
+      <div className="learn-step-head">
+        <span className="step-dot on" aria-hidden="true">1</span>
+        <strong className="small">Download</strong>
+        <span className="xs muted">{gb(files.total)}, once. Start it while the internet is good.</span>
+      </div>
+      {(active || files.done > 0) && (
+        <>
+          <div className="btn-row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+            <span className="small">{active ? (files.detail ?? 'Starting the download') : files.status === 'paused' ? 'Paused' : 'Stopped'}</span>
+            <span className="small num muted">{gb(files.done)} of {gb(files.total)} · {pct}%</span>
+          </div>
+          <div className="meter" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Download progress">
+            <i style={{ width: `${pct}%` }} />
+          </div>
+        </>
+      )}
+      {files.status === 'failed' && files.error && (
+        <div className="callout-error">
+          <span className="small">{files.error}</span>
+          <CopyButton label="Copy the error" text={() => debugText('Download for learning', [files.error, `${gb(files.done)} of ${gb(files.total)} downloaded`])} />
+        </div>
+      )}
+      <div className="btn-row">
+        {active ? (
+          <Button size="small" busy={busy} onClick={() => call('/api/local-ai/learning-files/pause')}>Pause</Button>
+        ) : (
+          <Button variant="primary" icon="download" busy={busy} onClick={() => call('/api/local-ai/learning-files')}>
+            {files.done > 0 ? 'Carry on downloading' : `Download (${gb(files.total)})`}
+          </Button>
+        )}
+      </div>
+      {active && <span className="xs muted">It carries on by itself if the internet drops or Photo Studio closes, and picks up from where it got to.</span>}
+      {error && <ErrorText>{error}</ErrorText>}
+    </div>
+  );
+}
+
+function ModelRow({ m, busy, act, downloaded }: { m: PersonalModel; busy: string | null; act: (k: string, fn: () => Promise<unknown>) => Promise<void>; downloaded: boolean }) {
   const [confirm, setConfirm] = useState(false);
   return (
     <div className="inline-confirm">
@@ -403,10 +496,21 @@ function ModelRow({ m, busy, act }: { m: PersonalModel; busy: string | null; act
         {m.in_use ? <Status kind="approved">In use</Status> : <Status kind={m.status === 'ready' ? 'done' : m.status === 'interrupted' ? 'unknown' : m.status}>{{ ready: 'Ready', failed: 'Failed', interrupted: 'Paused', cancelled: 'Stopped' }[m.status as string] ?? m.status}</Status>}
       </div>
       {m.status === 'interrupted' && <span className="xs muted">{m.stage}</span>}
-      {m.status === 'failed' && m.error_message && <pre className="log-tail">{m.error_message}</pre>}
+      {m.status === 'failed' && m.error_message && (
+        <>
+          <pre className="log-tail">{m.error_message}</pre>
+          <div className="btn-row">
+            <CopyButton label="Copy the error" text={() => debugText('Learning a personal model failed', [m.error_message], m.log_tail)} />
+          </div>
+        </>
+      )}
       <div className="btn-row">
         {m.status === 'ready' && !m.in_use && <Button size="small" busy={busy === `use-${m.id}`} onClick={() => act(`use-${m.id}`, () => post(`/api/models/${m.id}/use`))}>Use this one</Button>}
-        {(m.status === 'interrupted' || m.status === 'failed') && <Button size="small" busy={busy === `resume-${m.id}`} onClick={() => act(`resume-${m.id}`, () => post(`/api/models/${m.id}/resume`))}>Continue learning</Button>}
+        {(m.status === 'interrupted' || m.status === 'failed') && (
+          <Button size="small" busy={busy === `resume-${m.id}`} disabled={!downloaded} title={downloaded ? undefined : 'Download first (step 1 above)'} onClick={() => act(`resume-${m.id}`, () => post(`/api/models/${m.id}/resume`))}>
+            Continue learning
+          </Button>
+        )}
         <Button size="small" variant="quiet" onClick={() => setConfirm(true)}>Delete</Button>
       </div>
       {confirm && (

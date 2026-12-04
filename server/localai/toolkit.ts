@@ -18,6 +18,33 @@ export const TRAINING_ADAPTER_FILE = 'zimage_turbo_training_adapter_v2.safetenso
 /** Reads photos to describe a person and caption training photos. */
 export const VISION_MODEL = 'Qwen/Qwen3-VL-4B-Instruct';
 
+/**
+ * Files AI Toolkit fetches the first time it learns, if they aren't there: it prefers this single-file
+ * version of the image model (toolkit/models/v2/diffusion_models/z_image.py at TOOLKIT_COMMIT; with
+ * qtype qfloat8 it picks the bf16 file), looked for under its MODELS_PATH in ComfyUI's layout
+ * (toolkit/models/v2/resolver.py). Photo Studio downloads them beforehand, resumably and checked, so
+ * learning itself never needs the internet. Pinned to a commit, with the file's size and SHA-256.
+ */
+export const LEARNING_FILES = [
+  {
+    label: 'the image model for learning',
+    url: 'https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/diffusion_models/z_image_turbo_bf16.safetensors',
+    /** Under AI Toolkit's models folder (MODELS_PATH). */
+    path: ['diffusion_models', 'z_image_turbo_bf16.safetensors'],
+    size: 12_309_866_400,
+    sha256: '2407613050b809ffdff18a4ac99af83ea6b95443ecebdf80e064a79c825574a6',
+  },
+] as const;
+/** Learning refuses to start without it (it never downloads while learning). */
+export const NEEDS_DOWNLOAD =
+  'Learning needs a download first (about 12.3 GB). Press Download while the internet is good; once it is done, learning runs without the internet.';
+export const LEARNING_DOWNLOAD_BYTES = LEARNING_FILES.reduce((n, f) => n + f.size, 0);
+
+/** Learning runs without the internet: everything it needs is downloaded first. */
+export function offlineEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return { ...env, HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1', HF_DATASETS_OFFLINE: '1' };
+}
+
 export const MIN_VRAM_MB = 15_000; // a "16 GB" card reports about 16,300 MB
 export const DOWNLOAD_GB = 50;
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Confirm, ErrorText, Status, errMsg } from '../components/ui';
+import { Button, Confirm, CopyButton, ErrorText, Status, errMsg } from '../components/ui';
+import { debugText } from './People';
 import { post } from '../lib/api';
 import { useInvalidate, useLocalAi } from '../lib/queries';
 
@@ -80,6 +81,14 @@ export function LocalAiSettings() {
                 <pre className="log-tail">{s.log_tail}</pre>
               </details>
             )}
+            {(running || s.status === 'failed') && (s.log_tail || s.error_message) && (
+              <div className="btn-row">
+                <CopyButton
+                  label={s.status === 'failed' ? 'Copy the error and details' : 'Copy the details'}
+                  text={() => debugText('Setting up the free image AI', [s.stage, s.detail, s.error_message, s.gpu && `Graphics card: ${s.gpu.name}, ${s.gpu.memoryMb} MB`], s.log_tail)}
+                />
+              </div>
+            )}
             <div className="btn-row">
               {!running && s.status !== 'ready' && (
                 lowMemory ? (
@@ -120,7 +129,10 @@ export function LocalAiSettings() {
         <div className="card-head"><h3>How it works</h3></div>
         <ol className="small" style={{ display: 'grid', gap: 6, paddingLeft: 18, margin: 0 }}>
           <li>Approve 15–30 real photos of yourself in <Link to="/library">Core photos</Link>: close-ups and some waist-up or full-body ones, tagged.</li>
-          <li>In <Link to="/people">People</Link>, check your face-and-body profile, then press <strong>Learn</strong>. It takes a few hours on a 16 GB card; leave Photo Studio running.</li>
+          <li>
+            In <Link to="/people">People</Link>, check your face-and-body profile. Then two steps: <strong>Download</strong> what learning needs (12.3 GB, once) while the
+            internet is good, and later <strong>Learn</strong>: a few hours on a 16 GB card with no internet needed. Leave Photo Studio running.
+          </li>
           <li>On any shot, choose the engine <strong>Personal model on this PC (free)</strong>. Each image takes under a minute once the model is loaded.</li>
         </ol>
         <p className="xs muted">
