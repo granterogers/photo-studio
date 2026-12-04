@@ -4,6 +4,8 @@ import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import pg from 'pg';
 import sharp from 'sharp';
+import { createHash } from 'node:crypto';
+import { portraitSvg } from '../../server/engines/stub-art';
 import { E2E } from './env';
 
 export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
@@ -53,27 +55,12 @@ export async function until<T>(check: () => Promise<T>, timeoutMs = 30_000): Pro
   }
 }
 
-const TONES = [
-  ['#5b6470', '#c2a58c'], ['#4d5a52', '#b89a82'], ['#6a5f58', '#c7ab93'], ['#55606d', '#b39684'],
-  ['#5e6658', '#c1a48b'], ['#615a66', '#bfa28e'], ['#4f5b63', '#c5a990'], ['#675d52', '#b79b85'],
-];
-
-/** A neutral head-and-shoulders placeholder, clearly labelled as such. */
+/** An illustrated head-and-shoulders placeholder of a made-up person, clearly labelled as such. */
 export async function placeholder(i: number, w = 1600, h = 2000) {
-  const [bg, skin] = TONES[i % TONES.length];
-  const tilt = ((i % 5) - 2) * 3;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">
-    <rect width="100%" height="100%" fill="${bg}"/>
-    <rect y="${h * 0.62}" width="100%" height="${h * 0.38}" fill="#3e4247" opacity="0.35"/>
-    <g transform="rotate(${tilt} ${w / 2} ${h * 0.45})">
-      <rect x="${w * 0.46}" y="${h * 0.5}" width="${w * 0.08}" height="${h * 0.12}" fill="${skin}"/>
-      <ellipse cx="${w / 2}" cy="${h * 0.4}" rx="${w * 0.15}" ry="${h * 0.15}" fill="${skin}"/>
-      <path d="M ${w * 0.35} ${h * 0.37} Q ${w / 2} ${h * 0.17} ${w * 0.65} ${h * 0.37} Q ${w * 0.6} ${h * 0.27} ${w / 2} ${h * 0.27} Q ${w * 0.4} ${h * 0.27} ${w * 0.35} ${h * 0.37}" fill="#3b3430"/>
-    </g>
-    <path d="M ${w * 0.18} ${h} Q ${w * 0.2} ${h * 0.62} ${w / 2} ${h * 0.6} Q ${w * 0.8} ${h * 0.62} ${w * 0.82} ${h} Z" fill="#2f3338"/>
-    <text x="${w * 0.05}" y="${h * 0.06}" font-family="sans-serif" font-size="${w * 0.035}" fill="#ffffff" opacity="0.55">Placeholder ${i + 1}</text>
-  </svg>`;
-  return sharp(Buffer.from(svg)).jpeg({ quality: 88 }).toBuffer();
+  const seed = createHash('sha256').update(`placeholder-${i}`).digest();
+  seed[0] = i % 7; // each photo in a different setting
+  seed[4] = i % 6 === 5 ? 0 : 1; // every sixth one waist-up
+  return sharp(Buffer.from(portraitSvg(w, h, seed, { label: `Placeholder ${i + 1}` }))).jpeg({ quality: 88 }).toBuffer();
 }
 
 export async function upload(bytes: Buffer, filename: string) {

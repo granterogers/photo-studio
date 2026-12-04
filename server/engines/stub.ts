@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
+import { portraitSvg } from './stub-art';
 import type { EngineCapabilities, GenerationRequest, ImageEngine } from './types';
 import { EngineError, validateReferences } from './types';
 
@@ -83,16 +84,12 @@ function makeStub(id: string, label: string, maxPeople: number, tint: [number, n
         throw new EngineError(f.code, f.message, !!f.unknown);
       }
       const [w, h] = sizes[req.aspect];
-      // Deterministic output: a neutral gradient tinted per engine, with a stripe pattern from the prompt hash.
-      const seed = createHash('sha256').update(req.prompt + req.images.map((i) => i.photoId).join(',')).digest();
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">
-        <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="rgb(${tint.join(',')})"/><stop offset="1" stop-color="rgb(60,60,60)"/>
-        </linearGradient></defs>
-        <rect width="100%" height="100%" fill="url(#g)"/>
-        <ellipse cx="${w / 2}" cy="${h * 0.42}" rx="${w * 0.16}" ry="${w * 0.2}" fill="rgb(${120 + (seed[0] % 60)},${110 + (seed[1] % 40)},${100 + (seed[2] % 40)})"/>
-        <rect x="${w * 0.3}" y="${h * 0.62}" width="${w * 0.4}" height="${h * 0.38}" rx="${w * 0.08}" fill="rgb(70,74,80)"/>
-      </svg>`;
+      // Deterministic output: an illustration of a made-up person (never a real photo), tinted per engine.
+      // The setting follows the request; each engine gives its own take on it (clothes, pose, framing).
+      const request = req.prompt + req.images.map((i) => i.photoId).join(',');
+      const seed = createHash('sha256').update(id + request).digest();
+      seed[0] = createHash('sha256').update(request).digest()[0];
+      const svg = portraitSvg(w, h, seed, { tint, wide: /full[- ]body|waist/i.test(req.prompt) ? true : undefined });
       const bytes = await sharp(Buffer.from(svg)).png().toBuffer();
       return {
         bytes,

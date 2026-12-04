@@ -6,6 +6,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **A website.** [granterogers.github.io/photo-studio](https://granterogers.github.io/photo-studio/) shows
+  what Photo Studio does, how to install it, a tour of every screen at laptop, 4K and phone width, and this
+  changelog. It's rebuilt automatically when any of them change.
+- **Better placeholder people.** The free test engines and the screenshots now draw an illustrated person
+  in different settings (golden hour, a beach, a studio, a garden, a loft, a city at dusk, a yoga studio)
+  instead of grey shapes, and each engine gives its own take when you compare them.
 - **Photos are tagged automatically.** Once the free image AI is set up, its vision model looks at each
   approved photo and tags it: head-and-shoulders, waist-up or full-body, which way you face, smiling or
   neutral, indoors or outdoors. No more tagging by hand for learning. A tag you set yourself is never

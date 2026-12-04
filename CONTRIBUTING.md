@@ -35,6 +35,16 @@ npm run test:e2e       # browser tests: loupe keyboard and swipe, synchronized z
 npm run screenshots    # every screen at 390, 1440 and 2560 wide → docs/screenshots/
 ```
 
+The website (GitHub Pages) is built from `site/`, the screenshots and `CHANGELOG.md`:
+
+```bash
+node scripts/build-site.mjs    # → _site/ (open _site/index.html); published by .github/workflows/pages.yml
+node scripts/make-banner.cjs   # README banner and social preview, from scripts/banner.html
+```
+
+Placeholder people in tests and screenshots are drawn by `server/engines/stub-art.ts` (an illustration of a
+made-up person, never a real photo).
+
 Set `TEST_DATABASE_URL`, `E2E_DATABASE_URL` or `E2E_ADMIN_DATABASE_URL` if your Postgres differs.
 
 ## Building the Windows app
