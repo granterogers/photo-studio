@@ -10,7 +10,7 @@ test.beforeEach(async () => {
   await sql(`update studio.engine_configs set enabled = true where engine_id like 'web-%'`);
 });
 
-test('make it on ChatGPT: copy the prompt, bring the image back, and it's kept', async ({ page, context }) => {
+test('make it on ChatGPT: copy the prompt, bring the image back, and it is kept', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const photos = await seedPhotos(4);
   const { gallery, shots } = await seedGallery('Website — Spring', photos);
