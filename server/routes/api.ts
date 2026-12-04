@@ -210,6 +210,7 @@ export async function apiRoutes(app: FastifyInstance) {
       clientKey: b.clientKey,
       draft: !!b.draft,
       comparison: !!b.comparison,
+      replaces: typeof b.replaces === 'string' ? b.replaces : undefined,
     });
     return r;
   });
@@ -296,6 +297,8 @@ export async function apiRoutes(app: FastifyInstance) {
     candidate: await finished.rejectCandidate(params(req).id, finished.assertReasonList(body(req).reasons)),
   }));
   app.post('/api/candidates/:id/undo', async (req) => ({ candidate: await finished.undoDecision(params(req).id) }));
+  app.delete('/api/candidates/:id', async (req) => finished.deleteImage(params(req).id));
+  app.post('/api/candidates/:id/restore', async (req) => ({ candidate: await finished.restoreImage(params(req).id) }));
 
   // -------------------------------------------------------------------------------------- finished
   app.get('/api/finished', async (req) => ({ images: await finished.listFinished(query(req)) }));

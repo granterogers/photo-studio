@@ -1,11 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { REJECT_REASONS } from '../../../shared/constants';
 import { explainPrompt } from '../../../shared/promptParts';
-import { Button, Confirm, ErrorText, IconButton, Status, errMsg, useOnline, useToast } from '../components/ui';
-import { clientKey, get, money, post } from '../lib/api';
-import { usePending, type Photo } from '../lib/queries';
+import { Button, Confirm, ErrorText, IconButton, errMsg, useOnline, useToast } from '../components/ui';
+import { clientKey, del, get, money, post } from '../lib/api';
+import type { Photo } from '../lib/queries';
 import { capture } from '../lib/pointer';
 
 interface LoupeCandidate {
@@ -60,13 +59,11 @@ export function Loupe() {
   const toast = useToast();
   const online = useOnline();
   const detail = useQuery({ queryKey: ['candidate', candidateId], queryFn: () => get<Detail>(`/api/candidates/${candidateId}`) });
-  const pending = usePending();
   const [view, setView] = useState<View>({ s: 1, x: 0, y: 0 });
   const [details, setDetails] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tryAgain, setTryAgain] = useState<{ estimate: number; blocked?: string } | null>(null);
-  const [swipe, setSwipe] = useState(0);
   const oneToOne = useRef<() => void>(() => {});
 
   const d = detail.data;
@@ -78,63 +75,40 @@ export function Loupe() {
     setError(null);
   }, [candidateId]);
 
-  // Pending queue for ←/→: the current shot's pending versions first, then the rest in gallery order.
-  const queue = useMemo(() => {
-    const list = pending.data ?? [];
-    if (!c) return list;
-    return [...list.filter((p) => p.shot_id === c.shot_id), ...list.filter((p) => p.shot_id !== c.shot_id)];
-  }, [pending.data, c]);
-  const idx = queue.findIndex((p) => p.id === candidateId);
-  const nextId = (dir: 1 | -1) => {
-    if (!queue.length) return null;
-    // Read the id from the address bar, not this render: a quick second key press can arrive before
-    // React has re-rendered for the first one.
-    const current = window.location.pathname.split('/').pop() ?? candidateId;
-    const at = queue.findIndex((p) => p.id === current);
-    if (at === -1) return queue[0]?.id ?? null;
-    const n = queue[at + dir];
-    return n ? n.id : null;
-  };
-  const go = (id: string | null) => id && nav(`/review/${id}`, { replace: true });
-  const close = useCallback(() => (c ? nav(`/galleries/${c.gallery_id}/shots/${c.shot_id}`) : nav('/library')), [c, nav]);
+  const close = useCallback(() => (c ? nav(`/galleries/${c.gallery_id}/photos/${c.id}`) : nav('/library')), [c, nav]);
 
-  const refresh = () => qc.invalidateQueries({ predicate: (q) => ['candidate', 'pending', 'gallery', 'bootstrap', 'finished'].includes(String(q.queryKey[0])) });
+  const refresh = () => qc.invalidateQueries({ predicate: (q) => ['candidate', 'pending', 'gallery', 'galleries', 'bootstrap', 'finished'].includes(String(q.queryKey[0])) });
 
-  const decide = async (kind: 'approve' | 'reject', reasons: string[] = [], id = c?.id) => {
+  /** Delete: into the trash (Undo, or Settings → Trash for 30 days). */
+  const remove = async (id = c?.id) => {
     if (!id || busy) return;
-    setBusy(kind);
+    setBusy('delete');
     setError(null);
-    const after = queue.filter((p) => p.id !== id);
-    const next = after.find((p) => p.shot_id === c?.shot_id) ?? after[0];
     try {
-      if (kind === 'approve') await post(`/api/candidates/${id}/approve`);
-      else await post(`/api/candidates/${id}/reject`, { reasons });
+      await del(`/api/candidates/${id}`);
       await refresh();
       toast({
-        message: kind === 'approve' ? 'Approved. Copied to Approved images.' : reasons.length ? `Rejected: ${reasons.map((r) => REJECT_REASONS.find((x) => x.id === r)?.label.toLowerCase()).join(', ')}.` : 'Rejected.',
+        message: 'Deleted.',
         action: {
           label: 'Undo',
           run: async () => {
             try {
-              await post(`/api/candidates/${id}/undo`);
+              await post(`/api/candidates/${id}/restore`);
               await refresh();
-              nav(`/review/${id}`, { replace: true });
             } catch (e) {
               toast({ message: errMsg(e), kind: 'error' });
             }
           },
         },
       });
-      if (grid) {
-        // stay on the comparison; tiles update in place
-      } else if (next) nav(`/review/${next.id}`, { replace: true });
+      if (!grid && c) nav(`/galleries/${c.gallery_id}`, { replace: true });
     } catch (e) {
       setError(errMsg(e));
     }
     setBusy(null);
   };
 
-  const openTryAgain = async () => {
+  const openReplace = async () => {
     if (!c || busy) return;
     try {
       const r = await post<{ plans: { estimateUsd: number; errors: { message: string }[] }[] }>(`/api/shots/${c.shot_id}/plan`, { engineIds: [c.engine_id] });
@@ -144,7 +118,7 @@ export function Loupe() {
     }
   };
 
-  // Keyboard: A approve, T try again, R reject, 1–7 reasons, ←/→ pending, + - 0 zoom, 1:1 with "1".
+  // Keyboard: + - 0 zoom, 1:1 with Shift+1, I details, G engines, Delete deletes, Esc closes.
   // The handler is swapped in a layout effect (before paint) and the listener only ever calls the latest
   // one, so a key pressed the instant a new image appears can never act on the previous image.
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {});
@@ -155,22 +129,13 @@ export function Loupe() {
       const k = e.key;
       if (e.repeat) return;
       if (k === 'Escape') return details ? setDetails(false) : close();
-      if (k === 'ArrowRight') return go(nextId(1));
-      if (k === 'ArrowLeft') return go(nextId(-1));
       if (k === 'i') return setDetails((v) => !v);
       if (k === 'g' && d && d.siblings.length > 1) return setSearch(grid ? { view: 'single' } : {}, { replace: true });
       if (k === '+' || k === '=') return setView((v) => clamp({ ...v, s: v.s * 1.25 }));
       if (k === '-') return setView((v) => clamp({ ...v, s: v.s / 1.25 }));
       if (k === '0') return setView({ s: 1, x: 0, y: 0 });
       if (k === '1' && e.shiftKey) return oneToOne.current();
-      if (!c || c.status !== 'pending') return;
-      // Decide only on the image whose address is showing.
-      if (window.location.pathname.split('/').pop() !== c.id) return;
-      if (k === 'a' || k === 'A') return void decide('approve');
-      if (k === 'r' || k === 'R') return void decide('reject');
-      if (k === 't' || k === 'T') return void openTryAgain();
-      const n = Number(k);
-      if (n >= 1 && n <= REJECT_REASONS.length) return void decide('reject', [REJECT_REASONS[n - 1].id]);
+      if (k === 'Delete' && c && window.location.pathname.split('/').pop() === c.id) return void remove();
     };
   });
   useEffect(() => {
@@ -188,7 +153,6 @@ export function Loupe() {
       </div>
     );
 
-  const position = idx >= 0 ? `${idx + 1} of ${queue.length} to review` : queue.length ? `${queue.length} to review` : 'Nothing else to review';
   return (
     <div className="loupe" role="dialog" aria-modal="true" aria-label="Likeness loupe" data-candidate={c?.id ?? ''}>
       <div className="loupe-top">
@@ -196,10 +160,7 @@ export function Loupe() {
         <div className="crumb">
           {c ? (<><span className="muted">{c.gallery_name} / </span><strong>{c.shot_name}</strong><span className="muted"> · v{c.version}</span></>) : <span className="muted">Loading…</span>}
         </div>
-        <span className="small muted num hide-narrow" style={{ marginLeft: 'auto' }}>{position}</span>
-        <div className="btn-row" style={{ flexWrap: 'nowrap', marginLeft: idx >= 0 ? 0 : 'auto' }}>
-          <IconButton icon="left" label="Previous to review (←)" disabled={!nextId(-1)} onClick={() => go(nextId(-1))} />
-          <IconButton icon="right" label="Next to review (→)" disabled={!nextId(1)} onClick={() => go(nextId(1))} />
+        <div className="btn-row" style={{ flexWrap: 'nowrap', marginLeft: 'auto' }}>
           <IconButton icon="info" label="Details (I)" aria-pressed={details} onClick={() => setDetails(!details)} />
         </div>
       </div>
@@ -207,16 +168,13 @@ export function Loupe() {
       {!d || !c ? (
         <div className="loupe-stage" aria-busy="true"><div className="loupe-pane" /></div>
       ) : grid ? (
-        <CompareGrid d={d} onOpen={(id) => { nav(`/review/${id}?view=single`, { replace: true }); }} onDecide={(id, k) => decide(k, [], id)} busy={!!busy} />
+        <CompareGrid d={d} onOpen={(id) => { nav(`/review/${id}?view=single`, { replace: true }); }} onDelete={(id) => remove(id)} busy={!!busy} />
       ) : (
         <Stage
           c={c}
           view={view}
           setView={setView}
-          swipe={swipe}
-          setSwipe={setSwipe}
           oneToOne={oneToOne}
-          onSwipe={(dir) => c.status === 'pending' && decide(dir === 'right' ? 'approve' : 'reject')}
           details={details ? <DetailsPanel c={c} refs={refs} onClose={() => setDetails(false)} /> : null}
         />
       )}
@@ -244,42 +202,11 @@ export function Loupe() {
 
         {c && (
           <div className="loupe-actions">
-            <div style={{ display: 'grid', gap: 6, minWidth: 0 }}>
-              {c.status === 'pending' && !grid ? (
-                <>
-                  <span className="xs muted">Not quite you? One tap rejects with a reason.</span>
-                  <div className="chips" role="group" aria-label="Reject with a reason">
-                    {REJECT_REASONS.map((r, i) => (
-                      <button key={r.id} className="chip" disabled={!!busy} onClick={() => decide('reject', [r.id])} title={`Reject: ${r.label} (${i + 1})`}>
-                        {r.label}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              ) : c.status !== 'pending' ? (
-                <span className="small">
-                  <Status kind={c.status} /> {c.status === 'rejected' && c.reject_reasons.length > 0 && <span className="muted">· {c.reject_reasons.map((r) => REJECT_REASONS.find((x) => x.id === r)?.label).join(', ')}</span>}
-                  {c.finished_filename && <span className="muted"> · {c.finished_filename}</span>}
-                </span>
-              ) : <span />}
-              {error && <ErrorText>{error}</ErrorText>}
-            </div>
+            <div style={{ display: 'grid', gap: 6, minWidth: 0 }}>{error && <ErrorText>{error}</ErrorText>}</div>
             {!grid && (
               <div className="loupe-decide">
-                {c.status === 'pending' ? (
-                  <>
-                    <Button size="large" variant="reject" icon="close" busy={busy === 'reject'} disabled={!!busy} onClick={() => decide('reject')} kbd="R">Reject</Button>
-                    <Button size="large" icon="retry" disabled={!!busy || !online} onClick={openTryAgain} kbd="T">Try again</Button>
-                    <Button size="large" variant="approve" icon="check" busy={busy === 'approve'} disabled={!!busy} onClick={() => decide('approve')} kbd="A">Approve</Button>
-                  </>
-                ) : (
-                  <>
-                    <Button size="large" icon="undo" onClick={async () => {
-                      try { await post(`/api/candidates/${c.id}/undo`); await refresh(); } catch (e) { setError(errMsg(e)); }
-                    }}>Undo decision</Button>
-                    {nextId(1) && <Button size="large" variant="review" onClick={() => go(nextId(1))}>Next to review</Button>}
-                  </>
-                )}
+                <Button size="large" icon="retry" disabled={!!busy || !online} onClick={openReplace}>Replace</Button>
+                <Button size="large" variant="reject" icon="trash" busy={busy === 'delete'} disabled={!!busy} onClick={() => remove()}>Delete</Button>
               </div>
             )}
           </div>
@@ -288,18 +215,18 @@ export function Loupe() {
 
       {tryAgain && c && (
         <Confirm
-          title="Try again with the same settings?"
-          confirmLabel="Make another version"
+          title="Replace this photo?"
+          confirmLabel="Make a new one"
           cost={tryAgain.estimate}
           onClose={() => setTryAgain(null)}
           onConfirm={async () => {
             if (tryAgain.blocked) throw new Error(tryAgain.blocked);
-            await post(`/api/shots/${c.shot_id}/generate`, { engineIds: [c.engine_id], clientKey: clientKey() });
+            await post(`/api/shots/${c.shot_id}/generate`, { engineIds: [c.engine_id], clientKey: clientKey(), replaces: c.id });
             await refresh();
-            toast({ message: `Making another version with ${c.engine_label}.` });
+            toast({ message: `Making a new one with ${c.engine_label}. It takes this one's place when it's ready.` });
           }}
         >
-          <p className="muted">Sends the shot to {c.engine_label} again with the same photos and prompts. This version stays as it is until you decide.</p>
+          <p className="muted">Sends the shot to {c.engine_label} again with the same photos and prompt. This one stays until the new one is ready, then goes to the trash.</p>
           {tryAgain.blocked && <ErrorText>{tryAgain.blocked}</ErrorText>}
         </Confirm>
       )}
@@ -329,15 +256,12 @@ function useSize(ref: React.RefObject<HTMLElement | null>) {
 const fit = (pane: { w: number; h: number }, img: { w: number; h: number }) => (img.w && img.h && pane.w ? Math.min((pane.w - 24) / img.w, (pane.h - 24) / img.h) : 0);
 
 function Stage({
-  c, view, setView, swipe, setSwipe, oneToOne, onSwipe, details,
+  c, view, setView, oneToOne, details,
 }: {
   c: LoupeCandidate;
   view: View;
   setView: React.Dispatch<React.SetStateAction<View>>;
-  swipe: number;
-  setSwipe: (n: number) => void;
   oneToOne: React.MutableRefObject<() => void>;
-  onSwipe: (dir: 'left' | 'right') => void;
   details: React.ReactNode;
 }) {
   const stage = useRef<HTMLDivElement>(null);
@@ -396,20 +320,14 @@ function Stage({
         setView((v) => clamp({ ...v, s }));
       } else if (view.s > 1) {
         setView((v) => ({ ...v, x: g.ox + dx, y: g.oy + dy }));
-      } else if (g.touch && Math.abs(dx) > Math.abs(dy)) {
-        setSwipe(dx);
       }
     },
     onPointerUp: (e: React.PointerEvent) => {
       pointers.current.delete(e.pointerId);
-      const g = gesture.current;
-      if (g && !g.pinch && g.touch && view.s === 1 && Math.abs(swipe) > 90) onSwipe(swipe > 0 ? 'right' : 'left');
-      setSwipe(0);
       if (!pointers.current.size) gesture.current = null;
     },
     onPointerCancel: (e: React.PointerEvent) => {
       pointers.current.delete(e.pointerId);
-      setSwipe(0);
       gesture.current = null;
     },
     onDoubleClick: () => setView((v) => (v.s > 1 ? { s: 1, x: 0, y: 0 } : { s: 2.5, x: 0, y: 0 })),
@@ -424,9 +342,7 @@ function Stage({
   return (
     <div className="loupe-stage" ref={stage}>
       <div className="loupe-pane" ref={paneRef} {...handlers} aria-label={`Generated image by ${c.engine_label}`} role="img">
-        <img src={c.url} alt="" style={imgStyle(base, cand, swipe * 0.6)} draggable={false} />
-        {swipe > 40 && <div className="swipe-hint right">Approve</div>}
-        {swipe < -40 && <div className="swipe-hint left">Reject</div>}
+        <img src={c.url} alt="" style={imgStyle(base, cand)} draggable={false} />
         <div className="loupe-label">Generated<span className="muted">{c.engine_label} · {c.model_id} · {money(c.cost_usd)}</span></div>
       </div>
       {details}
@@ -434,7 +350,7 @@ function Stage({
   );
 }
 
-function CompareGrid({ d, onOpen, onDecide, busy }: { d: Detail; onOpen: (id: string) => void; onDecide: (id: string, k: 'approve' | 'reject') => void; busy: boolean }) {
+function CompareGrid({ d, onOpen, onDelete, busy }: { d: Detail; onOpen: (id: string) => void; onDelete: (id: string) => void; busy: boolean }) {
   return (
     <div className="compare-grid" style={{ minHeight: 0 }}>
       {d.siblings.map((s) => (
@@ -448,14 +364,7 @@ function CompareGrid({ d, onOpen, onDecide, busy }: { d: Detail; onOpen: (id: st
           </div>
           <div className="tile-meta">
             <span className="xs muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.model_id} · v{s.version}</span>
-            {s.status === 'pending' ? (
-              <div className="btn-row" style={{ flexWrap: 'nowrap' }}>
-                <Button size="small" variant="quiet" disabled={busy} onClick={() => onDecide(s.id, 'reject')}>Reject</Button>
-                <Button size="small" disabled={busy} onClick={() => onDecide(s.id, 'approve')}>Approve</Button>
-              </div>
-            ) : (
-              <Status kind={s.status} />
-            )}
+            <Button size="small" variant="quiet" icon="trash" disabled={busy} onClick={() => onDelete(s.id)}>Delete</Button>
           </div>
         </div>
       ))}
@@ -513,7 +422,7 @@ function DetailsPanel({ c, refs, onClose }: { c: LoupeCandidate; refs: Photo[]; 
             <div className="prompt-block">{c.final_prompt}</div>
           </details>
         </div>
-        <div className="xs muted">Shortcuts: A approve · R reject · 1–7 reject with a reason · T try again · ← → move · + − 0 zoom · Shift+1 actual size · G engines · I details</div>
+        <div className="xs muted">Shortcuts: + − 0 zoom · Shift+1 actual size · G engines · I details · Delete deletes · Esc closes</div>
       </div>
     </aside>
   );

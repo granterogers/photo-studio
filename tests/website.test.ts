@@ -62,7 +62,7 @@ describe('making an image on a website with your own account', () => {
     const r = await handBack(job.id, image);
     expect(r.statusCode).toBe(200);
     const c = (await db().query('select * from studio.candidates where job_id = $1', [job.id])).rows[0];
-    expect(c).toMatchObject({ version: 1, status: 'pending', cost_usd: 0, engine_id: 'web-chatgpt', mime: 'image/png' });
+    expect(c).toMatchObject({ version: 1, status: 'approved', cost_usd: 0, engine_id: 'web-chatgpt', mime: 'image/png' });
     expect(c.final_prompt).toBe(job.handoff.prompt);
     expect(Buffer.compare(await blobs().get('candidates', c.blob_key), image)).toBe(0); // exactly as made
     expect((await db().query(`select status from studio.jobs where id = $1`, [job.id])).rows[0].status).toBe('done');

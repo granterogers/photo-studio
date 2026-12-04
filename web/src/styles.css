@@ -324,7 +324,7 @@ h1, h2, h3, p { margin: 0; }
 .picker button:disabled { opacity: 0.35; cursor: not-allowed; }
 
 /* ---------------------------------------------------------------- dialogs, sheets, toasts */
-.overlay { position: fixed; inset: 0; background: var(--overlay); display: grid; place-items: center; z-index: 50; padding: 24px; animation: fade var(--d-panel) var(--ease); }
+.overlay { position: fixed; inset: 0; background: var(--overlay); display: grid; place-items: center; z-index: 70; padding: 24px; animation: fade var(--d-panel) var(--ease); }
 @keyframes fade { from { opacity: 0; } }
 .dialog { background: var(--panel); border-radius: var(--r-dialog); box-shadow: var(--shadow); width: min(720px, 100%); max-height: calc(100vh - 48px); overflow: auto; display: grid; grid-template-rows: auto 1fr auto; }
 .dialog.small { width: min(480px, 100%); }
@@ -528,7 +528,7 @@ h1, h2, h3, p { margin: 0; }
   .viewer-stage img { inset: 8px 0; width: 100%; height: calc(100% - 16px); }
   .viewer-nav { width: 40px; height: 56px; }
   .viewer-bottom .btn-row { width: 100%; }
-  .viewer-bottom .viewer-decide { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .viewer-bottom .viewer-decide { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
   .viewer-decide .btn { justify-content: center; padding-inline: 8px; }
   .viewer-decide kbd { display: none; }
 }

@@ -63,12 +63,13 @@ test('paste a prompt, get a gallery of photos, and browse them', async ({ page }
   await viewer.getByRole('button', { name: 'Previous photo' }).click();
   await page.keyboard.press('ArrowLeft');
   await expect(viewer).toContainText('texture-water');
-  // Decide right here: Reject, Try again or Approve (no comparison screen needed).
-  await expect(viewer.getByRole('button', { name: /^Reject/ })).toBeVisible();
-  await expect(viewer.getByRole('button', { name: /^Try again/ })).toBeVisible();
+  // Every image is kept: just Replace or Delete, right here (nothing to approve, no comparison screen).
+  await expect(viewer.getByRole('button', { name: 'Replace' })).toBeVisible();
   await expect(viewer).not.toContainText('Compare with');
-  await viewer.getByRole('button', { name: /^Approve/ }).click();
-  await expect(page.getByText(/Approved “.*”\. Copied to Approved images\./)).toBeVisible();
+  await expect(viewer.getByRole('button', { name: /^(Approve|Reject)/ })).toHaveCount(0);
+  await viewer.getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByText(/Deleted “.*”\./)).toBeVisible();
+  await expect(viewer).toContainText('of 7');
   await page.keyboard.press('Escape');
   await expect(viewer).toBeHidden();
 });

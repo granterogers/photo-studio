@@ -53,7 +53,6 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
   const n = (st: string) => shots.filter((s) => s.status === st).length;
   const photos = viewerPhotos(shots);
   const making = shots.filter((s) => s.jobs.some((j) => ['queued', 'sending', 'generating'].includes(j.status))).length;
-  const pendingCands = shots.flatMap((s) => s.candidates.filter((c) => c.status === 'pending'));
   // Photos with nothing made yet (or whose last try didn't work), and nothing on the way.
   const toMake = shots.filter((s) => (s.status === 'missing' || s.status === 'failed') && !s.jobs.some((j) => ['queued', 'sending', 'generating', 'waiting'].includes(j.status))).length;
   const makeMissing = async () => {
@@ -91,8 +90,7 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
             )}
             <div className="summary">
               <span className="small muted num">{shots.length} photo{shots.length === 1 ? '' : 's'}</span>
-              {n('approved') > 0 && <Status kind="approved">{n('approved')} approved</Status>}
-              {pendingCands.length > 0 && <Status kind="pending">{pendingCands.length} to review</Status>}
+              {n('approved') > 0 && <Status kind="approved">{n('approved')} made</Status>}
               {making > 0 && <Status kind="generating">{making} being made</Status>}
               {n('waiting') > 0 && <Status kind="waiting">{n('waiting')} waiting for you</Status>}
               {n('failed') > 0 && <Status kind="failed">{n('failed')} didn't work</Status>}
@@ -100,23 +98,16 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
             </div>
           </div>
           <div className="btn-row">
-            {pendingCands.length > 0 ? (
-              <Button variant="review" icon="check" onClick={() => nav(`/review/${pendingCands[0].id}`)}>
-                Review {pendingCands.length} new image{pendingCands.length === 1 ? '' : 's'}
-              </Button>
-            ) : toMake > 0 ? (
-              <Button variant="primary" icon="image" onClick={makeMissing}>Make {toMake} missing photo{toMake === 1 ? '' : 's'}</Button>
-            ) : null}
+            {toMake > 0 && <Button variant="primary" icon="image" onClick={makeMissing}>Make {toMake} missing photo{toMake === 1 ? '' : 's'}</Button>}
             {photos.length > 0 && (
-              <Button variant={pendingCands.length || toMake ? 'default' : 'primary'} icon="image" onClick={() => nav(`/galleries/${gallery.id}/photos/${photos[0].id}`)}>
+              <Button variant={toMake ? 'default' : 'primary'} icon="image" onClick={() => nav(`/galleries/${gallery.id}/photos/${photos[0].id}`)}>
                 View photos
               </Button>
             )}
             <MoreMenu
               items={[
-                ...(pendingCands.length && toMake ? [{ label: `Make ${toMake} missing photo${toMake === 1 ? '' : 's'}`, onClick: makeMissing }] : []),
                 { label: 'Add a photo to this gallery', onClick: addShot },
-                { label: 'Download the approved images', onClick: () => downloadTicket({ kind: 'gallery', galleryId: gallery.id }).catch((e) => toast({ message: errMsg(e), kind: 'error' })), disabled: !n('approved') },
+                { label: 'Download all its images', onClick: () => downloadTicket({ kind: 'gallery', galleryId: gallery.id }).catch((e) => toast({ message: errMsg(e), kind: 'error' })), disabled: !n('approved') },
                 { label: 'Rename gallery', onClick: () => setRenaming(true) },
                 { label: 'Remove gallery', onClick: () => setRemoving(true), danger: true },
               ]}
@@ -150,7 +141,6 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
                 s={s}
                 selected={s.id === shotId}
                 onView={(cid) => nav(`/galleries/${gallery.id}/photos/${cid}`)}
-                onReview={(cid) => nav(`/review/${cid}`)}
                 onSelect={() => nav(s.id === shotId ? `/galleries/${gallery.id}` : `/galleries/${gallery.id}/shots/${s.id}`)}
               />
             ))}
@@ -212,13 +202,13 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
           }}
         >
           <p className="muted">
-            The gallery, its shots and all their versions move to the trash for 30 days, then the unapproved versions are deleted permanently. Queued requests are cancelled; anything already being made still finishes.
+            The gallery, its shots and all their versions move to the trash for 30 days. Queued requests are cancelled; anything already being made still finishes.
           </p>
-          <p>Finished images from this gallery ({gallery.finished_count ?? shots.filter((s) => s.status === 'approved').length} approved) stay in the finished library.</p>
+          <p>Its images ({gallery.finished_count ?? shots.filter((s) => s.status === 'approved').length}) stay in All images unless you choose otherwise.</p>
           <label className="toggle">
             <input type="checkbox" checked={deleteFinished} onChange={(e) => setDeleteFinished(e.target.checked)} />
             <span className="track" />
-            <span>Also move its finished images to the trash</span>
+            <span>Also move its images to the trash</span>
           </label>
         </Confirm>
       )}
@@ -292,36 +282,37 @@ function AddShot({ galleryId, tile }: { galleryId: string; tile?: boolean }) {
   return <Button variant="primary" icon="plus" busy={busy} onClick={add}>Add a photo</Button>;
 }
 
+/** The shot's current image: its newest version (Replace makes a newer one). */
 export function heroCandidate(s: Shot) {
-  return s.candidates.find((c) => c.status === 'approved') ?? s.candidates.find((c) => c.status === 'pending') ?? s.candidates[0] ?? null;
+  const live = s.candidates.filter((c) => c.status !== 'rejected').sort((a, b) => b.version - a.version);
+  return live[0] ?? null;
 }
 
 /** Every tile shares one frame so rows line up; landscape and square shots sit inside it, uncropped. */
 const TILE_RATIO = 4 / 5;
 
-function ShotTile({ s, selected, onSelect, onView, onReview }: { s: Shot; selected: boolean; onSelect: () => void; onView: (candidateId: string) => void; onReview: (candidateId: string) => void }) {
+function ShotTile({ s, selected, onSelect, onView }: { s: Shot; selected: boolean; onSelect: () => void; onView: (candidateId: string) => void }) {
   const engines = useEngines();
   const label = (id: string) => engines.data?.find((e) => e.id === id)?.label ?? id;
   const hero = heroCandidate(s);
-  const pending = s.candidates.find((c) => c.status === 'pending');
   const inflight = s.jobs.filter((j) => ['queued', 'sending', 'generating'].includes(j.status));
   const failed = s.jobs.find((j) => j.status === 'failed');
   const unknown = s.jobs.find((j) => j.status === 'unknown');
   const waiting = s.jobs.find((j) => j.status === 'waiting');
   const kind = inflight.length ? 'generating' : waiting ? 'waiting' : s.status;
-  // One click does the obvious thing: review a new image, look at a finished one, or describe an empty one.
-  const open = () => (pending ? onReview(pending.id) : hero && !waiting ? onView(hero.id) : onSelect());
+  // One click does the obvious thing: look at the image, or describe an empty one.
+  const open = () => (hero && !waiting ? onView(hero.id) : onSelect());
   return (
     <div className={`tile shot-tile ${kind}`}>
       <button
         className={`tile-img ${selected ? 'selected' : ''}`}
         onClick={open}
         aria-pressed={selected}
-        aria-label={pending ? `Review ${s.name}` : hero ? `View ${s.name}` : `${s.name}: ${s.status}`}
+        aria-label={hero ? `View ${s.name}` : `${s.name}: ${s.status}`}
         title={hero ? `Version ${hero.version} · ${label(hero.engine_id)}` : undefined}
       >
         <ImgBox src={hero?.url} alt="" ratio={TILE_RATIO} fit="contain">
-          <Status kind={kind} onImage />
+          {kind !== 'approved' && kind !== 'pending' && <Status kind={kind} onImage />}
           {!hero && !inflight.length && !waiting && (
             <div className="placeholder">
               <span>{s.kind === 'no_person' ? 'No person in this one' : ''}</span>
@@ -336,7 +327,6 @@ function ShotTile({ s, selected, onSelect, onView, onReview }: { s: Shot; select
               <div className="progress-line indeterminate"><i /></div>
             </>
           )}
-          {pending && <span className="tile-cta">Review</span>}
         </ImgBox>
       </button>
       <div className="tile-meta">

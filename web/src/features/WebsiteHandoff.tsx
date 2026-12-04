@@ -45,7 +45,7 @@ export function WebsiteHandoff({ job, galleryId }: { job: Job; galleryId: string
 
   const done = async () => {
     await inv(['gallery', galleryId], ['bootstrap']);
-    toast({ message: `Added the image from ${name} as a new version. Review it as usual.` });
+    toast({ message: `Added the image from ${name} to the gallery.` });
   };
   const take = async (file: Blob | null | undefined) => {
     if (!file) return;

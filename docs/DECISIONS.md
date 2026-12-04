@@ -287,3 +287,13 @@ earlier decision was reversed, the entry says so.
     manual tag always wins. It runs before learning, never while this PC is making an image, and after a
     failure waits half an hour before trying again. A photo is marked done even when the answer was
     unclear, so it's never asked again in a loop. Without the free AI, tags stay manual.
+60. **Every generated image is kept; there's no approve or reject (replaces the review step in "Review
+    and library").** Images were already stored, so asking for a decision on each one was a step with no
+    payoff. A finished image now goes straight into the gallery and All images (`keepImage` right after
+    `storeCandidate`; images still waiting from before are kept when the worker starts, by `keepAll`).
+    **Replace** sends the shot again with the same engine, photos and prompt and records
+    `jobs.replaces_candidate_id`; once the new image is stored the old one goes to the trash, unless it's
+    published on the website, in which case it stays. **Delete** moves the version and its finished copy
+    to the trash for 30 days, with Undo. Rejected versions from before stay hidden. The scorecard shows
+    images made and average cost instead of approval rates. Dialogs now sit above the photo viewer and
+    zoom view (they sat underneath, so the Replace question couldn't be answered there).

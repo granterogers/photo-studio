@@ -66,6 +66,55 @@ export async function approveCandidate(candidateId: string) {
   });
 }
 
+/**
+ * Every image made is kept: copied (verified) into the finished library as it arrives. Kept as a
+ * separate step so a failed copy never loses the image; anything left uncopied is kept at the next start.
+ */
+export async function keepImage(candidateId: string) {
+  try {
+    return await approveCandidate(candidateId);
+  } catch {
+    return null; // stays in the gallery; keepAll() tries again at the next start
+  }
+}
+
+/** Keeps every image still waiting from before there was no review step (and any whose copy failed). */
+export async function keepAll() {
+  const rows = await many(db(), `select id from studio.candidates where status = 'pending' and deleted_at is null order by created_at`);
+  let kept = 0;
+  for (const r of rows) if (await keepImage(r.id)) kept++;
+  return kept;
+}
+
+/**
+ * Delete: the image leaves the gallery and the finished library, into the trash for 30 days (restorable).
+ * A published one is unpublished first; with keepPublished (Replace) a published one is left alone.
+ */
+export async function deleteImage(candidateId: string, o: { keepPublished?: boolean } = {}) {
+  const c = await maybe(db(), 'select * from studio.candidates where id = $1 and deleted_at is null', [candidateId]);
+  if (!c) throw notFound('That image is already deleted.');
+  const fin = await maybe(db(), 'select * from studio.finished_images where candidate_id = $1 and deleted_at is null', [candidateId]);
+  if (fin?.published_at) {
+    if (o.keepPublished) return { deleted: false };
+    await unpublish(fin.id);
+  }
+  await tx(async (q) => {
+    if (fin) await q.query('update studio.finished_images set deleted_at = now() where id = $1', [fin.id]);
+    await q.query('update studio.candidates set deleted_at = now() where id = $1', [candidateId]);
+  });
+  return { deleted: true };
+}
+
+/** Undo a delete (from the trash, within 30 days). */
+export async function restoreImage(candidateId: string) {
+  const c = await maybe(db(), 'select * from studio.candidates where id = $1 and purged_at is null', [candidateId]);
+  if (!c) throw notFound('That image has been removed for good.');
+  return tx(async (q) => {
+    await q.query('update studio.finished_images set deleted_at = null where candidate_id = $1 and purged_at is null', [candidateId]);
+    return one(q, 'update studio.candidates set deleted_at = null where id = $1 returning *', [candidateId]);
+  });
+}
+
 export async function rejectCandidate(candidateId: string, reasons: string[]) {
   const known = new Set(REJECT_REASONS.map((r) => r.id as string));
   const clean = [...new Set(reasons ?? [])].filter((r) => known.has(r));

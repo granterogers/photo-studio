@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.png" alt="Photo Studio: realistic photos of you, made with the image engines you choose, approved by you, kept on your PC" width="100%">
+  <img src="docs/assets/banner.png" alt="Photo Studio: realistic photos of you, made with the image engines you choose, kept on your PC" width="100%">
 </p>
 
 <p align="center">
@@ -31,8 +31,8 @@
 ## Why Photo Studio
 
 - **Likeness first.** Your real photos are the only evidence of what you look like. Every generation
-  is sent with the photos you pick, and nothing is approved automatically: you judge every image against
-  your own photos on the **review screen**.
+  is sent with the photos you pick. Every image it makes is kept; open one, zoom in to 100%, and
+  **Replace** or **Delete** any you don't like.
 - **It learns your face and body, free.** On a PC with a 16 GB NVIDIA graphics card, Photo Studio learns
   a personal model from your approved photos and makes images on your own PC: no charge per image, and
   no photos leave the PC. A written face-and-body profile keeps build and height right with every engine.
@@ -43,10 +43,10 @@
   you press Generate.
 - **No silent spending.** Every paid button shows the estimated cost first, a monthly cap is enforced, and
   a request is never resent without you asking.
-- **Nothing is ever overwritten.** Originals and approved images are kept byte for byte, with checksums.
+- **Nothing is ever overwritten.** Originals and generated images are kept byte for byte, with checksums.
 
 <p align="center">
-  <img src="docs/screenshots/11-loupe-1440.png" alt="The review screen: one large generated image with Reject, Try again and Approve" width="49%">
+  <img src="docs/screenshots/11-loupe-1440.png" alt="The zoom view: one large generated image with Replace and Delete" width="49%">
   <img src="docs/screenshots/13-loupe-comparison-1440.png" alt="The same shot from three engines side by side" width="49%">
 </p>
 <p align="center"><sub>Screenshots use generated placeholder portraits, never real photos.</sub></p>
@@ -62,9 +62,9 @@
 | **Three kinds of shot** | *New scene* (you, somewhere new), *Edit a real photo* (change part of a real photo; the rest is copied back pixel for pixel and verified) and *No person* (backgrounds, details). |
 | **Choose photos for me** | Each shot gets reference photos matched to its framing (head and shoulders, waist up, full body) and covering different angles, within the engine's limit. |
 | **Compare engines** | Send one shot to two to five engines at once, with the total estimate shown first. |
-| **Review** | Review each result next to your own photo at matched face scale, with synchronized zoom, flip to compare, keyboard shortcuts, and reject reasons (face shape, hairline, beard, age, expression, skin, overall likeness). |
-| **Approved images** | Approved images, byte-identical to what the engine made. Download one, a gallery or everything as ZIP, or copy a link. |
-| **Spending** | Estimates before every request, real costs after, a monthly cap, and a per-engine scorecard of approval rates and reject reasons. |
+| **Replace or delete** | Every image is kept automatically. Open one to zoom in to 100%; **Replace** makes a new version that takes its place, **Delete** puts it in the trash for 30 days (with Undo). |
+| **All images** | Every image made, byte-identical to what the engine made. Download one, a gallery or everything as ZIP, or copy a link. |
+| **Spending** | Estimates before every request, real costs after, a monthly cap, and a per-engine scorecard of images made and average cost. |
 | **Back up and restore** | One-click workspace export; restore it on any PC from the tray icon. |
 
 <details>
@@ -74,7 +74,7 @@
 | | |
 | --- | --- |
 | ![Gallery](docs/screenshots/07-gallery-1440.png) Gallery | ![Shot editor](docs/screenshots/08-shot-editor-1440.png) Shot editor |
-| ![My photos](docs/screenshots/05-library-1440.png) My photos | ![Approved images](docs/screenshots/15-finished-panel-1440.png) Approved images |
+| ![My photos](docs/screenshots/05-library-1440.png) My photos | ![All images](docs/screenshots/15-finished-panel-1440.png) All images |
 | ![New gallery](docs/screenshots/04-new-gallery-1440.png) New gallery | ![Compare engines](docs/screenshots/09-compare-dialog-1440.png) Compare engines |
 | ![Engines](docs/screenshots/20-settings-engines-1440.png) Settings (a pop-up over your page) → Engines | ![Spending](docs/screenshots/19-settings-spending-1440.png) Settings → Spending |
 | ![Updates](docs/screenshots/20d-settings-update-ready-1440.png) Settings → Updates: a new version is ready | ![Settings over a gallery](docs/screenshots/20b-settings-over-gallery-1440.png) Settings over a gallery |
@@ -161,7 +161,7 @@ flowchart LR
     direction LR
     B["Photo Studio window<br/>(or a browser at localhost:8080)"] <--> S["Photo Studio<br/>server"]
     S <--> DB[("Database<br/>prompts, history,<br/>encrypted keys")]
-    S <--> F[("Image folders<br/>originals, results,<br/>approved")]
+    S <--> F[("Image folders<br/>originals, results,<br/>finished")]
     W["Generation<br/>worker"] <--> DB
     W <--> F
   end
@@ -177,8 +177,8 @@ flowchart LR
    and any engine-specific wording, and shows you exactly which photos go and what it will cost.
 3. **The engine generates.** The photos and the prompt go to that one engine, which returns new images.
    Photo Studio keeps them byte for byte; it never re-encodes or "enhances" them.
-4. **You decide.** On the review screen you compare each result with your real photo and approve or
-   reject it, with a reason. Only approved images reach the finished library.
+4. **It's kept.** Each image goes straight into the gallery and All images. Don't like one? **Replace** it
+   (a new version takes its place) or **Delete** it (the trash keeps it for 30 days).
 
 > **How the likeness works, honestly.** Photo Studio doesn't train a model on your face. Each request
 > carries your selected real photos, and today's best engines use them to reproduce you in the new scene.
@@ -220,7 +220,7 @@ waits:
    the image → **Use this image in Photo Studio**) and it arrives by itself. Anywhere else, right-click the
    image → **Copy image** and press Ctrl+V in Photo Studio, or drop the saved file on the box.
 
-It becomes the shot's next version at $0, for review like any other. Photo Studio never controls the
+It becomes the shot's next version at $0, kept like any other. Photo Studio never controls the
 website: you do the clicking, as their terms expect, so your account is never at risk from automation.
 Google may refuse to sign in inside the website window; use **Open in my browser** if it does.
 
@@ -239,7 +239,7 @@ What makes the difference between "a photo of you" and AI slop, and how Photo St
   and no heavy retouching or stock poses. Style suggestions (warm daylight, Mediterranean olive and stone,
   cool coastal daylight, documentary monochrome) swap in cleanly.
 - **Compare engines** for the shots that matter: engines differ most on likeness, and the scorecard in
-  Settings → Spending shows which one you approve most often.
+  Settings → Spending shows what each one has made and its average cost.
 - **Every shot looks different.** Images that share the same warm light, the same half-smile and the same
   shirt give themselves away as AI. Each shot gets its own look: light (overcast, hard midday sun, window
   light, dusk...), camera (a friend's phone, a candid 35 mm, film...), colour, expression and clothes,
@@ -247,8 +247,8 @@ What makes the difference between "a photo of you" and AI slop, and how Photo St
   **Shuffle the look** on a shot for another. Your shot prompt wins where they disagree. Every prompt
   also asks for the cues AI images miss: unflattering real light, pores and marks, stray hairs, creases,
   imperfect focus and noise.
-- **Judge at 100%.** The review screen's synchronized zoom puts eyes, teeth, hands and skin next to your real photo,
-  where AI tells usually show. Reject reasons build a record of what goes wrong with each engine.
+- **Judge at 100%.** Open any image and zoom in on eyes, teeth, hands and skin, where AI tells
+  usually show. Replace the ones that miss.
 
 ## Your photos stay yours
 
@@ -297,7 +297,7 @@ single file moves it here.
 | --- | --- |
 | `library\originals` | Your uploaded photos, exactly as uploaded. Never changed. |
 | `library\candidates` | Every generated image, exactly as the engine made it. |
-| `library\finished` | Approved images, byte-identical copies, checksum-verified. |
+| `library\finished` | Every kept image, byte-identical copies, checksum-verified. |
 | `library\working` | Thumbnails, previews and JPEG copies of HEIC photos. |
 | `database` | Galleries, prompts, history, settings and encrypted API keys. |
 | `settings.json` | The app's own keys, encrypted by Windows for your account only. |
@@ -308,7 +308,7 @@ single file moves it here.
 
 - **Download**: one image, a gallery or everything as ZIP files (not recompressed; files are identical).
 - **Export workspace** (Settings → Storage & backup): one ZIP with the database, every original photo and
-  every approved image (optionally every generated image too). Keep recent exports somewhere safe, such as
+  every image (optionally every earlier version you replaced or deleted too). Keep recent exports somewhere safe, such as
   OneDrive or an external drive. API keys are never included.
 - **Restore or move to a new PC**: start Photo Studio there, then right-click the tray icon → **Restore
   from an export…**. Every file is checked against its checksum, and anything that was still generating
@@ -358,7 +358,7 @@ recovers from a previous crash on its own.
 <summary><b>Can I use it from my phone?</b></summary>
 
 Not at the moment: Photo Studio only answers on the PC it runs on, which is what keeps it private without a
-sign-in. The layout does work at phone sizes, including swipe to approve or reject on the review screen.
+sign-in. The layout does work at phone sizes, including Replace and Delete in the photo viewer.
 </details>
 
 <details>
@@ -385,7 +385,7 @@ as settled**.
 - [x] **Automatic reference choice** by framing and angle (1.2.0).
 - [ ] **Personal model on Edit a real photo** shots, and with reference photos as well.
 - [ ] **Realism tuning per engine**: tested prompt additions, OpenAI's input-fidelity option, and a
-      likeness check that flags results that drift from your face before you review them.
+      likeness check that flags results that drift from your face.
 
 ## Development
 

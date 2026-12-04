@@ -5,7 +5,7 @@ import { APP_VERSION } from '../../../shared/constants';
 import { Button, Icon, IconButton, errMsg, useOnline, useToast } from '../components/ui';
 import { get, money, post } from '../lib/api';
 import { reloadWhenUpdated } from '../lib/updates';
-import { useBootstrap, useGalleries, useInvalidate, usePending, usePeople, useUpdates } from '../lib/queries';
+import { useBootstrap, useGalleries, useInvalidate, usePeople, useUpdates } from '../lib/queries';
 import { FinishedPage } from './Finished';
 import { GalleryPage } from './Gallery';
 import { LibraryPage } from './Library';
@@ -241,9 +241,6 @@ function Rail({ open, onNewGallery }: { open: boolean; onNewGallery: () => void 
   const boot = useBootstrap();
   const galleries = useGalleries();
   const b = boot.data;
-  const pending = usePending();
-  const firstPending = pending.data?.[0];
-  const toReview = pending.data?.length ?? 0;
   const toCheck = b?.photos.awaiting ?? 0;
   const people = usePeople();
   const others = (people.data ?? []).filter((p) => !p.is_self);
@@ -252,12 +249,6 @@ function Rail({ open, onNewGallery }: { open: boolean; onNewGallery: () => void 
     <nav className={`rail ${open ? 'open' : ''}`} aria-label="Workspace">
       <div className="rail-section">
         <Button variant="primary" icon="plus" className="rail-new" onClick={onNewGallery}>New gallery</Button>
-        {firstPending && (
-          <NavLink to={`/review/${firstPending.id}`} className="rail-link rail-todo">
-            <span className="rail-label"><Icon name="check" size={16} /> Review new images</span>
-            <Badge n={toReview} kind="todo" label={`${toReview} to review`} />
-          </NavLink>
-        )}
       </div>
       <div className="rail-section">
         <NavLink to={toCheck > 0 ? '/library?check=1' : '/library'} className="rail-link" end>
@@ -267,23 +258,22 @@ function Rail({ open, onNewGallery }: { open: boolean; onNewGallery: () => void 
         {me && <PersonLink p={me} label="My likeness" />}
         {others.map((p) => <PersonLink key={p.id} p={p} label={p.name} />)}
         <NavLink to="/finished" className="rail-link">
-          <span className="rail-label"><Icon name="star" size={16} /> Approved images</span>
-          <Badge n={b?.finishedCount ?? 0} kind={(b?.finishedCount ?? 0) > 0 ? 'done' : 'count'} label={`${b?.finishedCount ?? 0} approved images`} />
+          <span className="rail-label"><Icon name="star" size={16} /> All images</span>
+          <Badge n={b?.finishedCount ?? 0} kind={(b?.finishedCount ?? 0) > 0 ? 'done' : 'count'} label={`${b?.finishedCount ?? 0} images`} />
         </NavLink>
       </div>
       <div className="rail-section">
         <h2 className="rail-title">Galleries</h2>
         {(galleries.data ?? []).map((g) => {
-          const all = !!g.shot_count && g.finished_count === g.shot_count;
+          const made = g.made_count ?? 0;
+          const all = !!g.shot_count && made >= g.shot_count;
           return (
             <NavLink key={g.id} to={`/galleries/${g.id}`} className="rail-link gallery-link">
               <span className="rail-label">{g.name}</span>
-              {g.pending_count ? (
-                <Badge n={g.pending_count} kind="todo" label={`${g.pending_count} to review`} />
-              ) : all ? (
-                <Badge n="✓" kind="done" label="all approved" />
+              {all ? (
+                <Badge n="✓" kind="done" label="all made" />
               ) : (
-                <Badge n={`${g.finished_count ?? 0}/${g.shot_count ?? 0}`} label={`${g.finished_count ?? 0} of ${g.shot_count ?? 0} approved`} />
+                <Badge n={`${made}/${g.shot_count ?? 0}`} label={`${made} of ${g.shot_count ?? 0} made`} />
               )}
             </NavLink>
           );
