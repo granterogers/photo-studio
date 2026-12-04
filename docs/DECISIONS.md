@@ -255,3 +255,15 @@ earlier decision was reversed, the entry says so.
     started with `--prepared-in=<seconds>` and its own start-up window continues the same list; the small
     window closes once the app's window is up. Compression is no longer solid, so the start-up window
     comes out of the file straight away instead of after the whole archive is unpacked.
+
+57. **The free AI's folder itself is kept short (replaces the junction-only part of 53).** huggingface_hub
+    1.23.0 (pinned by AI Toolkit) calls `Path.resolve()` on the download folder, which follows junctions,
+    so decision 53's short junction led straight back to the long path. Its own long-path check looks at
+    the lock file, not the longer temporary file (`<28>.<etag>.<uuid>.incomplete`). Passing MODELS_PATH in
+    `\\?\` form was ruled out: AI Toolkit joins forward-slash paths onto it, which Windows rejects in that
+    form. So at start, before anything runs from it, the desktop app moves `Photo Studio Data\local-ai`
+    (a rename on the same drive, instant) to `%LOCALAPPDATA%\PSAI-<hash>`, or `<drive>:\PSAI-<hash>` if
+    that's on another drive, when it's longer than 60 characters, and leaves a junction in its place so
+    every path that pointed into it still works. The Python environment is repointed. The Windows workflow
+    reproduces the failure with AI Toolkit's own resolver and huggingface_hub 1.23.0 (long paths off), shows
+    the junction-only fix failing too, then shows the download working after the move.

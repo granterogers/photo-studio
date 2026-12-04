@@ -5,6 +5,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **Learning still failed with "No such file or directory" in a deep folder** (v1.4.65's fix wasn't
+  enough). The download library AI Toolkit uses follows the short shortcut back to the long folder. The
+  free AI's folder now lives somewhere short itself (`%LOCALAPPDATA%\PSAI-…`, moved there in an instant at
+  start, with `Photo Studio Data\local-ai` leading to it). Checked on Windows with AI Toolkit's own
+  download code. The learning that failed starts again by itself.
+
 ### Changed
 - **One Photo Studio window from double-click to studio.** The grey Windows "Photo Studio: getting ready"
   box is gone. While a new version unpacks, Photo Studio's own dark start-up window shows it as the first

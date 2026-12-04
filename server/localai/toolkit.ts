@@ -60,6 +60,10 @@ export function toolkitEnv(root: string, base: NodeJS.ProcessEnv = process.env):
     PATH: `${d.uv}${process.platform === 'win32' ? ';' : ':'}${env.PATH ?? env.Path ?? ''}`,
     UV_PYTHON_INSTALL_DIR: d.pythonInstall,
     HF_HOME: d.hf,
+    // AI Toolkit downloads some model files itself, into its models folder. Without this it works that
+    // folder out from where its own files really are, which skips the short way in (shortPath.ts) and
+    // can go past Windows' path limit.
+    MODELS_PATH: join(d.toolkit, 'models'),
     HF_HUB_DISABLE_TELEMETRY: '1',
     DO_NOT_TRACK: '1',
     PYTHONUNBUFFERED: '1',
