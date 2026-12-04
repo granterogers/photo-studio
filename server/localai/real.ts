@@ -14,6 +14,7 @@ import type { GenerateInput, GpuInfo, LocalRuntime, Progress, TrainInput } from 
 import {
   CAPTION_PROMPT,
   DESCRIBE_PROMPT,
+  TAG_PROMPT,
   PYTHON_VERSION,
   TOOLKIT_COMMIT,
   TOOLKIT_ZIP_URL,
@@ -285,14 +286,23 @@ export class RealRuntime implements LocalRuntime {
   // ---------------------------------------------------------------------------------------------
 
   async describe(photos: { id: string; bytes: Buffer; ext: string }[], onProgress: (p: Progress) => void, signal: AbortSignal) {
+    return this.look(photos, DESCRIBE_PROMPT, 300, 'Looking at your photos', onProgress, signal);
+  }
+
+  async tag(photos: { id: string; bytes: Buffer; ext: string }[], onProgress: (p: Progress) => void, signal: AbortSignal) {
+    return this.look(photos, TAG_PROMPT, 60, 'Tagging your photos', onProgress, signal);
+  }
+
+  /** Runs the vision model over photos with one prompt; its answer for each, by photo id. */
+  private async look(photos: { id: string; bytes: Buffer; ext: string }[], prompt: string, maxTokens: number, stage: string, onProgress: (p: Progress) => void, signal: AbortSignal) {
     await this.stopEngine();
     const dir = join(this.d.describe, Date.now().toString(36));
     await mkdir(dir, { recursive: true });
     try {
       for (const p of photos) await writeFile(join(dir, `${p.id}.${p.ext}`), p.bytes);
       const job = join(this.d.describe, `${Date.now().toString(36)}.json`);
-      await writeFile(job, JSON.stringify(captionJob(dir, DESCRIBE_PROMPT, 300, await this.lowMemory()), null, 1));
-      onProgress({ stage: 'Looking at your photos' });
+      await writeFile(job, JSON.stringify(captionJob(dir, prompt, maxTokens, await this.lowMemory()), null, 1));
+      onProgress({ stage });
       await this.run(this.venvPython(), ['run.py', job], { cwd: this.d.toolkit, env: toolkitEnv(this.root), signal, log: (l) => onProgress({ log: l }) });
       await rm(job, { force: true });
       const out: Record<string, string> = {};

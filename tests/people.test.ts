@@ -180,6 +180,53 @@ describe('free image AI on this PC (simulated)', () => {
     expect(ok.gpuCheck.ok).toBe(true);
   });
 
+  it('tags approved photos automatically on this PC, keeping tags you chose', async () => {
+    const ids = await approvedActivePhotos(6, 300);
+    // Before the free AI is set up, nothing tags them (and the advice says to tag them yourself).
+    let plan = await api('GET', `/api/people/${SELF_PERSON_ID}/learn`);
+    expect(plan.json.tagging).toMatchObject({ auto: false, waiting: 0 });
+    expect(plan.json.tips.join(' ')).toMatch(/and tag them/);
+    await tag(ids[0], ['half-body']); // yours
+    await install(); // tags them straight after setup
+    expect(fakeControl.tagged).toBe(6);
+    const rows = (await db().query('select id, tags, auto_tagged_at from studio.photos where id = any($1) order by created_at', [ids])).rows;
+    expect(rows.every((r) => r.auto_tagged_at)).toBe(true);
+    const byId = Object.fromEntries(rows.map((r) => [r.id, r.tags]));
+    // The simulated model calls the first a close-up: your "waist up" stays, the rest is added.
+    expect(byId[ids[0]]).toContain('half-body');
+    expect(byId[ids[0]]).not.toContain('close-up');
+    expect(Object.values(byId).flat()).toEqual(expect.arrayContaining(['close-up', 'half-body', 'full-body', 'front', 'three-quarter']));
+    plan = await api('GET', `/api/people/${SELF_PERSON_ID}/learn`);
+    expect(plan.json).toMatchObject({ tagging: { waiting: 0 } });
+    expect(plan.json.closeUps + plan.json.body).toBe(6);
+
+    // Done once: a second pass doesn't ask again. A newly approved photo is tagged next time.
+    await drainLocal();
+    expect(fakeControl.tagged).toBe(6);
+    const [extra] = await approvedActivePhotos(1, 400);
+    plan = await api('GET', `/api/people/${SELF_PERSON_ID}/learn`);
+    expect(plan.json.tagging).toMatchObject({ auto: true, waiting: 1 });
+    expect(plan.json.tips.join(' ')).not.toMatch(/head-and-shoulders|waist-up/); // counts aren't final yet
+    await drainLocal();
+    expect(fakeControl.tagged).toBe(7);
+    expect((await db().query('select tags from studio.photos where id = $1', [extra])).rows[0].tags.length).toBeGreaterThan(0);
+  });
+
+  it('a tagging failure is reported and not retried at once', async () => {
+    await install();
+    fakeControl.failTag = true;
+    await approvedActivePhotos(2, 500);
+    await drainLocal();
+    const plan = await api('GET', `/api/people/${SELF_PERSON_ID}/learn`);
+    expect(plan.json.tagging).toMatchObject({ waiting: 2, failed: 'Simulated tagging failure.' });
+    fakeControl.failTag = false;
+    await drainLocal();
+    expect(fakeControl.tagged).toBe(0); // waits half an hour before trying again
+    await db().query(`update studio.local_ai set tag_failed_at = now() - interval '31 minutes'`);
+    await drainLocal();
+    expect(fakeControl.tagged).toBe(2);
+  });
+
   it('downloads what learning needs on its own first, and learns without the internet', async () => {
     const ids = await taggedPhotos(9);
     await install();

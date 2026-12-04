@@ -5,6 +5,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Photos are tagged automatically.** Once the free image AI is set up, its vision model looks at each
+  approved photo and tags it: head-and-shoulders, waist-up or full-body, which way you face, smiling or
+  neutral, indoors or outdoors. No more tagging by hand for learning. A tag you set yourself is never
+  replaced. It runs on this PC, free, a few seconds a photo, and new photos are tagged as you approve them.
+
 ### Changed
 - **Reviewing is simpler: one big image and Reject / Try again / Approve.** The review screen no longer
   puts your own photo beside the generated one, and the "Compare with" thumbnails and Hold to flip are

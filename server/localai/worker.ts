@@ -6,12 +6,12 @@ import { scrub } from '../lib/log';
 import { draftFromDescriptions } from '../library/people';
 import { blobs } from '../storage';
 import { localRuntime, type Progress } from './runtime';
-import { describeBar } from './toolkit';
+import { describeBar, mergeTags, parseTags } from './toolkit';
 
 type Log = { info: (o: any, m?: string) => void; warn: (o: any, m?: string) => void; error: (o: any, m?: string) => void };
 
 interface Current {
-  kind: 'install' | 'train' | 'describe' | 'download';
+  kind: 'install' | 'train' | 'describe' | 'download' | 'tag';
   id: string | null;
   abort: AbortController;
   done: Promise<void>;
@@ -26,6 +26,9 @@ let lastBeat = 0;
 export const MAX_AUTO_RETRIES = 3;
 /** How long to wait before trying a failed run again. */
 const RETRY_AFTER_MS = 60_000;
+/** Photos tagged in one go, and how long to wait after tagging failed. */
+const TAG_BATCH = 40;
+const TAG_RETRY_MS = 30 * 60_000;
 
 /**
  * After a restart: nothing is running any more, so carry on by itself. Learning picks up from its last save,
@@ -40,6 +43,7 @@ export async function recoverLocal(log?: Log) {
   await db().query(`update studio.local_ai set status = 'queued', stage = 'Carrying on from where it got to', error_message = null, updated_at = now() where id and status = 'installing'`);
   await db().query(`update studio.local_ai set describe_status = 'queued' where id and describe_status = 'running'`);
   await db().query(`update studio.local_ai set learn_files_status = 'queued' where id and learn_files_status = 'downloading'`);
+  await db().query(`update studio.local_ai set tag_status = null where id and tag_status = 'running'`);
   if (r.length) log?.info({ models: r.length }, 'personal model learning carries on after a restart');
 }
 
@@ -71,6 +75,16 @@ export async function localTick(log?: Log) {
   if (current) return;
   if (state.status === 'queued' && !fetching) return start('install', null, (signal) => install(signal, log));
   if (state.describe_status === 'queued' && state.describe_person_id) return start('describe', state.describe_person_id, (signal) => describe(state.describe_person_id, signal));
+  // New approved photos are tagged first (learning and choosing photos use the tags). Not while this PC
+  // is making an image, and after a failure not again for half an hour.
+  if (state.status === 'ready' && (state.tag_status !== 'failed' || Date.now() - Date.parse(state.tag_failed_at) > TAG_RETRY_MS)) {
+    const untagged = await many(
+      db(),
+      `select id from studio.photos where status = 'approved' and deleted_at is null and auto_tagged_at is null order by created_at limit ${TAG_BATCH}`,
+    );
+    const imaging = await maybe(db(), `select 1 from studio.jobs where engine_id = 'local' and status in ('sending','generating') limit 1`);
+    if (untagged.length && !imaging) return start('tag', null, (signal) => tagPhotos(untagged.map((r) => r.id), signal, log));
+  }
   // A run being tried again after a failure waits a minute first (a busy graphics card often frees up).
   const next = await maybe(
     db(),
@@ -237,6 +251,43 @@ async function download(signal: AbortSignal, log?: Log) {
     const message = scrub(String(e?.message ?? e)).slice(0, 500);
     log?.warn({ err: message }, 'the download for learning failed');
     await db().query(`update studio.local_ai set learn_files_status = 'failed', learn_files_error = $1, updated_at = now() where id`, [message]);
+  }
+}
+
+/**
+ * Tags photos automatically with the vision model on this PC: head-and-shoulders, waist-up or full-body,
+ * the angle, the expression and the light. A group you tagged yourself is left as you set it.
+ */
+async function tagPhotos(ids: string[], signal: AbortSignal, log?: Log) {
+  const rt = (await localRuntime())!;
+  await db().query(`update studio.local_ai set tag_status = 'running', tag_error = null where id`);
+  try {
+    const photos = [];
+    for (const id of ids) {
+      const { bytes, ext } = await photoBytes(id);
+      photos.push({ id, bytes, ext });
+    }
+    const texts = await rt.tag(photos, () => {}, signal);
+    let tagged = 0;
+    for (const id of ids) {
+      const detected = parseTags(texts[id] ?? '');
+      const cur = await maybe(db(), 'select tags from studio.photos where id = $1', [id]);
+      if (!cur) continue;
+      const tags = mergeTags(cur.tags, detected);
+      if (tags.length !== cur.tags.length) tagged++;
+      // Marked as done even when nothing was clear, so it isn't asked again; you can still tag it yourself.
+      await db().query('update studio.photos set tags = $2, auto_tagged_at = now() where id = $1', [id, tags]);
+    }
+    await db().query(`update studio.local_ai set tag_status = null where id`);
+    log?.info({ photos: ids.length, tagged }, 'photos tagged automatically');
+  } catch (e: any) {
+    if (signal.aborted) {
+      await db().query(`update studio.local_ai set tag_status = null where id`);
+      return;
+    }
+    const message = scrub(String(e?.message ?? e)).slice(0, 300);
+    log?.warn({ err: message }, 'tagging photos failed');
+    await db().query(`update studio.local_ai set tag_status = 'failed', tag_error = $1, tag_failed_at = now() where id`, [message]);
   }
 }
 

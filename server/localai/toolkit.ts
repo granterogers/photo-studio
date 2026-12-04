@@ -243,6 +243,57 @@ export const CAPTION_PROMPT =
   'Describe the clothing, pose, framing, setting and lighting in this photo in one short sentence. ' +
   "Do not describe the person's face, hair, skin, body shape, age or identity.";
 
+/** For tagging photos automatically: what's shown of the person, which way they face, expression, light. */
+export const TAG_PROMPT =
+  'Look at the main person in this photo. Answer with exactly these four lines, each with one choice from its list:\n' +
+  'framing: close-up | waist-up | full-body\nangle: front | three-quarter | profile\nexpression: smiling | neutral\nlight: indoor | outdoor\n' +
+  'close-up: the head and shoulders fill most of the photo. waist-up: the body shows down to about the waist or hips. ' +
+  'full-body: most of the body shows, including the legs. front: facing the camera. profile: seen from the side.';
+
+/** The tag groups: a photo has at most one tag from each. */
+export const TAG_GROUPS = {
+  framing: ['close-up', 'half-body', 'full-body'],
+  angle: ['front', 'three-quarter', 'profile'],
+  expression: ['natural-smile', 'neutral'],
+  light: ['indoor-light', 'outdoor-light'],
+} as const;
+
+/** Reads the vision model's answer to TAG_PROMPT as photo tags (anything unclear is left out). */
+export function parseTags(text: string): string[] {
+  const out: string[] = [];
+  // Usually one answer per line; split before each label too, in case the lines were joined.
+  const parts = text.toLowerCase().split(/\r?\n|(?=\b(?:framing|angle|expression|light)\s*[:=])/);
+  for (const part of parts) {
+    const m = part.match(/^\W*(framing|angle|expression|light)\W*[:=-]\s*(.+)$/);
+    if (!m) continue;
+    const key = m[1];
+    const v = m[2].trim();
+    // A model that repeats the choices ("close-up | waist-up") hasn't chosen.
+    if (v.includes('|')) continue;
+    const pick =
+      key === 'framing'
+        ? /full/.test(v) ? 'full-body' : /waist|half|mid|hip|torso/.test(v) ? 'half-body' : /close|head|shoulder|portrait/.test(v) ? 'close-up' : null
+        : key === 'angle'
+          ? /three|3\/4|quarter|angled/.test(v) ? 'three-quarter' : /profile|side/.test(v) ? 'profile' : /front|straight|camera/.test(v) ? 'front' : null
+          : key === 'expression'
+            ? /smil|laugh|grin/.test(v) ? 'natural-smile' : /neutral|serious|relaxed/.test(v) ? 'neutral' : null
+            : /out/.test(v) ? 'outdoor-light' : /in/.test(v) ? 'indoor-light' : null;
+    if (pick && !out.includes(pick)) out.push(pick);
+  }
+  return out;
+}
+
+/** Adds automatic tags to a photo's tags, never replacing one you chose: a group you've tagged stays yours. */
+export function mergeTags(current: string[], detected: string[]): string[] {
+  const out = [...current];
+  for (const group of Object.values(TAG_GROUPS) as readonly (readonly string[])[]) {
+    if (current.some((t) => group.includes(t))) continue;
+    const found = detected.find((t) => group.includes(t));
+    if (found) out.push(found);
+  }
+  return out;
+}
+
 export const DESCRIBE_PROMPT =
   'Describe only the physical appearance of the main person in this photo, for a photographer who must recognise them. ' +
   'Answer with exactly these lines, each "label: value", and write "unknown" when the photo does not show it:\n' +
