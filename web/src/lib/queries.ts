@@ -183,6 +183,15 @@ export interface LocalAiStatus {
   describe_error: string | null;
   describe_result: { personId: string; draft: Record<string, string>; photos: number } | null;
   training: { id: string; person_id: string; person_name: string; status: string; stage: string | null; progress_step: number; steps: number; started_at: string | null } | null;
+  /** The download learning needs, done on its own beforehand (learning then needs no internet). */
+  learnFiles: {
+    ready: boolean;
+    done: number;
+    total: number;
+    status: null | 'queued' | 'downloading' | 'paused' | 'done' | 'failed';
+    detail: string | null;
+    error: string | null;
+  };
 }
 
 export const usePeople = () =>
@@ -222,7 +231,10 @@ export const useLocalAi = () =>
     queryFn: () => get<LocalAiStatus>('/api/local-ai'),
     refetchInterval: (q) => {
       const d = q.state.data;
-      return d && (['queued', 'installing'].includes(d.status) || ['queued', 'running'].includes(d.describe_status ?? '') || d.training) ? 2500 : 30_000;
+      return d &&
+        (['queued', 'installing'].includes(d.status) || ['queued', 'running'].includes(d.describe_status ?? '') || d.training || ['queued', 'downloading'].includes(d.learnFiles?.status ?? ''))
+        ? 2500
+        : 30_000;
     },
   });
 

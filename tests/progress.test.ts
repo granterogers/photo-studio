@@ -18,6 +18,8 @@ describe('learning progress in plain words', () => {
     expect(waitingFor({}, { seen_ago: 300 })).toMatch(/background helper isn't running/);
     expect(waitingFor({}, { ...fresh, worker_activity: 'install', stage: 'Downloading the models' })).toBe('Waiting for the free AI setup to finish first (Downloading the models).');
     expect(waitingFor({}, { ...fresh, worker_activity: 'describe' })).toMatch(/describing/);
+    expect(waitingFor({}, { ...fresh, learn_ready: false })).toMatch(/press Download/);
+    expect(waitingFor({}, { ...fresh, learn_ready: false, learn_files_status: 'downloading' })).toMatch(/download for learning to finish/);
     expect(waitingFor({ attempts: 1, stage: "Something went wrong, so it's trying again in a minute (try 1 of 3)" }, fresh)).toMatch(/try 1 of 3/);
     expect(waitingFor({}, fresh)).toBe('Starting…');
   });

@@ -5,6 +5,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **Learning is now two steps: Download, then Learn.** People → Learn your face and body has a
+  **Download (12.3 GB)** button: start it while the internet is good. It carries on by itself after a
+  dropped connection, a pause or a restart, from where it got to, and checks the file when it's done.
+  Learning then runs for hours with no internet at all, so a flaky connection can no longer break it (the
+  "CAS Client Error … xethub" failure). Learn and Continue learning wait until the download is done.
+- **Copy buttons for errors and details.** Failed learning, learning details, the download and setup each
+  have a Copy button that puts the error and recent output on the clipboard, ready to paste for help.
+
 ### Fixed
 - **Learning still failed with "No such file or directory" in a deep folder** (v1.4.65's fix wasn't
   enough). The download library AI Toolkit uses follows the short shortcut back to the long folder. The

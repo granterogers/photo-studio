@@ -1,7 +1,8 @@
 // Screenshot review (§3.7): every screen in its key states at phone, laptop and 4K sizes.
 // Output: docs/screenshots/<state>-<width>.png. Placeholder images only.
 import { expect, test, type Page } from '@playwright/test';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { E2E } from './env';
 import { api, clientKey, generate, resetData, seedGallery, seedPhotos, sql, until, waitForJobs } from './seed';
 
@@ -219,6 +220,17 @@ test('people and the free image AI on this PC', async ({ page }) => {
   await api('POST', '/api/local-ai/install');
   await until(async () => (await api('GET', '/api/local-ai')).status === 'ready');
   await shoot(page, '21b-settings-local-ready', '/settings/local', undefined, [1440]);
+  // Learning is two steps: the download it needs (while the internet is good), then learning (no internet).
+  const learnFiles = join(E2E.dataDir, 'local-ai', 'learning-files.simulated');
+  rmSync(learnFiles, { force: true });
+  await shoot(page, '23a-people-download', '/people', undefined, [390, 1440]);
+  writeFileSync(learnFiles, String(4_210_000_000));
+  await sql(
+    `update studio.local_ai set learn_files_status = 'failed', learn_files_error = 'The download keeps failing (ENOTFOUND). Check the internet connection and press Download again; it carries on from where it got to.'`,
+  );
+  await shoot(page, '23b-people-download-failed', '/people', undefined, [1440]);
+  await api('POST', '/api/local-ai/learning-files');
+  await until(async () => (await api('GET', '/api/local-ai')).learnFiles.ready);
   await api('POST', '/api/people/00000000-0000-4000-8000-000000000001/describe');
   await until(async () => (await api('GET', '/api/local-ai')).describe_status === 'done');
   await shoot(page, '23-people-draft', '/people', async (p) => {

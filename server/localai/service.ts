@@ -6,7 +6,7 @@ import { config } from '../config';
 import { db, many, maybe, one } from '../db/pool';
 import { conflict } from '../lib/errors';
 import { localRuntime, type GpuInfo } from './runtime';
-import { DOWNLOAD_GB, MIN_VRAM_MB } from './toolkit';
+import { DOWNLOAD_GB, LEARNING_DOWNLOAD_BYTES, MIN_VRAM_MB } from './toolkit';
 
 let gpuCache: { at: number; gpu: GpuInfo | null } | null = null;
 
@@ -35,7 +35,12 @@ export function gpuVerdict(g: GpuInfo | null): { ok: boolean; canTry: boolean; m
 
 export async function localStatus() {
   const rt = await localRuntime();
-  const state = await one(db(), 'select status, stage, error_message, log_tail, installed_version, describe_person_id, describe_status, describe_error, updated_at from studio.local_ai where id');
+  const state = await one(
+    db(),
+    `select status, stage, detail, error_message, log_tail, installed_version, describe_person_id, describe_status, describe_error,
+            learn_files_status, learn_files_done, learn_files_detail, learn_files_error, updated_at
+     from studio.local_ai where id`,
+  );
   const g = rt ? await gpu() : null;
   const training = await maybe(
     db(),
@@ -51,8 +56,51 @@ export async function localStatus() {
     downloadGb: DOWNLOAD_GB,
     ...state,
     log_tail: state.log_tail.split('\n').slice(-12).join('\n'),
+    learnFiles: await learnFiles(rt, state),
     training,
   };
+}
+
+/**
+ * The download learning needs: ready (on disk and checked), how much is there, and what it's doing.
+ * status: null (not asked for), queued, downloading, paused, done or failed.
+ */
+async function learnFiles(rt: Awaited<ReturnType<typeof localRuntime>>, state: any) {
+  const f = rt ? await rt.learningFiles().catch(() => null) : null;
+  const downloading = state.learn_files_status === 'downloading';
+  return {
+    ready: !!f?.ready,
+    // While it downloads the database has the latest count; otherwise the files on disk do.
+    done: downloading ? Math.max(Number(state.learn_files_done), f?.done ?? 0) : (f?.done ?? 0),
+    total: f?.total ?? LEARNING_DOWNLOAD_BYTES,
+    status: f?.ready ? 'done' : state.learn_files_status === 'done' ? null : state.learn_files_status,
+    detail: downloading || state.learn_files_status === 'queued' ? state.learn_files_detail : null,
+    error: state.learn_files_status === 'failed' ? state.learn_files_error : null,
+  } as {
+    ready: boolean;
+    done: number;
+    total: number;
+    status: null | 'queued' | 'downloading' | 'paused' | 'done' | 'failed';
+    detail: string | null;
+    error: string | null;
+  };
+}
+
+/** Start (or carry on) the download learning needs. */
+export async function requestLearningFiles() {
+  const rt = await localRuntime();
+  if (!rt) throw conflict('UNAVAILABLE', 'The free image AI runs on Windows PCs with an NVIDIA graphics card.');
+  await db().query(
+    `update studio.local_ai set learn_files_status = 'queued', learn_files_error = null, learn_files_detail = 'Starting the download', updated_at = now()
+     where id and (learn_files_status is null or learn_files_status in ('paused','failed','done'))`,
+  );
+  return localStatus();
+}
+
+/** Pause it; Download carries on from where it got to. */
+export async function pauseLearningFiles() {
+  await db().query(`update studio.local_ai set learn_files_status = 'paused', updated_at = now() where id and learn_files_status in ('queued','downloading')`);
+  return localStatus();
 }
 
 /** anyway: set up on a card with less than 16 GB (low-memory mode). */

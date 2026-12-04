@@ -267,3 +267,14 @@ earlier decision was reversed, the entry says so.
     every path that pointed into it still works. The Python environment is repointed. The Windows workflow
     reproduces the failure with AI Toolkit's own resolver and huggingface_hub 1.23.0 (long paths off), shows
     the junction-only fix failing too, then shows the download working after the move.
+58. **Learning never downloads: its one big download is a separate, resumable step.** The 12.3 GB
+    transformer AI Toolkit fetches for Z-Image learning (`Comfy-Org/Z-Image-Turbo`, bf16, pinned to a commit
+    with its SHA-256) used to download inside the learning run, through huggingface_hub's xet client, so a
+    dropped connection failed hours of work ("CAS Client Error"). Photo Studio now downloads it itself
+    (`server/localai/download.ts`: HTTP Range resume after drops, pauses and restarts, a stall timeout,
+    retries with back-off, then a SHA-256 check) into AI Toolkit's models folder in its ComfyUI layout,
+    where AI Toolkit's resolver always prefers a local file. It runs in the worker beside other tasks (it
+    uses the network, not the graphics card) and only when the person presses Download. Learning refuses
+    to start until it's there and runs with `HF_HUB_OFFLINE=1`, so nothing in it can wait on the internet.
+    Setup also fetches it, so a fresh setup is ready to learn. The Windows workflow checks, with AI
+    Toolkit's own resolver and the internet off, that it picks up the file.

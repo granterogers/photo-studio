@@ -11,12 +11,14 @@ import { describeBar } from './toolkit';
 type Log = { info: (o: any, m?: string) => void; warn: (o: any, m?: string) => void; error: (o: any, m?: string) => void };
 
 interface Current {
-  kind: 'install' | 'train' | 'describe';
+  kind: 'install' | 'train' | 'describe' | 'download';
   id: string | null;
   abort: AbortController;
   done: Promise<void>;
 }
 let current: Current | null = null;
+/** The download for learning runs beside the rest: it only uses the internet, not the graphics card. */
+let fetching: Current | null = null;
 let lastTick = 0;
 let lastBeat = 0;
 
@@ -37,6 +39,7 @@ export async function recoverLocal(log?: Log) {
   );
   await db().query(`update studio.local_ai set status = 'queued', stage = 'Carrying on from where it got to', error_message = null, updated_at = now() where id and status = 'installing'`);
   await db().query(`update studio.local_ai set describe_status = 'queued' where id and describe_status = 'running'`);
+  await db().query(`update studio.local_ai set learn_files_status = 'queued' where id and learn_files_status = 'downloading'`);
   if (r.length) log?.info({ models: r.length }, 'personal model learning carries on after a restart');
 }
 
@@ -51,16 +54,22 @@ export async function localTick(log?: Log) {
   // A heartbeat, so a wait can say what it's waiting for (or that the worker isn't running).
   if (Date.now() - lastBeat > 5000) {
     lastBeat = Date.now();
-    await db().query(`update studio.local_ai set worker_seen_at = now(), worker_activity = $1 where id`, [current?.kind ?? null]);
+    await db().query(`update studio.local_ai set worker_seen_at = now(), worker_activity = $1 where id`, [current?.kind ?? fetching?.kind ?? null]);
   }
+  if (fetching) await checkCancelled(fetching);
   if (current) {
     await checkCancelled(current);
-    return;
+    if (fetching || current.kind === 'install') return;
   }
   const rt = await localRuntime();
   if (!rt) return;
   const state = await one(db(), 'select * from studio.local_ai where id');
-  if (state.status === 'queued') return start('install', null, (signal) => install(signal, log));
+  // Setup downloads the same files, so the two never run together.
+  if (!fetching && state.learn_files_status === 'queued' && state.status !== 'installing' && state.status !== 'queued') {
+    fetching = begin('download', null, (signal) => download(signal, log), () => (fetching = null));
+  }
+  if (current) return;
+  if (state.status === 'queued' && !fetching) return start('install', null, (signal) => install(signal, log));
   if (state.describe_status === 'queued' && state.describe_person_id) return start('describe', state.describe_person_id, (signal) => describe(state.describe_person_id, signal));
   // A run being tried again after a failure waits a minute first (a busy graphics card often frees up).
   const next = await maybe(
@@ -68,18 +77,23 @@ export async function localTick(log?: Log) {
     `select * from studio.person_models where status = 'queued' and (attempts = 0 or updated_at < now() - $1 * interval '1 millisecond') order by created_at limit 1`,
     [RETRY_AFTER_MS],
   );
-  if (next) return start('train', next.id, (signal) => train(next, signal, log));
+  // Learning never downloads: it waits until the download for it is done (a queued model says so).
+  if (next && (await rt.learningFiles()).ready) return start('train', next.id, (signal) => train(next, signal, log));
 }
 
-function start(kind: Current['kind'], id: string | null, fn: (signal: AbortSignal) => Promise<void>) {
+function begin(kind: Current['kind'], id: string | null, fn: (signal: AbortSignal) => Promise<void>, clear: (c: Current) => void) {
   const abort = new AbortController();
   const c: Current = { kind, id, abort, done: Promise.resolve() };
   c.done = fn(abort.signal)
     .catch(() => {})
-    .finally(() => {
-      if (current === c) current = null;
-    });
-  current = c;
+    .finally(() => clear(c));
+  return c;
+}
+
+function start(kind: Current['kind'], id: string | null, fn: (signal: AbortSignal) => Promise<void>) {
+  current = begin(kind, id, fn, (c) => {
+    if (current === c) current = null;
+  });
 }
 
 async function checkCancelled(c: Current) {
@@ -87,6 +101,9 @@ async function checkCancelled(c: Current) {
   if (c.kind === 'install') {
     const s = await one(db(), 'select status from studio.local_ai where id');
     if (s.status === 'cancelled') c.abort.abort();
+  } else if (c.kind === 'download') {
+    const s = await one(db(), 'select learn_files_status from studio.local_ai where id');
+    if (s.learn_files_status !== 'downloading') c.abort.abort();
   } else if (c.kind === 'train' && c.id) {
     const m = await maybe(db(), 'select status from studio.person_models where id = $1', [c.id]);
     if (!m || m.status === 'cancelled') c.abort.abort();
@@ -98,15 +115,15 @@ export async function drainLocal(log?: Log) {
   for (let i = 0; i < 20; i++) {
     lastTick = 0;
     await localTick(log);
-    if (!current) return;
-    await current.done;
+    if (!current && !fetching) return;
+    await Promise.all([current?.done, fetching?.done]);
   }
 }
 
 /** Stops whatever is running (Photo Studio is quitting). Learning carries on by itself at the next start. */
 export async function stopLocal() {
-  const c = current;
-  if (c) {
+  for (const c of [current, fetching]) {
+    if (!c) continue;
     c.abort.abort();
     await Promise.race([c.done, new Promise((r) => setTimeout(r, 10_000))]);
   }
@@ -174,6 +191,52 @@ async function install(signal: AbortSignal, log?: Log) {
       log?.error({ err: scrub(String(e?.message)) }, 'local image AI setup failed');
       await db().query(`update studio.local_ai set status = 'failed', error_message = $1, updated_at = now() where id`, [scrub(String(e?.message ?? e)).slice(0, 500)]);
     }
+  }
+}
+
+/**
+ * The download learning needs, on its own: start it while the internet is good, then learn later with
+ * none. It carries on from where it got to after a pause, a dropped connection or a restart.
+ */
+async function download(signal: AbortSignal, log?: Log) {
+  const rt = (await localRuntime())!;
+  const started = await maybe(
+    db(),
+    `update studio.local_ai set learn_files_status = 'downloading', learn_files_error = null, learn_files_detail = 'Starting', updated_at = now()
+     where id and learn_files_status = 'queued' returning id`,
+  );
+  if (!started) return;
+  let last = 0;
+  let done: number | null = null;
+  let detail: string | null = null;
+  const write = () =>
+    db().query(`update studio.local_ai set learn_files_done = coalesce($1, learn_files_done), learn_files_detail = $2 where id and learn_files_status = 'downloading'`, [done, detail]);
+  try {
+    await rt.downloadLearningFiles((p) => {
+      if (p.done !== undefined) done = p.done;
+      detail = p.detail ?? p.stage ?? detail;
+      if (Date.now() - last > 1000) {
+        last = Date.now();
+        write().catch(() => {});
+      }
+    }, signal);
+    const f = await rt.learningFiles();
+    await db().query(`update studio.local_ai set learn_files_status = 'done', learn_files_done = $1, learn_files_detail = null, updated_at = now() where id`, [f.done]);
+    await db().query(`insert into studio.notifications (kind, message, data) values ('model', $1, $2)`, [
+      'The download for learning is done. Learning can now run without the internet.',
+      JSON.stringify({ key: `learning-download-${Date.now()}` }),
+    ]);
+    log?.info({}, 'the download for learning is done');
+  } catch (e: any) {
+    await write().catch(() => {});
+    if (signal.aborted) {
+      // Paused by you (already 'paused'), or Photo Studio is closing: then it carries on at the next start.
+      await db().query(`update studio.local_ai set learn_files_status = 'queued' where id and learn_files_status = 'downloading'`);
+      return;
+    }
+    const message = scrub(String(e?.message ?? e)).slice(0, 500);
+    log?.warn({ err: message }, 'the download for learning failed');
+    await db().query(`update studio.local_ai set learn_files_status = 'failed', learn_files_error = $1, updated_at = now() where id`, [message]);
   }
 }
 
@@ -250,7 +313,7 @@ async function train(model: any, signal: AbortSignal, log?: Log) {
     }
     const message = scrub(String(e?.message ?? e)).slice(0, 300);
     // Most failures are passing (the card was busy, a download dropped): try again by itself, from the last save.
-    const permanent = /None of the photos chosen/.test(message);
+    const permanent = /None of the photos chosen|needs a download first/.test(message);
     if (!permanent && (model.attempts ?? 0) < MAX_AUTO_RETRIES) {
       const n = (model.attempts ?? 0) + 1;
       log?.warn({ modelId: model.id, attempt: n, err: message }, 'learning failed; trying again');

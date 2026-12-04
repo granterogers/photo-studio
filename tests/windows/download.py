@@ -5,7 +5,8 @@ import sys
 
 from toolkit.models.v2.resolver import resolve_comfy_candidates
 
-repo, rel = sys.argv[1], sys.argv[2]
-print("MODELS_PATH", os.environ["MODELS_PATH"], flush=True)
-path = resolve_comfy_candidates([rel], repo_id=repo)
+# Several candidates may be given, comma-separated (as AI Toolkit's model code passes them).
+repo, rels = sys.argv[1], sys.argv[2].split(",")
+print("MODELS_PATH", os.environ["MODELS_PATH"], "offline" if os.environ.get("HF_HUB_OFFLINE") else "", flush=True)
+path = resolve_comfy_candidates(rels, repo_id=repo)
 print("DOWNLOADED", path, os.path.getsize(path), flush=True)

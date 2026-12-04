@@ -40,7 +40,11 @@ export interface LocalRuntime {
   gpu(): Promise<GpuInfo | null>;
   isInstalled(): Promise<boolean>;
   install(onProgress: (p: Progress) => void, signal: AbortSignal): Promise<{ version: string }>;
-  /** Learns a personal model; resolves with the path of the finished weights file. */
+  /** The files learning needs (LEARNING_FILES): how much is on disk, and whether all of it is checked. */
+  learningFiles(): Promise<{ ready: boolean; done: number; total: number }>;
+  /** Downloads them, carrying on from where it got to. Needs the internet; nothing else does this. */
+  downloadLearningFiles(onProgress: (p: Progress & { done?: number }) => void, signal: AbortSignal): Promise<void>;
+  /** Learns a personal model, without the internet; resolves with the path of the finished weights file. */
   train(input: TrainInput, onProgress: (p: Progress) => void, signal: AbortSignal): Promise<string>;
   /** Describes the person in each photo ("label: value" lines), for a draft profile. */
   describe(photos: { id: string; bytes: Buffer; ext: string }[], onProgress: (p: Progress) => void, signal: AbortSignal): Promise<Record<string, string>>;

@@ -140,6 +140,8 @@ export async function apiRoutes(app: FastifyInstance) {
   });
   app.post('/api/local-ai/install', async (req) => localAi.requestInstall(body(req).anyway === true));
   app.post('/api/local-ai/cancel', async () => localAi.cancelInstall());
+  app.post('/api/local-ai/learning-files', async () => localAi.requestLearningFiles());
+  app.post('/api/local-ai/learning-files/pause', async () => localAi.pauseLearningFiles());
 
   // --------------------------------------------------------------------------------------- updates
   app.get('/api/updates', async () => updates.updateStatus());

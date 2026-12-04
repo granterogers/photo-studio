@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { scrub } from '../lib/log';
+import { downloadedBytes, isDownloaded, resumableDownload, type DownloadFile } from './download';
 import { shortRoot } from './shortPath';
 import type { GenerateInput, GpuInfo, LocalRuntime, Progress, TrainInput } from './runtime';
 import {
@@ -27,7 +28,11 @@ import {
   toolkitEnv,
   trainedFile,
   trainingJob,
+  LEARNING_DOWNLOAD_BYTES,
+  LEARNING_FILES,
   MIN_VRAM_MB,
+  NEEDS_DOWNLOAD,
+  offlineEnv,
 } from './toolkit';
 
 export class LocalAiError extends Error {}
@@ -154,6 +159,7 @@ export class RealRuntime implements LocalRuntime {
     // 4. The models, once.
     onProgress({ stage: 'Downloading the models (about 35 GB; this is the long part)' });
     await this.run(this.venvPython(), ['-c', downloadModelsScript()], { cwd: this.d.toolkit, env, signal, log, onLine: (l) => stage(l, onProgress) });
+    await this.downloadLearningFiles((p) => onProgress(p), signal);
 
     await writeFile(this.d.installedMarker, JSON.stringify({ commit: TOOLKIT_COMMIT, at: new Date().toISOString() }));
     return { version: TOOLKIT_COMMIT.slice(0, 12) };
@@ -171,7 +177,45 @@ export class RealRuntime implements LocalRuntime {
   // Learning a personal model
   // ---------------------------------------------------------------------------------------------
 
+  // ---------------------------------------------------------------------------------------------
+  // The files learning needs, downloaded beforehand (so learning never needs the internet)
+  // ---------------------------------------------------------------------------------------------
+
+  private learningFileList(): (DownloadFile & { label: string })[] {
+    return LEARNING_FILES.map((f) => ({ url: f.url, dest: join(this.d.toolkit, 'models', ...f.path), size: f.size, sha256: f.sha256, label: f.label }));
+  }
+
+  async learningFiles() {
+    const files = this.learningFileList();
+    const done = (await Promise.all(files.map(downloadedBytes))).reduce((a, b) => a + b, 0);
+    const ready = (await Promise.all(files.map(isDownloaded))).every(Boolean);
+    return { ready, done, total: LEARNING_DOWNLOAD_BYTES };
+  }
+
+  async downloadLearningFiles(onProgress: (p: Progress & { done?: number }) => void, signal: AbortSignal) {
+    // What huggingface_hub left behind when its own download of these failed (temporary files, possibly GBs).
+    await removeIncomplete(join(this.d.toolkit, 'models', '.cache', 'huggingface', 'download'));
+    let before = 0;
+    for (const f of this.learningFileList()) {
+      onProgress({ stage: `Downloading ${f.label} (${gb(f.size)})` });
+      await resumableDownload(f, {
+        signal,
+        onProgress: (p) => {
+          const left = p.speed ? (p.total - p.done) / p.speed : null;
+          onProgress({
+            done: before + p.done,
+            detail:
+              p.note ??
+              `${gb(p.done, 1)} of ${gb(p.total)} (${Math.floor((p.done / p.total) * 100)}%)${p.speed ? ` · ${(p.speed / 1e6).toFixed(1)} MB/s` : ''}${left !== null && left > 0 ? ` · about ${duration(left)} left` : ''}`,
+          });
+        },
+      });
+      before += f.size;
+    }
+  }
+
   async train(input: TrainInput, onProgress: (p: Progress) => void, signal: AbortSignal) {
+    if (!(await this.learningFiles()).ready) throw new LocalAiError(NEEDS_DOWNLOAD);
     await this.stopEngine(); // one graphics card
     const name = `ps_${input.modelId.replace(/-/g, '').slice(0, 16)}`;
     const base = join(this.d.training, input.modelId);
@@ -184,7 +228,8 @@ export class RealRuntime implements LocalRuntime {
     await mkdir(datasetDir, { recursive: true });
     await mkdir(outputDir, { recursive: true });
     for (const [i, p] of input.photos.entries()) await writeFile(join(datasetDir, `${String(i + 1).padStart(3, '0')}.${p.ext}`), p.bytes);
-    const env = toolkitEnv(this.root);
+    // No internet while learning: everything was downloaded beforehand, so nothing can stall on a download.
+    const env = offlineEnv(toolkitEnv(this.root));
     const log = (line: string) => onProgress({ log: line });
     const lowMemory = await this.lowMemory();
     if (lowMemory) log('Low-memory mode: this graphics card has less than 16 GB, so learning is slower.');
@@ -379,6 +424,19 @@ export class RealRuntime implements LocalRuntime {
       });
     });
   }
+}
+
+/** Deletes temporary download files (*.incomplete) left in a folder. */
+async function removeIncomplete(dir: string) {
+  const entries = await readdir(dir, { withFileTypes: true, recursive: true }).catch(() => []);
+  for (const e of entries) if (e.isFile() && e.name.endsWith('.incomplete')) await rm(join(e.parentPath, e.name), { force: true }).catch(() => {});
+}
+
+const gb = (bytes: number, digits = 1) => `${(bytes / 1e9).toFixed(digits)} GB`;
+function duration(sec: number) {
+  const min = Math.round(sec / 60);
+  if (min < 1) return 'less than a minute';
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
 }
 
 function stage(line: string, onProgress: (p: Progress) => void) {

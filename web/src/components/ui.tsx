@@ -31,6 +31,7 @@ const paths: Record<string, ReactNode> = {
   user: <><circle cx="10" cy="7" r="3.2" /><path d="M3.5 17c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5" /></>,
   star: <path d="M10 2.8l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5L2.8 8.1l5-.7z" />,
   pencil: <><path d="M13.5 3.5l3 3L7 16H4v-3z" /><path d="M11.5 5.5l3 3" /></>,
+  copy: <><rect x="7" y="7" width="9.5" height="9.5" rx="1" /><path d="M13 7V4.5a1 1 0 00-1-1H4.5a1 1 0 00-1 1V12a1 1 0 001 1H7" /></>,
 };
 
 export function Icon({ name, size = 18, className }: { name: keyof typeof paths | string; size?: number; className?: string }) {
@@ -68,6 +69,45 @@ export function Button({ variant = 'default', size, icon, cost, kbd, busy, child
         </span>
       )}
       {kbd && <kbd aria-hidden="true">{kbd}</kbd>}
+    </button>
+  );
+}
+
+/** Puts text (an error, a log) on the clipboard, to paste somewhere for help. */
+export function CopyButton({ text, label = 'Copy', className = '' }: { text: string | (() => string); label?: string; className?: string }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const copy = async () => {
+    const value = typeof text === 'function' ? text() : text;
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(value);
+      ok = true;
+    } catch {
+      // Older or locked-down browsers: the classic way.
+      const area = document.createElement('textarea');
+      area.value = value;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      try {
+        ok = document.execCommand('copy');
+      } catch {
+        ok = false;
+      }
+      area.remove();
+    }
+    setState(ok ? 'copied' : 'failed');
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setState('idle'), 2000);
+  };
+  return (
+    <button type="button" className={`btn small ${className}`} onClick={copy} aria-live="polite">
+      <Icon name={state === 'copied' ? 'check' : 'copy'} size={16} />
+      {state === 'copied' ? 'Copied' : state === 'failed' ? "Couldn't copy" : label}
     </button>
   );
 }
