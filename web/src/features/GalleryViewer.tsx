@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Button, Confirm, ErrorText, Icon, IconButton, Status, errMsg, useOnline, useToast } from '../components/ui';
-import { clientKey, post } from '../lib/api';
+import { Button, Confirm, ErrorText, Icon, IconButton, errMsg, useOnline, useToast } from '../components/ui';
+import { clientKey, del, post } from '../lib/api';
 import { useInvalidate, type Candidate, type Gallery, type Shot } from '../lib/queries';
 
 export type ViewerPhoto = Candidate & { shot: Shot };
@@ -24,6 +24,7 @@ export function GalleryViewer({ gallery, shots, photoId }: { gallery: Gallery; s
   const photos = viewerPhotos(shots);
   const i = Math.max(0, photos.findIndex((p) => p.id === photoId));
   const p = photos[i];
+  const replacing = !!p && p.shot.jobs.some((j) => ['queued', 'sending', 'generating'].includes(j.status));
   const [busy, setBusy] = useState<string | null>(null);
   const [tryAgain, setTryAgain] = useState<{ estimate: number; blocked?: string } | null>(null);
   const online = useOnline();
@@ -48,12 +49,7 @@ export function GalleryViewer({ gallery, shots, photoId }: { gallery: Gallery; s
       if (e.key === 'ArrowRight') go(1);
       else if (e.key === 'ArrowLeft') go(-1);
       else if (e.key === 'Escape') close();
-      else if (p?.status === 'pending' && !busy) {
-        const k = e.key.toLowerCase();
-        if (k === 'a') void decide('approve');
-        else if (k === 'r') void decide('reject');
-        else if (k === 't') void openTryAgain();
-      }
+      else if (e.key === 'Delete' && p && !busy) void remove();
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
@@ -73,21 +69,21 @@ export function GalleryViewer({ gallery, shots, photoId }: { gallery: Gallery; s
 
   const refresh = () => inv(['gallery', gallery.id], ['bootstrap'], ['finished'], ['pending']);
 
-  /** Approve or reject, then show the next photo that still needs a decision (if any). */
-  const decide = async (kind: 'approve' | 'reject') => {
+  /** Delete: into the trash (Undo, or Settings → Trash for 30 days), then show the next photo. */
+  const remove = async () => {
     const id = p.id;
-    const after = [...photos.slice(i + 1), ...photos.slice(0, i)].find((x) => x.status === 'pending' && x.id !== id);
-    setBusy(kind);
+    const rest = photos.filter((x) => x.id !== id);
+    setBusy('delete');
     try {
-      await post(`/api/candidates/${id}/${kind}`, kind === 'reject' ? { reasons: [] } : undefined);
+      await del(`/api/candidates/${id}`);
       await refresh();
       toast({
-        message: kind === 'approve' ? `Approved “${p.shot.name}”. Copied to Approved images.` : `Rejected “${p.shot.name}”.`,
+        message: `Deleted “${p.shot.name}”${p.shot.candidates.length > 1 ? ` (version ${p.version})` : ''}.`,
         action: {
           label: 'Undo',
           run: async () => {
             try {
-              await post(`/api/candidates/${id}/undo`);
+              await post(`/api/candidates/${id}/restore`);
               await refresh();
               nav(`/galleries/${gallery.id}/photos/${id}`, { replace: true });
             } catch (e) {
@@ -96,37 +92,22 @@ export function GalleryViewer({ gallery, shots, photoId }: { gallery: Gallery; s
           },
         },
       });
-      // A rejected photo leaves the list, so move on in both cases.
-      if (after) nav(`/galleries/${gallery.id}/photos/${after.id}`, { replace: true });
-      else if (kind === 'reject') {
-        const rest = photos.filter((x) => x.id !== id);
-        if (rest.length) nav(`/galleries/${gallery.id}/photos/${rest[Math.min(i, rest.length - 1)].id}`, { replace: true });
-        else close();
-      }
+      if (rest.length) nav(`/galleries/${gallery.id}/photos/${rest[Math.min(i, rest.length - 1)].id}`, { replace: true });
+      else close();
     } catch (e) {
       toast({ message: errMsg(e), kind: 'error' });
     }
     setBusy(null);
   };
 
-  const openTryAgain = async () => {
+  /** Replace: a new version with the same settings; it takes this one's place when it's ready. */
+  const openReplace = async () => {
     try {
       const r = await post<{ plans: { estimateUsd: number; errors: { message: string }[] }[] }>(`/api/shots/${p.shot.id}/plan`, { engineIds: [p.engine_id] });
       setTryAgain({ estimate: r.plans[0].estimateUsd, blocked: r.plans[0].errors[0]?.message });
     } catch (e) {
       toast({ message: errMsg(e), kind: 'error' });
     }
-  };
-
-  const undo = async () => {
-    setBusy('undo');
-    try {
-      await post(`/api/candidates/${p.id}/undo`);
-      await refresh();
-    } catch (e) {
-      toast({ message: errMsg(e), kind: 'error' });
-    }
-    setBusy(null);
   };
 
   return (
@@ -162,17 +143,9 @@ export function GalleryViewer({ gallery, shots, photoId }: { gallery: Gallery; s
         )}
       </div>
       <div className="viewer-bottom">
-        <Status kind={p.status === 'pending' ? 'pending' : p.status}>{p.status === 'pending' ? 'To review' : 'Approved'}</Status>
         <div className="btn-row viewer-decide">
-          {p.status === 'pending' ? (
-            <>
-              <Button variant="reject" icon="close" busy={busy === 'reject'} disabled={!!busy} onClick={() => decide('reject')} kbd="R">Reject</Button>
-              <Button icon="retry" disabled={!!busy || !online} onClick={openTryAgain} kbd="T">Try again</Button>
-              <Button variant="approve" icon="check" busy={busy === 'approve'} disabled={!!busy} onClick={() => decide('approve')} kbd="A">Approve</Button>
-            </>
-          ) : (
-            <Button icon="undo" busy={busy === 'undo'} onClick={undo}>Undo approval</Button>
-          )}
+          <Button icon="retry" disabled={!!busy || !online || replacing} onClick={openReplace}>{replacing ? 'Replacing…' : 'Replace'}</Button>
+          <Button variant="reject" icon="trash" busy={busy === 'delete'} disabled={!!busy} onClick={remove}>Delete</Button>
         </div>
         <div className="btn-row">
           <Link className="btn quiet" to={`/review/${p.id}`}>Zoom in</Link>
@@ -184,18 +157,18 @@ export function GalleryViewer({ gallery, shots, photoId }: { gallery: Gallery; s
       </div>
       {tryAgain && (
         <Confirm
-          title="Try again with the same settings?"
-          confirmLabel="Make another version"
+          title="Replace this photo?"
+          confirmLabel="Make a new one"
           cost={tryAgain.estimate}
           onClose={() => setTryAgain(null)}
           onConfirm={async () => {
             if (tryAgain.blocked) throw new Error(tryAgain.blocked);
-            await post(`/api/shots/${p.shot.id}/generate`, { engineIds: [p.engine_id], clientKey: clientKey() });
+            await post(`/api/shots/${p.shot.id}/generate`, { engineIds: [p.engine_id], clientKey: clientKey(), replaces: p.id });
             await refresh();
-            toast({ message: `Making another version of “${p.shot.name}”. This one stays until you decide.` });
+            toast({ message: `Making a new “${p.shot.name}”. It takes this one's place when it's ready.` });
           }}
         >
-          <p className="muted">Sends the photo off again with the same photos and prompts. This version stays as it is until you decide.</p>
+          <p className="muted">Makes a new one with the same photos and prompt. This one stays until the new one is ready, then goes to the trash. To change what it shows first, use Change this photo.</p>
           {tryAgain.blocked && <ErrorText>{tryAgain.blocked}</ErrorText>}
         </Confirm>
       )}

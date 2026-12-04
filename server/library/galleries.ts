@@ -167,7 +167,9 @@ export async function listGalleries() {
     `select g.*,
        (select count(*) from studio.shots s where s.gallery_id = g.id and s.deleted_at is null)::int as shot_count,
        (select count(*) from studio.finished_images f where f.gallery_id = g.id and f.deleted_at is null)::int as finished_count,
-       (select count(*) from studio.candidates c where c.gallery_id = g.id and c.status = 'pending' and c.deleted_at is null)::int as pending_count
+       (select count(*) from studio.candidates c where c.gallery_id = g.id and c.status = 'pending' and c.deleted_at is null)::int as pending_count,
+       (select count(*) from studio.shots s where s.gallery_id = g.id and s.deleted_at is null
+          and exists (select 1 from studio.candidates c where c.shot_id = s.id and c.status <> 'rejected' and c.deleted_at is null))::int as made_count
      from studio.galleries g where g.deleted_at is null order by g.created_at desc`,
   );
 }

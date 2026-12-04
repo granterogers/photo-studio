@@ -87,6 +87,8 @@ export interface Gallery {
   shot_count?: number;
   finished_count?: number;
   pending_count?: number;
+  /** Shots with an image made. */
+  made_count?: number;
 }
 
 export interface EngineInfo {

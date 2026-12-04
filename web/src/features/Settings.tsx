@@ -110,23 +110,21 @@ function Engines() {
         </div>
       </section>
       <section className="card">
-        <div className="card-head"><h3>Engine scorecard</h3><span className="xs muted">Information only. It never chooses or approves anything.</span></div>
+        <div className="card-head"><h3>Engine scorecard</h3><span className="xs muted">Information only. It never chooses anything.</span></div>
         {score.data?.engines.length ? (
           <div style={{ overflowX: 'auto' }}>
             <table className="table">
-              <thead><tr><th>Engine</th><th>Model</th><th>Made</th><th>Approved</th><th>Rejected</th><th>Approval rate</th><th>Average cost</th><th>Top reject reasons</th></tr></thead>
+              <thead><tr><th>Engine</th><th>Model</th><th>Made</th><th>Average cost</th></tr></thead>
               <tbody>
                 {score.data.engines.map((r) => (
                   <tr key={r.engine_id + r.model_id}>
-                    <td>{r.engine_label}</td><td className="xs">{r.model_id}</td><td>{r.total}</td><td>{r.approved}</td><td>{r.rejected}</td>
-                    <td>{r.approvalRate === null ? '—' : `${Math.round(r.approvalRate * 100)}%`}</td><td>{money(r.avg_cost, 3)}</td>
-                    <td className="xs muted">{Object.entries(r.reasons as Record<string, number>).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${k.replace('-', ' ')} ${n}`).join(', ') || '—'}</td>
+                    <td>{r.engine_label}</td><td className="xs">{r.model_id}</td><td>{r.total}</td><td>{money(r.avg_cost, 3)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        ) : <p className="small muted">Once you've reviewed a few images, approval rates per engine appear here.</p>}
+        ) : <p className="small muted">Once you've made a few images, how many each engine made and what they cost appear here.</p>}
       </section>
     </>
   );
@@ -491,7 +489,7 @@ function Storage() {
           One ZIP with your settings, prompts and history (as JSON), every original photo and every finished image, byte for byte. API keys are not included.
           The README explains how to restore it into a new deployment.
         </p>
-        <Toggle checked={withCandidates} onChange={setWithCandidates} label="Also include generated images that weren't approved" />
+        <Toggle checked={withCandidates} onChange={setWithCandidates} label="Also include every earlier version (ones you replaced or deleted)" />
         <div className="btn-row">
           <Button variant="primary" icon="download" onClick={async () => {
             setError(null);

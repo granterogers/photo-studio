@@ -10,7 +10,7 @@ test.beforeEach(async () => {
   await sql(`update studio.engine_configs set enabled = true where engine_id like 'web-%'`);
 });
 
-test('make it on ChatGPT: copy the prompt, bring the image back, review it as usual', async ({ page, context }) => {
+test('make it on ChatGPT: copy the prompt, bring the image back, and it's kept', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const photos = await seedPhotos(4);
   const { gallery, shots } = await seedGallery('Website — Spring', photos);
@@ -43,11 +43,11 @@ test('make it on ChatGPT: copy the prompt, bring the image back, review it as us
 
   // Bring the image back: the file saved from the website.
   await panel.locator('input[type=file]').setInputFiles({ name: 'chatgpt-image.png', mimeType: 'image/jpeg', buffer: await placeholder(99) });
-  await expect(page.getByText('Added the image from ChatGPT as a new version.')).toBeVisible();
+  await expect(page.getByText('Added the image from ChatGPT to the gallery.')).toBeVisible();
   await expect(panel).toHaveCount(0);
   const g = await api('GET', `/api/galleries/${gallery.id}`);
   const s = g.shots.find((x: any) => x.id === shot.id);
-  expect(s.status).toBe('pending');
+  expect(s.status).toBe('approved');
   expect(s.candidates[0]).toMatchObject({ engine_id: 'web-chatgpt', version: 1 });
   expect(Number(s.candidates[0].cost_usd)).toBe(0);
 });

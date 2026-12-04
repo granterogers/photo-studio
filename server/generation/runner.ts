@@ -10,6 +10,7 @@ import { blobs } from '../storage';
 import { toEngineRequest, type RequestSnapshot } from './builder';
 import { websiteFor, websitePrompt } from '../../shared/websites';
 import { compositeProtected, guidanceMask } from './composite';
+import { deleteImage, keepImage } from '../finished/service';
 
 type Log = { info: (o: any, m?: string) => void; warn: (o: any, m?: string) => void; error: (o: any, m?: string) => void };
 
@@ -114,7 +115,7 @@ async function notifyBatch(job: any) {
   const exists = await maybe(db(), `select 1 from studio.notifications where data->>'key' = $1`, [key]);
   if (exists) return;
   const what = kind === 'batch' ? 'Batch' : 'Engine comparison';
-  const msg = r.problems ? `${what} finished: ${r.done} ready, ${r.problems} need attention.` : `${what} finished: ${r.done} ready to review.`;
+  const msg = r.problems ? `${what} finished: ${r.done} ready, ${r.problems} need attention.` : `${what} finished: ${r.done} ready.`;
   await db().query(`insert into studio.notifications (kind, message, data) values ($1, $2, $3)`, [kind, msg, JSON.stringify({ key, shotId: job.shot_id })]);
 }
 
@@ -171,6 +172,10 @@ export async function storeCandidate(
     );
     await c.query(`update studio.jobs set status = 'done', finished_at = now(), updated_at = now() where id = $1`, [job.id]);
   });
+  // No review step: it goes straight into the gallery and the finished library. Replace: the old one goes.
+  const made = await one(db(), 'select id from studio.candidates where job_id = $1', [job.id]);
+  await keepImage(made.id);
+  if (job.replaces_candidate_id) await deleteImage(job.replaces_candidate_id, { keepPublished: true }).catch(() => {});
   return finalBytes;
 }
 

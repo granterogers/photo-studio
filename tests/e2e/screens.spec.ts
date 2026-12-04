@@ -87,23 +87,17 @@ test('populated workspace', async ({ page }) => {
   const { gallery, shots } = await seedGallery('Website — Spring', photos.slice(0, 6));
   await api('PATCH', `/api/galleries/${gallery.id}`, { prompt: (await api('GET', `/api/galleries/${gallery.id}`)).gallery.prompt });
 
-  // Shot 1: three versions — one approved, one rejected, one pending
+  // Shot 1: three versions, one deleted; shots 2–5 and 8 (no person) made once. Every image is kept.
   for (let i = 0; i < 3; i++) {
     await generate(shots[0].id);
     await waitForJobs();
   }
-  let c1 = (await api('GET', `/api/galleries/${gallery.id}`)).shots[0].candidates;
-  await api('POST', `/api/candidates/${c1[0].id}/approve`);
-  await api('POST', `/api/candidates/${c1[1].id}/reject`, { reasons: ['hairline', 'age'] });
-  // Shots 2–4: approved; shot 5 pending; shot 8 (no person) approved
-  for (const i of [1, 2, 3, 7]) {
+  const c1 = (await api('GET', `/api/galleries/${gallery.id}`)).shots[0].candidates;
+  await api('DELETE', `/api/candidates/${c1[1].id}`);
+  for (const i of [1, 2, 3, 4, 7]) {
     await generate(shots[i].id);
     await waitForJobs();
-    const c = (await api('GET', `/api/galleries/${gallery.id}`)).shots[i].candidates[0];
-    await api('POST', `/api/candidates/${c.id}/approve`);
   }
-  await generate(shots[4].id);
-  await waitForJobs();
   // Shot 6: comparison across three stub engines
   await api('PATCH', `/api/shots/${shots[5].id}`, { supporting_photo_ids: photos.slice(1, 4) });
   await generate(shots[5].id, ['stub', 'stub-b', 'stub-compact'], true);
@@ -119,7 +113,7 @@ test('populated workspace', async ({ page }) => {
   await api('POST', `/api/finished/${fin[1].id}/publish`);
 
   const g = `/galleries/${gallery.id}`;
-  const pendingOne = (await api('GET', `/api/galleries/${gallery.id}`)).shots[0].candidates.find((c: any) => c.status === 'pending');
+  const shown = (await api('GET', `/api/galleries/${gallery.id}`)).shots[0].candidates.find((c: any) => !c.deleted_at && c.id !== c1[1].id);
   const compare = (await api('GET', `/api/galleries/${gallery.id}`)).shots[5].candidates[0];
 
   await shoot(page, '05-library', '/library');
@@ -130,14 +124,13 @@ test('populated workspace', async ({ page }) => {
   // Two photos not made yet, to show what "Make missing photos" asks before spending anything.
   for (const name of ['Garden stretch', 'Team workshop']) await api('POST', `/api/galleries/${gallery.id}/shots`, { name, prompt: 'Me outdoors, candid.', engine_id: 'stub' });
   await shoot(page, '10-generate-missing', g, async (p) => {
-    await p.getByRole('button', { name: 'More' }).click();
-    await p.getByRole('menuitem', { name: /missing photo/ }).click();
+    await p.getByRole('button', { name: /missing photo/ }).click();
   }, [390, 1440]);
-  await shoot(page, '11-loupe', `/review/${pendingOne.id}`);
-  await shoot(page, '11c-loupe-zoom', `/review/${pendingOne.id}`, async (p) => {
+  await shoot(page, '11-loupe', `/review/${shown.id}`);
+  await shoot(page, '11c-loupe-zoom', `/review/${shown.id}`, async (p) => {
     for (let i = 0; i < 4; i++) await p.keyboard.press('+');
   }, [1440, 2560]);
-  await shoot(page, '12-loupe-details', `/review/${pendingOne.id}`, async (p) => {
+  await shoot(page, '12-loupe-details', `/review/${shown.id}`, async (p) => {
     await p.keyboard.press('i');
   });
   await shoot(page, '13-loupe-comparison', `/review/${compare.id}`);

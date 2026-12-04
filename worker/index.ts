@@ -3,6 +3,7 @@ import pino from 'pino';
 import { loadConfig } from '../server/config';
 import { migrate } from '../server/db/migrate';
 import { closeDb } from '../server/db/pool';
+import { keepAll } from '../server/finished/service';
 import { purgeExpired } from '../server/finished/trash';
 import { claimJob, processJob, recoverInterrupted } from '../server/generation/runner';
 import { loggerOptions } from '../server/lib/log';
@@ -28,6 +29,10 @@ log.info('worker lock acquired');
 
 await recoverInterrupted(log);
 await recoverLocal(log);
+// No review step any more: images that were waiting for one go into the finished library.
+await keepAll()
+  .then((n) => n && log.info({ images: n }, 'kept images that were waiting for review'))
+  .catch((e) => log.warn({ err: String(e?.message ?? e) }, 'keeping waiting images failed'));
 
 let stopping = false;
 const running = new Set<Promise<void>>();

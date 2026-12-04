@@ -330,7 +330,7 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
           </div>
         </details>
 
-        <Versions shot={s} engines={engines.data ?? []} onOpen={(id) => nav(`/review/${id}`)} />
+        <Versions shot={s} engines={engines.data ?? []} onOpen={(id) => nav(`/galleries/${s.gallery_id}/photos/${id}`)} />
 
         <hr className="divider" />
         <div className="btn-row">
@@ -345,7 +345,7 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
           await inv(['gallery', gallery.id]);
           onClose();
         }}>
-          <p className="muted">The shot and its unapproved versions disappear from this gallery. Approved images stay in the finished library.</p>
+          <p className="muted">The shot disappears from this gallery. Its images stay in All images; delete them there if you don't want them.</p>
         </Confirm>
       )}
       {resend && (
@@ -531,17 +531,17 @@ function WillBeSent({ plan, loading, kind, mode, personal }: { plan?: Plan; load
 }
 
 function Versions({ shot, engines, onOpen }: { shot: Shot; engines: EngineInfo[]; onOpen: (id: string) => void }) {
-  if (!shot.candidates.length) return null;
+  const live = shot.candidates.filter((c) => c.status !== 'rejected');
+  if (!live.length) return null;
   const label = (id: string) => engines.find((e) => e.id === id)?.label ?? id;
   return (
     <div className="field">
       <span className="label">Versions</span>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 10 }}>
-        {shot.candidates.map((c) => (
-          <button key={c.id} onClick={() => onOpen(c.id)} style={{ padding: 0, border: 0, background: 'none', textAlign: 'left', cursor: 'pointer', display: 'grid', gap: 4 }} aria-label={`Version ${c.version}, ${label(c.engine_id)}, ${c.status}`}>
+        {live.map((c) => (
+          <button key={c.id} onClick={() => onOpen(c.id)} style={{ padding: 0, border: 0, background: 'none', textAlign: 'left', cursor: 'pointer', display: 'grid', gap: 4 }} aria-label={`Version ${c.version}, ${label(c.engine_id)}`}>
             <ImgBox src={c.url} alt="" ratio={c.width / c.height || ratioOf(shot.aspect)} />
             <span className="xs num">v{c.version} · {label(c.engine_id)}</span>
-            <Status kind={c.status === 'pending' ? 'pending' : c.status}>{c.status === 'pending' ? 'To review' : undefined}</Status>
           </button>
         ))}
       </div>

@@ -12,7 +12,7 @@ test('settings opens as a pop-up and closes back to the same page', async ({ pag
   await expect(page).toHaveURL(/\/settings\/engines$/);
   // The page behind is still there (blurred).
   await expect(page.locator('.settings-overlay')).toHaveCSS('backdrop-filter', /blur/);
-  await expect(page.locator('main').getByRole('heading', { name: 'Approved images', exact: true })).toBeAttached();
+  await expect(page.locator('main').getByRole('heading', { name: 'All images', exact: true })).toBeAttached();
 
   // Switching sections stays in the pop-up; Escape closes it, back to the same page.
   await settings.getByRole('link', { name: 'Appearance' }).click();

@@ -101,28 +101,38 @@ describe('generation with the stub engine', () => {
     expect(stubCalls[0].prompt).not.toContain('beard shape');
   });
 
-  it('acceptance 6: reject with a reason, try again, approve; only the approved image is finished, byte-identical', async () => {
+  it('acceptance 6: every image made is kept, byte-identical; Replace takes its place; Delete goes to the trash and can be undone', async () => {
     const [p1] = await approvedActivePhotos(1);
     const { shot } = await galleryWithShot();
     await api('PATCH', `/api/shots/${shot.id}`, { primary_photo_id: p1 });
     await api('POST', `/api/shots/${shot.id}/generate`, { engineIds: ['stub'], clientKey: key() });
     await drain();
     const first = (await db().query('select * from studio.candidates where shot_id = $1', [shot.id])).rows[0];
-    const rej = await api('POST', `/api/candidates/${first.id}/reject`, { reasons: ['hairline', 'nonsense'] });
-    expect(rej.json.candidate.reject_reasons).toEqual(['hairline']);
+    // No review step: it's kept straight away, an exact copy in the finished library.
+    expect(first.status).toBe('approved');
+    let fin = await api('GET', '/api/finished');
+    expect(fin.json.images).toHaveLength(1);
+    expect((await blobs().get('finished', fin.json.images[0].blob_key)).equals(await blobs().get('candidates', first.blob_key))).toBe(true);
+    expect(fin.json.images[0].filename).toMatch(/^gallery-[a-z0-9]+_shot-one_v1_stub_[0-9a-f]{8}\.png$/);
+
+    // Replace: a new version, and the old one goes once it's ready.
+    expect((await api('POST', `/api/shots/${shot.id}/generate`, { engineIds: ['stub'], clientKey: key(), replaces: '00000000-0000-4000-8000-00000000abcd' })).status).toBe(400);
     await api('PATCH', `/api/shots/${shot.id}`, { prompt: 'Try again with a different light.' });
-    await api('POST', `/api/shots/${shot.id}/generate`, { engineIds: ['stub'], clientKey: key() });
+    await api('POST', `/api/shots/${shot.id}/generate`, { engineIds: ['stub'], clientKey: key(), replaces: first.id });
+    expect((await db().query('select deleted_at from studio.candidates where id = $1', [first.id])).rows[0].deleted_at).toBeNull(); // not until the new one is there
     await drain();
     const second = (await db().query('select * from studio.candidates where shot_id = $1 and version = 2', [shot.id])).rows[0];
-    const ap = await api('POST', `/api/candidates/${second.id}/approve`);
-    expect(ap.status).toBe(200);
-    const fin = await api('GET', '/api/finished');
-    expect(fin.json.images).toHaveLength(1);
-    expect(fin.json.images[0].candidate_id).toBe(second.id);
-    const engineOutput = await blobs().get('candidates', second.blob_key);
-    const finishedBytes = await blobs().get('finished', fin.json.images[0].blob_key);
-    expect(finishedBytes.equals(engineOutput)).toBe(true);
-    expect(fin.json.images[0].filename).toMatch(/^gallery-[a-z0-9]+_shot-one_v2_stub_[0-9a-f]{8}\.png$/);
+    expect(second.status).toBe('approved');
+    expect((await db().query('select deleted_at from studio.candidates where id = $1', [first.id])).rows[0].deleted_at).not.toBeNull();
+    fin = await api('GET', '/api/finished');
+    expect(fin.json.images.map((i: any) => i.candidate_id)).toEqual([second.id]);
+
+    // Delete, then undo.
+    expect((await api('DELETE', `/api/candidates/${second.id}`)).status).toBe(200);
+    expect((await api('GET', '/api/finished')).json.images).toHaveLength(0);
+    expect((await api('GET', '/api/trash')).json.items.some((i: any) => i.id === second.id)).toBe(true);
+    expect((await api('POST', `/api/candidates/${second.id}/restore`)).status).toBe(200);
+    expect((await api('GET', '/api/finished')).json.images.map((i: any) => i.candidate_id)).toEqual([second.id]);
   });
 
   it('acceptance 7: comparison across 3 stub engines; the lower-limit engine is flagged before sending, not trimmed', async () => {
@@ -249,7 +259,7 @@ describe('generation with the stub engine', () => {
     await drain();
     const detail = await api('GET', `/api/galleries/${gallery.id}`);
     const statuses = detail.json.shots.map((s: any) => s.status).sort();
-    expect(statuses).toEqual(['failed', 'pending']);
+    expect(statuses).toEqual(['approved', 'failed']);
     const failed = detail.json.shots.find((s: any) => s.status === 'failed');
     expect(failed.jobs[0].error_message).toMatch(/content rules/);
     const retry = await api('POST', `/api/jobs/${failed.jobs[0].id}/retry`, { clientKey: key() });

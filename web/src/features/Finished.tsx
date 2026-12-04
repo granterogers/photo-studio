@@ -62,8 +62,8 @@ export function FinishedPage() {
       <div className="page">
         <div className="page-head">
           <div>
-            <h1 className="page-title">Approved images</h1>
-            <p className="page-sub num">{list.data ? `${images.length} approved image${images.length === 1 ? '' : 's'}${filtered ? ' match' : ''}` : ' '} · the original files, ready to use</p>
+            <h1 className="page-title">All images</h1>
+            <p className="page-sub num">{list.data ? `${images.length} image${images.length === 1 ? '' : 's'}${filtered ? ' match' : ''}` : ' '} · the original files, ready to use</p>
           </div>
           <div className="btn-row">
             <Button icon="download" disabled={!images.length} onClick={() => downloadTicket({ kind: 'all' })}>Download all</Button>
@@ -91,11 +91,11 @@ export function FinishedPage() {
         {list.isError && <ErrorText>{errMsg(list.error)}</ErrorText>}
         {list.isSuccess && images.length === 0 && (
           <div className="empty">
-            <h2>{filtered ? 'Nothing matches these filters' : 'Approved images land here'}</h2>
+            <h2>{filtered ? 'Nothing matches these filters' : 'Every image you make lands here'}</h2>
             <p className="muted">
               {filtered
                 ? 'Try another gallery, engine or date range.'
-                : 'When a generated image really looks like you, press Approve when you review it. The exact file is copied here, ready to download or publish.'}
+                : 'Each image a gallery makes is kept here as the exact file, ready to download or publish.'}
             </p>
             {!filtered && <Link to="/library">Start from your core photos</Link>}
           </div>
@@ -161,7 +161,7 @@ function FinishedPanel({ image: i, engineLabel, onClose }: { image: FinishedImag
               await copy(r.url, 'Private link (works for 7 days)');
             } catch (e) { setError(errMsg(e)); }
           }}>Copy link</Button>
-          <Link className="btn quiet" to={`/review/${i.candidate_id}`}>Open it full size</Link>
+          <Link className="btn quiet" to={`/galleries/${i.gallery_id}/photos/${i.candidate_id}`}>Open it in the gallery</Link>
         </div>
         {link && (
           <div className="hint">
@@ -177,7 +177,7 @@ function FinishedPanel({ image: i, engineLabel, onClose }: { image: FinishedImag
           <dt>Engine</dt><dd>{engineLabel} · {i.model_id}</dd>
           <dt>Size</dt><dd>{i.width} × {i.height} · {bytes(i.bytes)}</dd>
           <dt>Cost</dt><dd>{money(i.cost_usd)}</dd>
-          <dt>Approved</dt><dd>{new Date(i.created_at).toLocaleString()}</dd>
+          <dt>Made</dt><dd>{new Date(i.created_at).toLocaleString()}</dd>
           <dt>SHA-256</dt><dd className="xs" title={i.sha256}>{i.sha256.slice(0, 16)}…</dd>
         </dl>
 
@@ -219,13 +219,13 @@ function FinishedPanel({ image: i, engineLabel, onClose }: { image: FinishedImag
         </Confirm>
       )}
       {confirm === 'delete' && (
-        <Confirm title="Delete this finished image?" confirmLabel="Move to trash" danger onClose={() => setConfirm(null)} onConfirm={async () => {
-          await del(`/api/items/finished/${i.id}`);
-          await inv(['finished'], ['bootstrap']);
+        <Confirm title="Delete this image?" confirmLabel="Move to trash" danger onClose={() => setConfirm(null)} onConfirm={async () => {
+          await del(`/api/candidates/${i.candidate_id}`);
+          await inv(['finished'], ['bootstrap'], ['gallery'], ['galleries']);
           onClose();
           toast({ message: 'Moved to trash. Restore it from Settings within 30 days.' });
         }}>
-          <p className="muted">It moves to the trash for 30 days, then is deleted for good. {i.published_at ? 'Unpublish it first.' : ''}</p>
+          <p className="muted">It leaves its gallery too, and moves to the trash for 30 days before it's deleted for good.{i.published_at ? ' It is unpublished first.' : ''}</p>
         </Confirm>
       )}
     </aside>

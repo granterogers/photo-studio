@@ -12,10 +12,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
   replaced. It runs on this PC, free, a few seconds a photo, and new photos are tagged as you approve them.
 
 ### Changed
-- **Reviewing is simpler: one big image and Reject / Try again / Approve.** The review screen no longer
-  puts your own photo beside the generated one, and the "Compare with" thumbnails and Hold to flip are
-  gone. Zoom, reject-with-a-reason and details stay. Clicking a photo in a gallery now shows Reject, Try
-  again and Approve right there too (keys R, T, A), and moves on to the next photo to review.
+- **No more approve or reject: every image is kept.** Images go straight into the gallery and All images
+  as soon as they're made. Open any photo and press **Replace** to make a new one that takes its place
+  when it's ready, or **Delete** to put it in the trash (Undo right away, or restore it from Settings →
+  Trash for 30 days). Images still waiting for review are kept automatically when you next start Photo
+  Studio. "Approved images" is now "All images", and the Review link is gone from the side bar.
 
 ### Changed
 - **Learning is now two steps: Download, then Learn.** People → Learn your face and body has a

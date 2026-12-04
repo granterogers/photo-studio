@@ -42,6 +42,8 @@ export interface EnqueueInput {
   draft?: boolean;
   comparison?: boolean;
   batchId?: string;
+  /** Replace: this version takes that one's place in the gallery once it's ready. */
+  replaces?: string;
 }
 
 export interface EnqueueResult {
@@ -72,6 +74,10 @@ export async function enqueue(input: EnqueueInput, plans?: PlannedRequest[]): Pr
       errors: blocked.map((p) => ({ engineId: p.engine.id, errors: p.errors })),
     });
   }
+  if (input.replaces) {
+    const old = await maybe(db(), 'select 1 from studio.candidates where id = $1 and shot_id = $2 and deleted_at is null', [input.replaces, input.shotId]);
+    if (!old) throw badRequest('REPLACES', 'That image is no longer in this shot.');
+  }
   const total = plans.reduce((a, p) => a + p.estimate.usd, 0);
   const groupId = input.comparison ? randomUUID() : null;
 
@@ -100,8 +106,8 @@ export async function enqueue(input: EnqueueInput, plans?: PlannedRequest[]): Pr
       }
       const job = await one(
         c,
-        `insert into studio.jobs (shot_id, engine_id, model_id, client_key, request_hash, request_snapshot, estimated_cost_usd, paid, comparison_group_id, batch_id)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning *`,
+        `insert into studio.jobs (shot_id, engine_id, model_id, client_key, request_hash, request_snapshot, estimated_cost_usd, paid, comparison_group_id, batch_id, replaces_candidate_id)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning *`,
         [
           input.shotId,
           plan.engine.id,
@@ -114,6 +120,7 @@ export async function enqueue(input: EnqueueInput, plans?: PlannedRequest[]): Pr
           !isFreeProvider(plan.engine.provider) || plan.estimate.usd > 0,
           groupId,
           input.batchId ?? null,
+          input.replaces ?? null,
         ],
       );
       jobs.push(job);
