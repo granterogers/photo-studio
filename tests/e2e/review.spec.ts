@@ -36,11 +36,9 @@ test('acceptance 16a: the loupe works entirely by keyboard on desktop', async ({
   await showing(0);
   await expect(page.locator('.loupe-pane').first().locator('img')).toBeVisible();
 
-  // Hold Space: the candidate pane flips to your photo
-  await page.keyboard.down(' ');
-  await expect(page.locator('.loupe-flip-note')).toHaveText('Your photo');
-  await page.keyboard.up(' ');
-  await expect(page.locator('.loupe-flip-note')).toHaveCount(0);
+  // Just the generated image: no side-by-side comparison with your photos.
+  await expect(page.locator('.loupe-pane')).toHaveCount(1);
+  await expect(page.getByText('Compare with')).toHaveCount(0);
 
   // → moves to the next pending version, ← comes back
   await page.keyboard.press('ArrowRight');
@@ -83,45 +81,33 @@ test('acceptance 16a: the loupe works entirely by keyboard on desktop', async ({
   await expect(loupe).toHaveCount(0);
 });
 
-test('acceptance 16b: synchronized zoom keeps both images aligned', async ({ page }) => {
+test('acceptance 16b: zoom and pan the image to look closely', async ({ page }) => {
   const { candidates } = await pendingCandidates(1);
   await page.goto(`/review/${candidates[0].id}`);
-  await expect(page.locator('.loupe-pane.ref-pane img')).toBeVisible();
-  const cand = '.loupe-pane:not(.ref-pane)';
-  const ref = '.loupe-pane.ref-pane';
-  // matched scale: both are fitted to the same height
-  const h0 = await page.locator(`${cand} img`).evaluate((el) => el.getBoundingClientRect().height);
-  const r0 = await page.locator(`${ref} img`).evaluate((el) => el.getBoundingClientRect().height);
-  expect(Math.abs(h0 - r0)).toBeLessThan(2);
-
-  const w0 = await imgWidth(page, cand);
-  const rw0 = await imgWidth(page, ref);
+  const pane = '.loupe-pane';
+  await expect(page.locator(`${pane} img`)).toBeVisible();
+  const w0 = await imgWidth(page, pane);
   await page.keyboard.press('+');
   await page.keyboard.press('+');
   await expect(page.locator('.loupe-zoom .readout')).toHaveText('156%');
-  expect((await imgWidth(page, cand)) / w0).toBeCloseTo(1.5625, 2);
-  expect((await imgWidth(page, ref)) / rw0).toBeCloseTo(1.5625, 2);
+  expect((await imgWidth(page, pane)) / w0).toBeCloseTo(1.5625, 2);
 
-  // pan by dragging one pane: the other follows exactly
-  const box = (await page.locator(cand).boundingBox())!;
+  // pan by dragging
+  const box = (await page.locator(pane).boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 40, { steps: 5 });
   await page.mouse.up();
-  const a = await imgCenter(page, cand);
-  const b = await imgCenter(page, ref);
+  const a = await imgCenter(page, pane);
   expect(a.x).toBeCloseTo(60, 0);
   expect(a.y).toBeCloseTo(40, 0);
-  expect(b).toEqual(a);
 
-  // wheel zoom also applies to both; 0 resets
+  // wheel zoom; 0 resets
   await page.mouse.wheel(0, -200);
-  const a2 = await imgWidth(page, cand);
-  const b2 = await imgWidth(page, ref);
-  expect(a2 / w0).toBeCloseTo(b2 / rw0, 3);
+  await expect.poll(async () => (await imgWidth(page, pane)) / w0).toBeGreaterThan(1.6);
   await page.keyboard.press('0');
   await expect(page.locator('.loupe-zoom .readout')).toHaveText('100%');
-  expect(await imgCenter(page, ref)).toEqual({ x: 0, y: 0 });
+  expect(await imgCenter(page, pane)).toEqual({ x: 0, y: 0 });
 });
 
 test.describe('phone', () => {
@@ -147,8 +133,7 @@ test.describe('phone', () => {
     const { candidates } = await pendingCandidates(2);
     await page.goto(`/review/${candidates[0].id}`);
     await expect(page.locator('.loupe-pane').first().locator('img')).toBeVisible();
-    // the reference pane is hidden on a phone; one large image
-    await expect(page.locator('.loupe-pane.ref-pane')).toBeHidden();
+    await expect(page.locator('.loupe-pane')).toHaveCount(1);
 
     await swipe(page, 160);
     await expect(page.getByText('Approved. Copied to Approved images.')).toBeVisible();

@@ -46,7 +46,7 @@
 - **Nothing is ever overwritten.** Originals and approved images are kept byte for byte, with checksums.
 
 <p align="center">
-  <img src="docs/screenshots/11-loupe-1440.png" alt="The review screen: a generated image next to your own photo, at matched scale" width="49%">
+  <img src="docs/screenshots/11-loupe-1440.png" alt="The review screen: one large generated image with Reject, Try again and Approve" width="49%">
   <img src="docs/screenshots/13-loupe-comparison-1440.png" alt="The same shot from three engines side by side" width="49%">
 </p>
 <p align="center"><sub>Screenshots use generated placeholder portraits, never real photos.</sub></p>

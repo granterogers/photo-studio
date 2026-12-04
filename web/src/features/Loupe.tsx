@@ -51,7 +51,7 @@ type View = { s: number; x: number; y: number };
 const MIN = 1;
 const MAX = 12;
 
-/** The Likeness Loupe: a candidate beside a real photo, at matched scale, with synchronized zoom and pan. */
+/** The review screen: one generated image, large, with zoom and pan, and Reject / Try again / Approve. */
 export function Loupe() {
   const { candidateId } = useParams();
   const [search, setSearch] = useSearchParams();
@@ -61,9 +61,7 @@ export function Loupe() {
   const online = useOnline();
   const detail = useQuery({ queryKey: ['candidate', candidateId], queryFn: () => get<Detail>(`/api/candidates/${candidateId}`) });
   const pending = usePending();
-  const [refId, setRefId] = useState<string | null>(null);
   const [view, setView] = useState<View>({ s: 1, x: 0, y: 0 });
-  const [flip, setFlip] = useState(false);
   const [details, setDetails] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -74,10 +72,8 @@ export function Loupe() {
   const d = detail.data;
   const c = d?.candidate;
   const refs = d?.references ?? [];
-  const ref = refs.find((r) => r.id === refId) ?? refs[0];
   const grid = !!d && d.siblings.length > 1 && search.get('view') !== 'single';
   useEffect(() => {
-    setRefId(null);
     setView({ s: 1, x: 0, y: 0 });
     setError(null);
   }, [candidateId]);
@@ -148,7 +144,7 @@ export function Loupe() {
     }
   };
 
-  // Keyboard: A approve, T try again, R reject, 1–7 reasons, ←/→ pending, Space hold = flip, + - 0 zoom, 1:1 with "1".
+  // Keyboard: A approve, T try again, R reject, 1–7 reasons, ←/→ pending, + - 0 zoom, 1:1 with "1".
   // The handler is swapped in a layout effect (before paint) and the listener only ever calls the latest
   // one, so a key pressed the instant a new image appears can never act on the previous image.
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {});
@@ -157,11 +153,6 @@ export function Loupe() {
       if (tryAgain || (e.target as HTMLElement).closest('input, textarea, select, [role=dialog]:not(.loupe)')) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key;
-      if (k === ' ') {
-        e.preventDefault();
-        if (!e.repeat) setFlip(true);
-        return;
-      }
       if (e.repeat) return;
       if (k === 'Escape') return details ? setDetails(false) : close();
       if (k === 'ArrowRight') return go(nextId(1));
@@ -184,13 +175,8 @@ export function Loupe() {
   });
   useEffect(() => {
     const down = (e: KeyboardEvent) => keyHandler.current(e);
-    const up = (e: KeyboardEvent) => e.key === ' ' && setFlip(false);
     window.addEventListener('keydown', down);
-    window.addEventListener('keyup', up);
-    return () => {
-      window.removeEventListener('keydown', down);
-      window.removeEventListener('keyup', up);
-    };
+    return () => window.removeEventListener('keydown', down);
   }, []);
 
   if (detail.isError)
@@ -219,17 +205,14 @@ export function Loupe() {
       </div>
 
       {!d || !c ? (
-        <div className="loupe-stage" aria-busy="true"><div className="loupe-pane" /><div className="split-line" /><div className="loupe-pane ref-pane" /></div>
+        <div className="loupe-stage" aria-busy="true"><div className="loupe-pane" /></div>
       ) : grid ? (
-        <CompareGrid d={d} reference={ref} onOpen={(id) => { nav(`/review/${id}?view=single`, { replace: true }); }} onDecide={(id, k) => decide(k, [], id)} busy={!!busy} />
+        <CompareGrid d={d} onOpen={(id) => { nav(`/review/${id}?view=single`, { replace: true }); }} onDecide={(id, k) => decide(k, [], id)} busy={!!busy} />
       ) : (
         <Stage
           c={c}
-          reference={ref}
           view={view}
           setView={setView}
-          flip={flip}
-          setFlip={setFlip}
           swipe={swipe}
           setSwipe={setSwipe}
           oneToOne={oneToOne}
@@ -247,30 +230,7 @@ export function Loupe() {
               <IconButton icon="plus" label="Zoom in (+)" onClick={() => setView((v) => clamp({ ...v, s: v.s * 1.25 }))} />
               <Button size="small" variant="quiet" onClick={() => oneToOne.current()}>1:1</Button>
               <Button size="small" variant="quiet" onClick={() => setView({ s: 1, x: 0, y: 0 })} kbd="0">Fit</Button>
-              <Button
-                size="small"
-                variant="quiet"
-                icon="flip"
-                className="hide-narrow"
-                aria-pressed={flip}
-                onPointerDown={() => setFlip(true)}
-                onPointerUp={() => setFlip(false)}
-                onPointerLeave={() => setFlip(false)}
-                kbd="Space"
-              >
-                Hold to flip
-              </Button>
             </div>
-            {refs.length > 0 && (
-              <div className="loupe-refs" role="group" aria-label="Reference photos sent with this image">
-                <span className="xs muted hide-narrow" style={{ marginRight: 4 }}>Compare with</span>
-                {refs.map((r, i) => (
-                  <button key={r.id} className="ref" aria-pressed={r.id === ref?.id} onClick={() => setRefId(r.id)} title={`${i === 0 ? 'Primary' : `Supporting ${i}`}: ${r.original_filename}`} aria-label={`${i === 0 ? 'Primary photo' : `Supporting photo ${i}`}, ${r.original_filename}`}>
-                    <img src={r.thumb_url} alt="" />
-                  </button>
-                ))}
-              </div>
-            )}
             {d && d.siblings.length > 1 && (
               <Button size="small" icon="compare" onClick={() => setSearch({}, { replace: true })} kbd="G">All {d.siblings.length} engines</Button>
             )}
@@ -278,7 +238,7 @@ export function Loupe() {
         )}
         {c && grid && (
           <div className="loupe-tools">
-            <span className="small muted">Same photos and prompts sent to {d!.siblings.length} engines. Open one to check it closely against your photos.</span>
+            <span className="small muted">Same photos and prompts sent to {d!.siblings.length} engines. Open one to look at it closely.</span>
           </div>
         )}
 
@@ -369,14 +329,11 @@ function useSize(ref: React.RefObject<HTMLElement | null>) {
 const fit = (pane: { w: number; h: number }, img: { w: number; h: number }) => (img.w && img.h && pane.w ? Math.min((pane.w - 24) / img.w, (pane.h - 24) / img.h) : 0);
 
 function Stage({
-  c, reference, view, setView, flip, setFlip, swipe, setSwipe, oneToOne, onSwipe, details,
+  c, view, setView, swipe, setSwipe, oneToOne, onSwipe, details,
 }: {
   c: LoupeCandidate;
-  reference?: Photo;
   view: View;
   setView: React.Dispatch<React.SetStateAction<View>>;
-  flip: boolean;
-  setFlip: (v: boolean) => void;
   swipe: number;
   setSwipe: (n: number) => void;
   oneToOne: React.MutableRefObject<() => void>;
@@ -384,19 +341,14 @@ function Stage({
   details: React.ReactNode;
 }) {
   const stage = useRef<HTMLDivElement>(null);
-  const leftPane = useRef<HTMLDivElement>(null);
-  const pane = useSize(leftPane);
+  const paneRef = useRef<HTMLDivElement>(null);
+  const pane = useSize(paneRef);
   const cand = { w: c.width, h: c.height };
-  const refImg = reference ? { w: reference.width, h: reference.height } : cand;
-  // Matched scale: both images are fitted to the same pane height, so a head-and-shoulders photo and a
-  // head-and-shoulders candidate show the face at about the same size; zoom and pan then move both together.
-  const base = Math.min(fit(pane, cand), fit(pane, refImg) * (refImg.h / cand.h) || Infinity);
-  const baseRef = base * (cand.h / refImg.h);
+  const base = fit(pane, cand);
   oneToOne.current = () => base && setView((v) => ({ ...v, s: Math.max(MIN, Math.min(MAX, 1 / base)) }));
 
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<{ x: number; y: number; ox: number; oy: number; t: number; moved: boolean; pinch?: { d: number; s: number }; touch: boolean } | null>(null);
-  const holdTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
     const el = stage.current;
@@ -425,14 +377,11 @@ function Stage({
       pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       const touch = e.pointerType !== 'mouse';
       if (pointers.current.size === 2) {
-        clearTimeout(holdTimer.current);
         const [a, b] = [...pointers.current.values()];
         gesture.current = { ...gesture.current!, moved: true, pinch: { d: Math.hypot(a.x - b.x, a.y - b.y), s: view.s } };
         return;
       }
       gesture.current = { x: e.clientX, y: e.clientY, ox: view.x, oy: view.y, t: Date.now(), moved: false, touch };
-      // press and hold (touch) flips to the reference
-      if (touch) holdTimer.current = setTimeout(() => !gesture.current?.moved && setFlip(true), 280);
     },
     onPointerMove: (e: React.PointerEvent) => {
       const g = gesture.current;
@@ -440,10 +389,7 @@ function Stage({
       pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       const dx = e.clientX - g.x;
       const dy = e.clientY - g.y;
-      if (Math.hypot(dx, dy) > 8 && !g.moved) {
-        g.moved = true;
-        clearTimeout(holdTimer.current);
-      }
+      if (Math.hypot(dx, dy) > 8 && !g.moved) g.moved = true;
       if (g.pinch && pointers.current.size === 2) {
         const [a, b] = [...pointers.current.values()];
         const s = (g.pinch.s * Math.hypot(a.x - b.x, a.y - b.y)) / g.pinch.d;
@@ -456,8 +402,6 @@ function Stage({
     },
     onPointerUp: (e: React.PointerEvent) => {
       pointers.current.delete(e.pointerId);
-      clearTimeout(holdTimer.current);
-      setFlip(false);
       const g = gesture.current;
       if (g && !g.pinch && g.touch && view.s === 1 && Math.abs(swipe) > 90) onSwipe(swipe > 0 ? 'right' : 'left');
       setSwipe(0);
@@ -465,8 +409,6 @@ function Stage({
     },
     onPointerCancel: (e: React.PointerEvent) => {
       pointers.current.delete(e.pointerId);
-      clearTimeout(holdTimer.current);
-      setFlip(false);
       setSwipe(0);
       gesture.current = null;
     },
@@ -479,48 +421,25 @@ function Stage({
     transform: `translate(calc(-50% + ${view.x + dx}px), calc(-50% + ${view.y}px))`,
     visibility: scale ? 'visible' : 'hidden',
   });
-  const showRef = flip && reference;
   return (
     <div className="loupe-stage" ref={stage}>
-      <div className="loupe-pane" ref={leftPane} {...handlers} aria-label={`Generated image by ${c.engine_label}. Hold Space to flip to your photo.`} role="img">
-        {showRef ? (
-          <img src={reference.preview_url} alt="" style={imgStyle(baseRef, refImg)} draggable={false} />
-        ) : (
-          <img src={c.url} alt="" style={imgStyle(base, cand, swipe * 0.6)} draggable={false} />
-        )}
-        {showRef && <div className="loupe-flip-note">Your photo</div>}
+      <div className="loupe-pane" ref={paneRef} {...handlers} aria-label={`Generated image by ${c.engine_label}`} role="img">
+        <img src={c.url} alt="" style={imgStyle(base, cand, swipe * 0.6)} draggable={false} />
         {swipe > 40 && <div className="swipe-hint right">Approve</div>}
         {swipe < -40 && <div className="swipe-hint left">Reject</div>}
-        <div className="loupe-label">{showRef ? 'Your photo' : <>Generated<span className="muted">{c.engine_label} · {c.model_id} · {money(c.cost_usd)}</span></>}</div>
-      </div>
-      <div className="split-line" />
-      <div className="loupe-pane ref-pane" {...handlers} role="img" aria-label="Your reference photo">
-        {reference ? (
-          <img src={reference.preview_url} alt="" style={imgStyle(baseRef, refImg)} draggable={false} />
-        ) : (
-          <div className="placeholder" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: 'var(--text-2)' }}>
-            {c.shot_kind === 'no_person' ? 'No person in this shot, so there is no reference.' : 'No reference photo.'}
-          </div>
-        )}
-        {reference && <div className="loupe-label">Your photo<span className="muted">{reference.original_filename}</span></div>}
+        <div className="loupe-label">Generated<span className="muted">{c.engine_label} · {c.model_id} · {money(c.cost_usd)}</span></div>
       </div>
       {details}
     </div>
   );
 }
 
-function CompareGrid({ d, reference, onOpen, onDecide, busy }: { d: Detail; reference?: Photo; onOpen: (id: string) => void; onDecide: (id: string, k: 'approve' | 'reject') => void; busy: boolean }) {
+function CompareGrid({ d, onOpen, onDecide, busy }: { d: Detail; onOpen: (id: string) => void; onDecide: (id: string, k: 'approve' | 'reject') => void; busy: boolean }) {
   return (
     <div className="compare-grid" style={{ minHeight: 0 }}>
-      {reference && (
-        <div className="compare-tile reference">
-          <div className="img" style={{ cursor: 'default' }}><img src={reference.preview_url} alt="Your primary photo" /></div>
-          <div className="tile-meta"><span className="tile-name">Your photo</span><span className="xs muted">Primary reference</span></div>
-        </div>
-      )}
       {d.siblings.map((s) => (
         <div key={s.id} className="compare-tile">
-          <button className="img" onClick={() => onOpen(s.id)} aria-label={`Open ${s.engine_label} in the loupe`}>
+          <button className="img" onClick={() => onOpen(s.id)} aria-label={`Open ${s.engine_label}`}>
             <img src={s.url} alt="" />
           </button>
           <div className="tile-meta">
@@ -594,7 +513,7 @@ function DetailsPanel({ c, refs, onClose }: { c: LoupeCandidate; refs: Photo[]; 
             <div className="prompt-block">{c.final_prompt}</div>
           </details>
         </div>
-        <div className="xs muted">Shortcuts: A approve · R reject · 1–7 reject with a reason · T try again · ← → move · Space flip · + − 0 zoom · Shift+1 actual size · G engines · I details</div>
+        <div className="xs muted">Shortcuts: A approve · R reject · 1–7 reject with a reason · T try again · ← → move · + − 0 zoom · Shift+1 actual size · G engines · I details</div>
       </div>
     </aside>
   );
