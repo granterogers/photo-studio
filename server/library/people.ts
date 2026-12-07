@@ -6,7 +6,6 @@ import { db, many, maybe, one, tx } from '../db/pool';
 import { AppError, badRequest, conflict, fromDbError, notFound } from '../lib/errors';
 import { localRuntime } from '../localai/runtime';
 import { BASE_MODEL, DEFAULT_STEPS, MAX_TRAINING_PHOTOS, MIN_TRAINING_PHOTOS, NEEDS_DOWNLOAD, RECOMMENDED_TRAINING_PHOTOS } from '../localai/toolkit';
-import { mergeDescriptions, parseDescription } from '../localai/toolkit';
 
 export async function listPeople() {
   const people = await many(
@@ -249,43 +248,3 @@ export async function deleteModel(modelId: string) {
   return { removed: true };
 }
 
-// ------------------------------------------------------------------------------------------------
-// Draft profile from photos (free, on this PC)
-// ------------------------------------------------------------------------------------------------
-
-/** Up to six photos that together show the face clearly and the whole body. */
-export async function describePhotos(personId: string) {
-  const rows = await many(
-    db(),
-    `select id, tags, original_filename from studio.photos where person_id = $1 and status = 'approved' and deleted_at is null
-     order by low_resolution, created_at desc`,
-    [personId],
-  );
-  const pick: any[] = [];
-  const add = (pred: (t: string[]) => boolean, n: number) => {
-    for (const r of rows) if (pick.length < 6 && n > 0 && !pick.includes(r) && pred(r.tags)) (pick.push(r), n--);
-  };
-  add((t) => t.includes('front') && t.includes('close-up'), 2);
-  add((t) => t.includes('full-body'), 2);
-  add((t) => t.includes('half-body') || t.includes('three-quarter'), 1);
-  add(() => true, 6);
-  return pick;
-}
-
-export async function requestDescribe(personId: string) {
-  const local = await one(db(), 'select * from studio.local_ai where id');
-  if (local.status !== 'ready') throw conflict('LOCAL_NOT_READY', 'Set up the free image AI first: Settings → Free on this PC.');
-  if (['queued', 'running'].includes(local.describe_status)) throw conflict('BUSY', 'Photo Studio is already looking at photos. Wait a moment.');
-  const photos = await describePhotos(personId);
-  if (!photos.length) throw badRequest('NO_PHOTOS', 'Approve some real photos of this person first.');
-  await db().query(
-    `update studio.local_ai set describe_person_id = $1, describe_status = 'queued', describe_result = null, describe_error = null, updated_at = now() where id`,
-    [personId],
-  );
-  return { photos: photos.length };
-}
-
-/** The draft, once ready: merged from each photo's description. Never saved without the person's OK. */
-export function draftFromDescriptions(items: { framing: string | null; text: string }[]): PersonProfile {
-  return cleanProfile(mergeDescriptions(items.map((i) => ({ framing: i.framing, fields: parseDescription(i.text) }))));
-}

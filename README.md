@@ -36,7 +36,7 @@
   **Replace** or **Delete** any you don't like.
 - **It learns your face and body, free.** On a PC with a 16 GB NVIDIA graphics card, Photo Studio learns
   a personal model from your approved photos and makes images on your own PC: no charge per image, and
-  no photos leave the PC. A written face-and-body profile keeps build and height right with every engine.
+  no photos leave the PC.
 - **The best engine for each shot.** OpenAI GPT Image, Google's Nano Banana, FLUX and Seedream, all in one
   place. Send the same shot to several at once and compare them side by side.
 - **Yours, on your PC.** No account, no cloud, no subscription. Photos, prompts and results stay in a
@@ -57,7 +57,7 @@
 | | |
 | --- | --- |
 | **My photos** | Upload real photos (JPEG, PNG, HEIC), tag angle, expression and light, approve the ones that look like you, and choose up to 16 to use as references. |
-| **People & likeness** | A face-and-body profile (build, height, hair, features) that goes into every prompt. Press **Write it from the photos** and Photo Studio writes it from your approved photos (free with a Google free-tier key, about 1¢ with OpenAI, or free on this PC with the local AI); you can also type it, but don't have to. **Learn** turns your approved photos into a personal model on this PC (free, a few hours). Add other people, each with their own photos and model. |
+| **People & likeness** | Your likeness comes from your approved photos alone: no written description of you is sent. **Learn** turns those photos into a personal model on this PC (free, a few hours). Add other people, each with their own photos and model. |
 | **Gallery from a prompt** | Paste one prompt and get a gallery. A numbered list makes one photo per item (name, tall/wide/square and "no people" are read from each); otherwise choose how many. The photos are made straight away (free engine) or after you see the cost (paid), and you browse them one at a time. |
 | **Galleries and shots** | A gallery is a shoot: one overall prompt (light, wardrobe, mood) and a list of shots, each with its own scene, framing, engine, quality and aspect ratio. Start from a template with eight ready-made shots. |
 | **Three kinds of shot** | *New scene* (you, somewhere new), *Edit a real photo* (change part of a real photo; the rest is copied back pixel for pixel and verified) and *No person* (backgrounds, details). |
@@ -149,11 +149,8 @@ Steps:
 
 1. Approve 15–30 photos: 5+ head-and-shoulders, and 5+ waist-up or full-body so it learns your build, not
    just your face. Tag them.
-2. In **People**, press **Write it from the photos** (needs a Google or OpenAI key), or open **Change it
-   yourself** and press **Draft it from the photos** (free, on this PC).
+2. In **People**, press **Download** (once, 12.3 GB) while the internet is good.
 3. Press **Learn**. When it's done, Photo Studio tells you.
-
-The profile also goes to the online engines, which helps them with height and build.
 
 ## How it works
 
@@ -383,7 +380,7 @@ as settled**.
 
 - [x] **Personal model**, learned free on your own PC (1.2.0).
 - [x] **More than one person**, each with their own photos, profile and personal model (1.2.0).
-- [x] **A face-and-body profile** in every prompt (1.2.0).
+- [x] **A face-and-body profile** in every prompt (1.2.0; removed again in 1.4: the photos alone are the likeness).
 - [x] **Automatic reference choice** by framing and angle (1.2.0).
 - [ ] **Personal model on Edit a real photo** shots, and with reference photos as well.
 - [ ] **Realism tuning per engine**: tested prompt additions, OpenAI's input-fidelity option, and a

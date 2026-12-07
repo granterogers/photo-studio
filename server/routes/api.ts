@@ -13,7 +13,6 @@ import { planRequest } from '../generation/builder';
 import * as feedback from '../generation/feedback';
 import * as jobs from '../generation/jobs';
 import { badRequest, notFound } from '../lib/errors';
-import { autoProfile } from '../library/autoProfile';
 import * as galleries from '../library/galleries';
 import * as people from '../library/people';
 import * as library from '../library/service';
@@ -124,24 +123,13 @@ export async function apiRoutes(app: FastifyInstance) {
   app.delete('/api/feedback/:id', async (req) => feedback.removeFeedback(params(req).id));
   app.get('/api/people/:id/learn', async (req) => people.trainingPlan(params(req).id));
   app.post('/api/people/:id/learn', async (req) => ({ model: await people.startTraining(params(req).id, { steps: body(req).steps }) }));
-  app.post('/api/people/:id/describe', async (req) => people.requestDescribe(params(req).id));
-  // "Write it from the photos": describe the person with an online engine (a small paid call, only when
-  // pressed). Waits for the answer.
-  app.post('/api/people/:id/auto-profile', async (req) => {
-    await autoProfile(params(req).id);
-    return { person: (await people.listPeople()).find((p) => p.id === params(req).id) ?? null };
-  });
   app.post('/api/models/:id/cancel', async (req) => ({ model: await people.cancelTraining(params(req).id) }));
   app.post('/api/models/:id/resume', async (req) => ({ model: await people.resumeTraining(params(req).id) }));
   app.post('/api/models/:id/use', async (req) => ({ model: await people.useModel(params(req).id) }));
   app.delete('/api/models/:id', async (req) => people.deleteModel(params(req).id));
 
   // ------------------------------------------------------------------- free image AI on this PC
-  app.get('/api/local-ai', async () => {
-    const status = await localAi.localStatus();
-    const d = await maybe(db(), 'select describe_result from studio.local_ai where id and describe_status = $1', ['done']);
-    return { ...status, describe_result: d?.describe_result ?? null };
-  });
+  app.get('/api/local-ai', async () => localAi.localStatus());
   app.post('/api/local-ai/install', async (req) => localAi.requestInstall(body(req).anyway === true));
   app.post('/api/local-ai/cancel', async () => localAi.cancelInstall());
   app.post('/api/local-ai/learning-files', async () => localAi.requestLearningFiles());

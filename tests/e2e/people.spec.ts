@@ -14,23 +14,8 @@ test('set up the free AI, learn a face and body, and make a free image with it',
   await expect(page.getByText('Ready', { exact: true })).toBeVisible({ timeout: 30_000 });
 
   await page.goto(`/people/${ME}`);
-  // The profile is written from the photos at the press of a button (with an online key); typing it is
-  // optional and tucked away.
-  await expect(page.getByText(/a Google or OpenAI key/)).toBeVisible();
-  await page.getByRole('button', { name: 'Change it yourself (optional)' }).click();
-  await page.getByLabel('Height', { exact: true }).fill('about 183 cm');
-  await page.getByLabel('Build', { exact: true }).fill('lean, athletic build');
-  await page.getByRole('button', { name: 'Save profile' }).click();
-  await expect(page.locator('.prompt-preview')).toContainText('about 183 cm tall, lean, athletic build');
-
-  await page.getByRole('button', { name: /Draft it from the photos/ }).click();
-  await expect(page.getByRole('region', { name: 'Draft from photos' })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('button', { name: 'Fill in the empty fields' }).click();
-  // Fields already typed in are kept.
-  await expect(page.getByLabel('Build', { exact: true })).toHaveValue('lean, athletic build');
-  await expect(page.getByLabel('Hair', { exact: true })).not.toHaveValue('');
-  await page.getByRole('button', { name: 'Save profile' }).click();
-
+  // No written description of the person: their photos are enough.
+  await expect(page.getByRole('heading', { name: 'Face and body profile' })).toHaveCount(0);
   await page.getByRole('button', { name: /^Learn/ }).click();
   await expect(page.getByText('Learned', { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText('In use')).toBeVisible();
@@ -41,7 +26,7 @@ test('set up the free AI, learn a face and body, and make a free image with it',
   expect(plan.errors).toEqual([]);
   expect(plan.estimateUsd).toBe(0);
   expect(plan.references).toEqual([]);
-  expect(plan.finalPrompt).toContain('about 183 cm tall');
+  expect(plan.finalPrompt).toMatch(/^A real, unretouched photograph of [a-z0-9]+\./);
   await generate(shots[0].id, ['local']);
   await waitForJobs();
   const shot = (await api('GET', `/api/galleries/${shots[0].gallery_id}`)).shots[0];
