@@ -66,7 +66,7 @@ export async function enqueue(input: EnqueueInput, plans?: PlannedRequest[]): Pr
   const prior = await many(db(), `select * from studio.jobs where client_key like $1 || '%' order by created_at`, [input.clientKey]);
   if (prior.length) return { jobs: prior, reused: true };
 
-  plans ??= await Promise.all(engineIds.map((e) => planRequest(input.shotId, e, { draft: input.draft })));
+  plans ??= await Promise.all(engineIds.map((e) => planRequest(input.shotId, e, { draft: input.draft, replaces: input.replaces })));
   // In comparison mode, flag every engine that can't take the selection before anything is sent.
   const blocked = plans.filter((p) => p.errors.length);
   if (blocked.length) {

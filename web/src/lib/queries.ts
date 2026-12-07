@@ -35,6 +35,8 @@ export interface Candidate {
   created_at: string;
   reject_reasons: string[];
   protected_verified: boolean | null;
+  /** What's wrong with it, as told in the photo viewer or zoom view. */
+  feedback?: { id: string; reasons: string[]; note: string }[];
 }
 
 export interface Job {

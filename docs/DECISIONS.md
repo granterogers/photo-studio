@@ -297,3 +297,15 @@ earlier decision was reversed, the entry says so.
     to the trash for 30 days, with Undo. Rejected versions from before stay hidden. The scorecard shows
     images made and average cost instead of approval rates. Dialogs now sit above the photo viewer and
     zoom view (they sat underneath, so the Replace question couldn't be answered there).
+61. **Feedback on an image becomes a lesson for every later prompt of that person.** "What's wrong?" saves
+    quick reasons (`FEEDBACK_REASONS` in `shared/feedback.ts`, each with a written correction) and an
+    optional note into `studio.feedback`, tied to the person the shot is of. Every switched-on piece of
+    feedback for that person goes into later portrait prompts as one paragraph ("Corrections from feedback
+    on earlier images of this person…"), after the shot's look and before the realism line: reasons
+    de-duplicated, at most the six latest notes, notes kept to one line and quoted. **Save and replace**
+    (and Replace on an image that has feedback) adds that image's own feedback as "Fix in this version…"
+    instead. Lessons are per person, not per gallery, because the mistakes we saw (younger, smoother,
+    wrong beard) are about the person; no-person shots get none. Text rather than weights or negative
+    prompts, because every engine takes text and the person can read exactly what was sent. Lessons can
+    be switched off or deleted on the People page if one makes things worse; nothing is learned silently.
+    The old reject reasons stay for the scorecard of images made before approve/reject was removed.

@@ -6,7 +6,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- **A tour of every screen.** [docs/TOUR.md](docs/TOUR.md) walks through all 50 screens with a line on each.
+- **Say what's wrong with a photo, and it isn't made again.** Open any photo (or zoom in) and press
+  **What's wrong?** Pick quick reasons ("Doesn't look like me", "Too young", "Skin too smooth", "Hands",
+  "Looks fake or AI"…) and, if you like, write a note ("my beard is greyer than that"). **Save and
+  replace** makes a new version with that fixed. Either way it becomes a lesson: every later photo of you
+  is told to avoid that mistake. See the lessons, and switch any off, under **People → Lessons from your
+  feedback**. The prompt shown with each image marks the parts that came from your feedback.
+- **A tour of every screen.** [docs/TOUR.md](docs/TOUR.md) walks through all 52 screens with a line on each.
 - **Better placeholder people.** The free test engines and the screenshots now draw an illustrated person
   in different settings (golden hour, a beach, a studio, a garden, a loft, a city at dusk, a yoga studio)
   instead of grey shapes, and each engine gives its own take when you compare them.

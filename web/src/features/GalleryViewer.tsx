@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Button, Confirm, ErrorText, Icon, IconButton, errMsg, useOnline, useToast } from '../components/ui';
 import { clientKey, del, post } from '../lib/api';
 import { useInvalidate, type Candidate, type Gallery, type Shot } from '../lib/queries';
+import { FeedbackDialog, feedbackSummary } from './Feedback';
 
 export type ViewerPhoto = Candidate & { shot: Shot };
 
@@ -27,6 +28,7 @@ export function GalleryViewer({ gallery, shots, photoId }: { gallery: Gallery; s
   const replacing = !!p && p.shot.jobs.some((j) => ['queued', 'sending', 'generating'].includes(j.status));
   const [busy, setBusy] = useState<string | null>(null);
   const [tryAgain, setTryAgain] = useState<{ estimate: number; blocked?: string } | null>(null);
+  const [wrong, setWrong] = useState(false);
   const online = useOnline();
   const start = useRef<{ x: number; y: number } | null>(null);
   const making = shots.filter((s) => s.jobs.some((j) => ['queued', 'sending', 'generating'].includes(j.status))).length;
@@ -44,7 +46,7 @@ export function GalleryViewer({ gallery, shots, photoId }: { gallery: Gallery; s
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (tryAgain || (e.target as HTMLElement).closest?.('[role=dialog][aria-modal=true]:not(.viewer)')) return;
+      if (tryAgain || wrong || (e.target as HTMLElement).closest?.('[role=dialog][aria-modal=true]:not(.viewer)')) return;
       if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
       if (e.key === 'ArrowRight') go(1);
       else if (e.key === 'ArrowLeft') go(-1);
@@ -103,7 +105,7 @@ export function GalleryViewer({ gallery, shots, photoId }: { gallery: Gallery; s
   /** Replace: a new version with the same settings; it takes this one's place when it's ready. */
   const openReplace = async () => {
     try {
-      const r = await post<{ plans: { estimateUsd: number; errors: { message: string }[] }[] }>(`/api/shots/${p.shot.id}/plan`, { engineIds: [p.engine_id] });
+      const r = await post<{ plans: { estimateUsd: number; errors: { message: string }[] }[] }>(`/api/shots/${p.shot.id}/plan`, { engineIds: [p.engine_id], replaces: p.id });
       setTryAgain({ estimate: r.plans[0].estimateUsd, blocked: r.plans[0].errors[0]?.message });
     } catch (e) {
       toast({ message: errMsg(e), kind: 'error' });
@@ -143,7 +145,9 @@ export function GalleryViewer({ gallery, shots, photoId }: { gallery: Gallery; s
         )}
       </div>
       <div className="viewer-bottom">
+        {!!p.feedback?.length && <p className="small muted viewer-feedback">Your feedback: {feedbackSummary(p.feedback)}</p>}
         <div className="btn-row viewer-decide">
+          <Button icon="flag" disabled={!!busy} onClick={() => setWrong(true)}>What's wrong?</Button>
           <Button icon="retry" disabled={!!busy || !online || replacing} onClick={openReplace}>{replacing ? 'Replacing…' : 'Replace'}</Button>
           <Button variant="reject" icon="trash" busy={busy === 'delete'} disabled={!!busy} onClick={remove}>Delete</Button>
         </div>
@@ -168,9 +172,32 @@ export function GalleryViewer({ gallery, shots, photoId }: { gallery: Gallery; s
             toast({ message: `Making a new “${p.shot.name}”. It takes this one's place when it's ready.` });
           }}
         >
-          <p className="muted">Makes a new one with the same photos and prompt. This one stays until the new one is ready, then goes to the trash. To change what it shows first, use Change this photo.</p>
+          <p className="muted">
+            Makes a new one with the same photos and prompt{p.feedback?.length ? ', plus your feedback on this one' : ''}. This one stays until the new one is ready, then goes
+            to the trash. To change what it shows first, use Change this photo.
+          </p>
+          {!p.feedback?.length && (
+            <p className="small muted">
+              Something wrong with this one?{' '}
+              <button type="button" className="link-btn" onClick={() => { setTryAgain(null); setWrong(true); }}>Say what's wrong</button> and the new one fixes it.
+            </p>
+          )}
           {tryAgain.blocked && <ErrorText>{tryAgain.blocked}</ErrorText>}
         </Confirm>
+      )}
+      {wrong && (
+        <FeedbackDialog
+          target={{ id: p.id, shot_id: p.shot.id, engine_id: p.engine_id, shotName: p.shot.name }}
+          onClose={() => setWrong(false)}
+          onSaved={async (replaced) => {
+            await refresh();
+            toast({
+              message: replaced
+                ? `Thanks. Making a new “${p.shot.name}” that fixes it; it takes this one's place when it's ready.`
+                : 'Thanks. Photo Studio will avoid this in your future photos.',
+            });
+          }}
+        />
       )}
     </div>
   );

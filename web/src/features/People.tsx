@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { reasonLabel } from '../../../shared/feedback';
 import { BUILD_SUGGESTIONS, PROFILE_FIELDS, cleanProfile, profileSentence, type PersonProfile } from '../../../shared/people';
-import { Button, Confirm, CopyButton, ErrorText, Field, Status, errMsg, useToast } from '../components/ui';
+import { Button, Confirm, CopyButton, ErrorText, Field, IconButton, Status, Toggle, errMsg, useToast } from '../components/ui';
 import { ago, del, get, patch, post } from '../lib/api';
 import { useInvalidate, useLocalAi, usePeople, type LocalAiStatus, type Person, type PersonalModel } from '../lib/queries';
 
@@ -64,7 +66,92 @@ export function PeoplePage() {
           <LearnCard person={person} />
         </div>
       )}
+      {person && <LessonsCard key={person.id} person={person} />}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------- lessons
+
+interface Lesson {
+  id: string;
+  candidate_id: string | null;
+  reasons: string[];
+  note: string;
+  active: boolean;
+  created_at: string;
+  image_url: string | null;
+  image_deleted_at: string | null;
+  shot_name: string | null;
+  gallery_name: string | null;
+}
+
+/** Feedback given on this person's images ("What's wrong?"): each one switched on goes into every later prompt. */
+function LessonsCard({ person }: { person: Person }) {
+  const inv = useInvalidate();
+  const toast = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+  const lessons = useQuery({ queryKey: ['lessons', person.id], queryFn: async () => (await get<{ lessons: Lesson[] }>(`/api/people/${person.id}/lessons`)).lessons });
+  const list = lessons.data ?? [];
+  const on = list.filter((l) => l.active).length;
+  const who = person.is_self ? 'your' : `${person.name}'s`;
+  const act = async (id: string, fn: () => Promise<unknown>) => {
+    setBusy(id);
+    try {
+      await fn();
+      await inv(['lessons', person.id]);
+    } catch (x) {
+      toast({ message: errMsg(x), kind: 'error' });
+    }
+    setBusy(null);
+  };
+
+  return (
+    <section className="card lessons" aria-labelledby="lessons-title">
+      <div className="card-head">
+        <h3 id="lessons-title">Lessons from {who} feedback</h3>
+        {list.length > 0 && <Status kind={on ? 'approved' : 'missing'}>{on ? `${on} in use` : 'None in use'}</Status>}
+      </div>
+      {lessons.isLoading ? (
+        <p className="muted">Loading…</p>
+      ) : !list.length ? (
+        <p className="muted">
+          Nothing yet. When a photo isn't right, open it and press <strong>What's wrong?</strong> Photo Studio then avoids that mistake in every later photo of{' '}
+          {person.is_self ? 'you' : person.name}.
+        </p>
+      ) : (
+        <>
+          <p className="small muted">
+            Each lesson switched on goes into every prompt for {who} photos, so the same mistake isn't made again. Switch one off if it's making things worse.
+          </p>
+          <ul className="lesson-list">
+            {list.map((l) => (
+              <li key={l.id} className={l.active ? '' : 'off'}>
+                {l.image_url && !l.image_deleted_at && l.candidate_id ? (
+                  <Link to={`/review/${l.candidate_id}`} className="lesson-thumb" aria-label={`Open ${l.shot_name ?? 'the photo'}`}>
+                    <img src={l.image_url} alt="" loading="lazy" />
+                  </Link>
+                ) : (
+                  <span className="lesson-thumb" aria-hidden="true" />
+                )}
+                <div className="lesson-text">
+                  <div>
+                    {l.reasons.map(reasonLabel).join(', ')}
+                    {l.note && <>{l.reasons.length ? ': ' : ''}<q>{l.note}</q></>}
+                  </div>
+                  <div className="small muted">
+                    {l.shot_name ? `${l.shot_name}${l.gallery_name ? ` · ${l.gallery_name}` : ''} · ` : ''}
+                    {ago(l.created_at)}
+                  </div>
+                </div>
+                <Toggle checked={l.active} disabled={busy === l.id} label={<span className="sr-only">Use this lesson</span>} onChange={(v) => act(l.id, () => patch(`/api/feedback/${l.id}`, { active: v }))} />
+                <IconButton icon="trash" label="Delete this lesson" disabled={busy === l.id} onClick={() => act(l.id, () => del(`/api/feedback/${l.id}`))} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
   );
 }
 
