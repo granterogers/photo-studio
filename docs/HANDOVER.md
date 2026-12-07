@@ -19,7 +19,7 @@ embedded Postgres database and React, and it runs entirely on the owner's PC. Im
 
 - **Updates:** keep them short. Use 🟢🟡🔴 traffic lights, not long explanations.
 - **Tell them when it's live.** "Live" means the release is published and the app can update to it.
-- **In the app, use plain words.** Write "Replace", "Home" and "My virtual model", not technical terms.
+- **In the app, use plain words.** Write "Replace", "Reference photos" and "Virtual model", not technical terms.
   Button and toast text are part of the product.
 - **Automatic merge and release are approved** for normal feature work. Open a PR, wait for green
   checks, merge, wait for the release, then report back.

@@ -26,7 +26,7 @@ test('settings opens as a pop-up and closes back to the same page', async ({ pag
   await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
   await page.mouse.click(5, 5);
   await expect(page.getByRole('dialog', { name: 'Settings' })).toBeHidden();
-  await expect(page).toHaveURL(/\/home$/);
+  await expect(page).toHaveURL(/:\d+\/$/);
 });
 
 test('check for updates', async ({ page }) => {

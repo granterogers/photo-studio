@@ -79,7 +79,7 @@ export function chooseReferences(photos: CandidatePhoto[], framing: Framing, max
   const extra = chosen.slice(1);
   if (extra.length) reasons.push(`${extra.length} more ${extra.length === 1 ? 'photo' : 'photos'}: ${extra.map(describe).join('; ')}.`);
   if (framing !== 'close-up' && !chosen.some((p) => p.tags.includes('full-body') || p.tags.includes('half-body'))) {
-    reasons.push('Tip: tag some photos "Waist up" or "Full body" in Core photos so the engine also sees your build.');
+    reasons.push('Tip: tag some photos "Waist up" or "Full body" in Reference photos so the engine also sees your build.');
   }
   if (!chosen.some((p) => p.tags.length)) reasons.push('Tip: tag your photos (angle and framing) so Photo Studio can choose better.');
   return { primary: primary.id, supporting: extra.map((p) => p.id), reasons };

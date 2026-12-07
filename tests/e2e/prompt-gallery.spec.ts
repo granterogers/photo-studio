@@ -14,13 +14,13 @@ test('paste a prompt, get a gallery of photos, and browse them', async ({ page }
   await page.goto('/library');
   await page.getByRole('button', { name: 'New gallery' }).first().click();
   const d = page.getByRole('dialog', { name: 'New gallery' });
-  await d.getByLabel('Prompt', { exact: true }).fill(PROMPT);
+  await d.getByLabel('What photos do you want?').fill(PROMPT);
   const list = d.getByRole('region', { name: 'Photos in this gallery' });
   await expect(list.getByRole('listitem')).toHaveCount(8);
   await expect(list).toContainText('about-profile-bw');
   await expect(list).toContainText('Wide · no people');
   await expect(d).toContainText('Left out');
-  await d.getByLabel('Engine').selectOption('stub');
+  await d.getByLabel('Made with').selectOption('stub');
   await d.getByRole('button', { name: 'Create and make 8 photos' }).click();
 
   // A priced engine (the test engine pretends $0.01 an image): the estimate is shown before anything is sent.

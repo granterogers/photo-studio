@@ -2,17 +2,15 @@ import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { APP_VERSION } from '../../../shared/constants';
-import { Button, Icon, IconButton, errMsg, useOnline, useToast } from '../components/ui';
+import { Button, Icon, Status, errMsg, useOnline, useToast } from '../components/ui';
 import { get, money, post } from '../lib/api';
 import { reloadWhenUpdated } from '../lib/updates';
-import { useBootstrap, useGalleries, useInvalidate, usePeople, useUpdates } from '../lib/queries';
+import { useBootstrap, useInvalidate, usePeople, useUpdates } from '../lib/queries';
 import { FinishedPage } from './Finished';
 import { GalleryPage } from './Gallery';
 import { HomePage } from './Home';
-import { LibraryPage } from './Library';
 import { Loupe } from './Loupe';
 import { NewGalleryDialog } from './NewGallery';
-import { PeoplePage } from './People';
 import { SettingsModal } from './Settings';
 
 export function App() {
@@ -22,7 +20,7 @@ export function App() {
   const boot = useBootstrap();
   // Settings opens as a pop-up over the page you were on; that page stays (blurred) behind it.
   const isSettings = loc.pathname === '/settings' || loc.pathname.startsWith('/settings/');
-  const behind = useRef('/home');
+  const behind = useRef('/');
   if (!isSettings) behind.current = loc.pathname + loc.search;
   const closeSettings = useCallback(() => nav(behind.current), [nav]);
   const online = useOnline();
@@ -44,19 +42,21 @@ export function App() {
             </div>
           )}
           <Routes location={isSettings ? behind.current : loc}>
-            <Route path="/" element={<Navigate to="/home" replace />} />
-            <Route path="/home" element={<HomePage onNewGallery={() => setNewGallery(true)} />} />
-            <Route path="/library" element={<LibraryPage onNewGallery={() => setNewGallery(true)} />} />
-            <Route path="/library/:photoId" element={<LibraryPage onNewGallery={() => setNewGallery(true)} />} />
+            {/* Home: reference photos on the left, galleries on the right. A photo opens over it. */}
+            <Route path="/" element={<HomePage onNewGallery={() => setNewGallery(true)} />} />
+            <Route path="/library" element={<HomePage onNewGallery={() => setNewGallery(true)} />} />
+            <Route path="/library/:photoId" element={<HomePage onNewGallery={() => setNewGallery(true)} />} />
+            <Route path="/home" element={<Navigate to="/" replace />} />
             <Route path="/galleries/:id" element={<GalleryPage onNewGallery={() => setNewGallery(true)} />} />
             <Route path="/galleries/:id/shots/:shotId" element={<GalleryPage onNewGallery={() => setNewGallery(true)} />} />
             <Route path="/galleries/:id/photos/:photoId" element={<GalleryPage onNewGallery={() => setNewGallery(true)} />} />
-            <Route path="/people" element={<PeoplePage />} />
-            <Route path="/people/:personId" element={<PeoplePage />} />
+            {/* The virtual model and feedback lessons live in Settings now. */}
+            <Route path="/people" element={<Navigate to="/settings/local" replace />} />
+            <Route path="/people/:personId" element={<Navigate to="/settings/local" replace />} />
             <Route path="/finished" element={<FinishedPage />} />
             <Route path="/finished/:finishedId" element={<FinishedPage />} />
             <Route path="/review/:candidateId" element={<><LibraryOrBlank /><Loupe /></>} />
-            <Route path="*" element={<Navigate to="/home" replace />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
       </div>
@@ -80,11 +80,11 @@ function Header({ onNewGallery }: { onNewGallery: () => void }) {
   const b = boot.data;
   return (
     <header className="header">
-      <Link to="/home" className="brand">
+      <Link to="/" className="brand" title="Back to your photos and galleries">
         Photo Studio <span className="version">v{APP_VERSION}</span>
       </Link>
-      <TopNav />
       <UpdateButton />
+      <Building />
       <div className="spacer" />
       <Button variant="primary" size="small" icon="plus" aria-label="New gallery" onClick={onNewGallery}><span className="hide-narrow">New gallery</span></Button>
       <Link to="/settings/spending" className="header-stat hide-narrow" style={{ color: 'inherit' }} title="Spent this month on paid image engines">
@@ -98,87 +98,16 @@ function Header({ onNewGallery }: { onNewGallery: () => void }) {
   );
 }
 
-/** The main places, across the top: Home, My photos, Galleries and (when it's being used) the virtual model. */
-function TopNav() {
-  const boot = useBootstrap();
+/** While a virtual model is being built, a small chip in the top bar shows how far (it opens its settings). */
+function Building() {
   const people = usePeople();
-  const loc = useLocation();
-  const b = boot.data;
-  const toCheck = b?.photos.awaiting ?? 0;
-  const me = (people.data ?? []).find((p) => p.is_self);
-  // The virtual model is only for building one on this PC: shown once that's set up or one exists.
-  const showModel = b?.setup.local_ai === 'ready' || (people.data ?? []).some((p) => p.models.length > 0) || loc.pathname.startsWith('/people');
-  const learning = me?.models.find((m) => m.status === 'queued' || m.status === 'training');
+  const m = (people.data ?? []).flatMap((p) => p.models).find((x) => x.status === 'queued' || x.status === 'training');
+  if (!m) return null;
+  const pct = m.steps && m.progress_step ? Math.round((m.progress_step / m.steps) * 100) : null;
   return (
-    <nav className="topnav" aria-label="Main">
-      <NavLink to="/home" className="topnav-link" end>Home</NavLink>
-      <NavLink to={toCheck > 0 ? '/library?check=1' : '/library'} className="topnav-link">
-        My photos
-        {toCheck > 0 ? <Badge n={toCheck} kind="todo" label={`${toCheck} to check`} /> : null}
-      </NavLink>
-      <GalleriesMenu />
-      {showModel && (
-        <NavLink to={me ? `/people/${me.id}` : '/people'} className={`topnav-link ${loc.pathname.startsWith('/people') ? 'active' : ''}`}>
-          My virtual model
-          {learning ? (
-            <Badge n={learning.steps && learning.progress_step ? `${Math.round((learning.progress_step / learning.steps) * 100)}%` : '…'} kind="todo" label="building" />
-          ) : null}
-        </NavLink>
-      )}
-    </nav>
-  );
-}
-
-/** Galleries: a menu of every gallery, with how far each one is. */
-function GalleriesMenu() {
-  const galleries = useGalleries();
-  const loc = useLocation();
-  const [open, setOpen] = useState<DOMRect | null>(null);
-  const ref = useRef<HTMLDivElement>(null);
-  const btn = useRef<HTMLButtonElement>(null);
-  useEffect(() => setOpen(null), [loc.pathname]);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node) && setOpen(null);
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(null);
-    document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', esc);
-    return () => {
-      document.removeEventListener('mousedown', close);
-      document.removeEventListener('keydown', esc);
-    };
-  }, [open]);
-  const list = galleries.data ?? [];
-  const here = loc.pathname.startsWith('/galleries/');
-  return (
-    <>
-      <button
-        ref={btn}
-        type="button"
-        className={`topnav-link ${here ? 'active' : ''}`}
-        aria-expanded={!!open}
-        aria-haspopup="menu"
-        onClick={() => setOpen(open ? null : btn.current!.getBoundingClientRect())}
-      >
-        Galleries <Icon name="chevron" size={14} />
-      </button>
-      {open && (
-        <div ref={ref} className="card topnav-menu" role="menu" aria-label="Galleries" style={{ top: open.bottom + 6, left: Math.max(8, Math.min(open.left, window.innerWidth - 328)) }}>
-          {list.map((g) => {
-            const made = g.made_count ?? 0;
-            const all = !!g.shot_count && made >= g.shot_count;
-            return (
-              <NavLink key={g.id} role="menuitem" to={`/galleries/${g.id}`} className="topnav-item">
-                <span className="rail-label">{g.name}</span>
-                {all ? <Badge n="✓" kind="done" label="all made" /> : <Badge n={`${made}/${g.shot_count ?? 0}`} label={`${made} of ${g.shot_count ?? 0} made`} />}
-              </NavLink>
-            );
-          })}
-          {!list.length && <p className="small muted" style={{ margin: 0 }}>None yet. A gallery is a set of photos for one purpose, like your website.</p>}
-          <Link role="menuitem" to="/home" className="topnav-item muted small">See them all on Home</Link>
-        </div>
-      )}
-    </>
+    <Link to="/settings/local" className="building-chip" title="Building your virtual model on this PC">
+      <Status kind="generating">{pct === null ? 'Building virtual model' : `Building virtual model ${pct}%`}</Status>
+    </Link>
   );
 }
 
@@ -305,14 +234,5 @@ function Notifications({ unread }: { unread: number }) {
         </div>
       )}
     </div>
-  );
-}
-
-/** A count next to a place in the top bar: amber when it needs you, green when it's all done, grey otherwise. */
-function Badge({ n, kind = 'count', label }: { n: number | string; kind?: 'todo' | 'done' | 'count'; label?: string }) {
-  return (
-    <span className={`badge ${kind}`} aria-label={label}>
-      {n}
-    </span>
   );
 }

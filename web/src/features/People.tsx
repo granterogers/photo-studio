@@ -1,67 +1,77 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { reasonLabel } from '../../../shared/feedback';
 import { Button, Confirm, CopyButton, ErrorText, IconButton, Status, Toggle, errMsg, useToast } from '../components/ui';
 import { ago, del, get, patch, post } from '../lib/api';
 import { useInvalidate, useLocalAi, usePeople, type LocalAiStatus, type Person, type PersonalModel } from '../lib/queries';
 
 /** People: learning each person's personal model on this PC, and the lessons from feedback on their photos. */
-export function PeoplePage() {
-  const { personId } = useParams();
-  const nav = useNavigate();
+/** Pick whose virtual model or lessons to show: tabs, only when there's more than one person. */
+function usePersonTabs() {
   const people = usePeople();
+  const [search, setSearch] = useSearchParams();
   const inv = useInvalidate();
   const toast = useToast();
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const list = people.data ?? [];
-  const person = list.find((p) => p.id === personId) ?? list[0];
-
-  return (
-    <div className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">{!person || person.is_self ? 'My virtual model' : `${person.name}'s virtual model`}</h1>
-          <p className="page-sub">Optional: a model built from the approved photos on this PC, so images made with it look like the person. Below it, what Photo Studio has learned from your feedback.</p>
-        </div>
-      </div>
-      <div className="people-tabs" role="tablist" aria-label="People">
-        {list.map((p) => (
-          <button key={p.id} role="tab" aria-selected={p.id === person?.id} className={`btn small ${p.id === person?.id ? 'primary' : ''}`} onClick={() => nav(`/people/${p.id}`)}>
+  const person = list.find((p) => p.id === search.get('person')) ?? list.find((p) => p.is_self) ?? list[0];
+  const tabs = (
+    <div className="people-tabs" role="tablist" aria-label="People">
+      {list.length > 1 &&
+        list.map((p) => (
+          <button key={p.id} role="tab" aria-selected={p.id === person?.id} className={`btn small ${p.id === person?.id ? 'primary' : ''}`} onClick={() => setSearch(p.is_self ? {} : { person: p.id })}>
             {p.is_self ? 'Me' : p.name}
-            {p.models.some((m) => m.in_use) && <span aria-label="learned"> ✓</span>}
           </button>
         ))}
-        {adding ? (
-          <form
-            className="btn-row"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              try {
-                const r = await post<{ person: Person }>('/api/people', { name });
-                await inv(['people'], ['bootstrap']);
-                setAdding(false);
-                setName('');
-                nav(`/people/${r.person.id}`);
-              } catch (x) {
-                toast({ message: errMsg(x), kind: 'error' });
-              }
-            }}
-          >
-            <input className="input" autoFocus aria-label="Name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} style={{ width: 180 }} />
-            <Button size="small" variant="primary" type="submit" disabled={!name.trim()}>Add</Button>
-            <Button size="small" variant="quiet" onClick={() => setAdding(false)}>Cancel</Button>
-          </form>
-        ) : (
-          <Button size="small" variant="quiet" icon="plus" onClick={() => setAdding(true)}>Add a person</Button>
-        )}
-      </div>
-      {person && (
-        <LearnCard person={person} />
+      {adding ? (
+        <form
+          className="btn-row"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            try {
+              const r = await post<{ person: Person }>('/api/people', { name });
+              await inv(['people'], ['bootstrap']);
+              setAdding(false);
+              setName('');
+              setSearch({ person: r.person.id });
+            } catch (x) {
+              toast({ message: errMsg(x), kind: 'error' });
+            }
+          }}
+        >
+          <input className="input" autoFocus aria-label="Name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} style={{ width: 180 }} />
+          <Button size="small" variant="primary" type="submit" disabled={!name.trim()}>Add</Button>
+          <Button size="small" variant="quiet" onClick={() => setAdding(false)}>Cancel</Button>
+        </form>
+      ) : (
+        <Button size="small" variant="quiet" icon="plus" onClick={() => setAdding(true)}>Someone else</Button>
       )}
-      {person && <LessonsCard key={person.id} person={person} />}
     </div>
+  );
+  return { person, tabs };
+}
+
+/** Settings → Virtual model: build one from the approved photos (once the free AI is set up). */
+export function VirtualModelSection() {
+  const { person, tabs } = usePersonTabs();
+  return (
+    <>
+      {tabs}
+      {person && <LearnCard key={person.id} person={person} />}
+    </>
+  );
+}
+
+/** Settings → Feedback lessons. */
+export function LessonsSettings() {
+  const { person, tabs } = usePersonTabs();
+  return (
+    <>
+      {tabs}
+      {person && <LessonsCard key={person.id} person={person} />}
+    </>
   );
 }
 

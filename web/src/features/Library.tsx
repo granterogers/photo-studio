@@ -13,7 +13,8 @@ import { PhotoCheck } from './PhotoCheck';
 
 type Filter = 'all' | 'uploaded' | 'approved' | 'active';
 
-export function LibraryPage({ onNewGallery }: { onNewGallery: () => void }) {
+/** Reference photos: the real photos every image is made from. Shown as the left half of the main screen. */
+export function LibraryPage({ onNewGallery, embedded }: { onNewGallery: () => void; embedded?: boolean }) {
   const { photoId } = useParams();
   const nav = useNavigate();
   const photos = usePhotos();
@@ -141,11 +142,11 @@ export function LibraryPage({ onNewGallery }: { onNewGallery: () => void }) {
   const warnings = uploads.flatMap((u) => u.warnings ?? []);
 
   return (
-    <div className={`split ${selected ? 'with-panel' : ''}`}>
+    <div className={`split ${selected ? 'with-panel' : ''} ${embedded ? 'embedded' : ''}`}>
       <div className="page">
         <div className="page-head">
           <div>
-            <h1 className="page-title">{many && personId !== SELF_PERSON_ID ? 'Photos' : 'My photos'}{many && personId !== SELF_PERSON_ID ? ` of ${people.find((x) => x.id === personId)?.name}` : ''}</h1>
+            <h1 className="page-title">Reference photos{many && personId !== SELF_PERSON_ID ? ` of ${people.find((x) => x.id === personId)?.name}` : ''}</h1>
             <p className="page-sub num">
               {counts.approved} approved{counts.uploaded ? ` · ${counts.uploaded} to check` : ''} · {counts.active} used for making images
             </p>

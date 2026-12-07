@@ -191,7 +191,7 @@ export async function planRequest(
       continue;
     }
     if (!p.active && o.role !== 'edit-source') {
-      errors.push({ code: 'NOT_ACTIVE', message: `${p.original_filename} isn't active. Activate it in Core photos or choose another.` });
+      errors.push({ code: 'NOT_ACTIVE', message: `${p.original_filename} isn't active. Activate it in Reference photos or choose another.` });
       continue;
     }
     // HEIC originals are sent as their JPEG working copy (engines don't accept HEIC).

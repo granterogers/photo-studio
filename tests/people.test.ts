@@ -382,30 +382,39 @@ describe('free image AI on this PC (simulated)', () => {
 });
 
 describe('home overview', () => {
-  it('shows my photos, my likeness and my galleries, not the engines', async () => {
+  it('lists each gallery with its cover and how far it is', async () => {
     const photos = await approvedActivePhotos(2);
-    const p1 = photos[0];
     const { gallery, shot } = await galleryWithShot();
-    await api('PATCH', `/api/shots/${shot.id}`, { primary_photo_id: p1 });
+    await api('PATCH', `/api/shots/${shot.id}`, { primary_photo_id: photos[0] });
     await api('POST', `/api/shots/${shot.id}/generate`, { engineIds: ['stub'], clientKey: key() });
     await drain();
     const o = (await api('GET', '/api/overview')).json;
-    expect(o.engines).toBeUndefined();
-    expect(o.photos).toMatchObject({ total: 2, approved: 2, to_check: 0, active: 2 });
-    expect(o.photos.recent).toHaveLength(2);
-    expect(o.people[0]).toMatchObject({ is_self: true, approved_count: 2, model: null });
+    expect(Object.keys(o)).toEqual(['galleries']);
     expect(o.galleries).toHaveLength(1);
-    expect(o.galleries[0]).toMatchObject({ id: gallery.id, shot_count: 1, made_count: 1 });
+    expect(o.galleries[0]).toMatchObject({ id: gallery.id, shot_count: 1, made_count: 1, being_made: 0 });
     expect(o.galleries[0].covers).toHaveLength(1);
-    // Of several attempts, only the one that matters is shown per person.
+  });
+
+  it('removes the free AI from this PC, keeping the virtual model unless asked', async () => {
+    await api('POST', '/api/local-ai/install');
+    await drainLocal();
+    expect((await api('GET', '/api/local-ai')).json.status).toBe('ready');
+    expect((await api('GET', '/api/local-ai/disk')).json).toMatchObject({ bytes: expect.any(Number), modelsBytes: expect.any(Number) });
     await db().query(
-      `insert into studio.person_models (person_id, base_model, trigger_word, photo_ids, steps, status, error_message, created_at)
-       select id, 'm', trigger_word, $2::uuid[], 100, 'failed', 'old', now() - interval '1 day' from studio.people where id = $1
-       union all select id, 'm', trigger_word, $2::uuid[], 100, 'failed', 'new', now() from studio.people where id = $1`,
-      [SELF_PERSON_ID, photos],
+      `insert into studio.person_models (person_id, base_model, trigger_word, photo_ids, steps, status)
+       select id, 'm', trigger_word, $2::uuid[], 100, 'ready' from studio.people where id = $1`,
+      [SELF_PERSON_ID, await approvedActivePhotos(1)],
     );
-    const again = (await api('GET', '/api/overview')).json;
-    expect(again.people[0].model).toMatchObject({ status: 'failed', error_message: 'new' });
-    expect(JSON.stringify(again)).not.toContain('lora_file');
+    expect((await api('POST', '/api/local-ai/remove', {})).json.status).toBe('removing');
+    expect((await api('POST', '/api/local-ai/remove', {})).status).toBe(409);
+    await drainLocal();
+    expect((await api('GET', '/api/local-ai')).json.status).toBe('not_installed');
+    expect((await db().query('select count(*)::int as n from studio.person_models')).rows[0].n).toBe(1);
+
+    await api('POST', '/api/local-ai/install');
+    await drainLocal();
+    await api('POST', '/api/local-ai/remove', { models: true });
+    await drainLocal();
+    expect((await db().query('select count(*)::int as n from studio.person_models')).rows[0].n).toBe(0);
   });
 });

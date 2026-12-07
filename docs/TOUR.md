@@ -4,27 +4,27 @@ Every screen and its key states, as it looks on a laptop (1440 pixels wide). Cli
 
 Every person shown is an illustrated placeholder, never a real photo.
 
-- [Home](#home)
+- [The main screen](#the-main-screen)
 - [Getting started](#getting-started)
-- [My photos](#my-photos)
-- [My virtual model (optional)](#my-virtual-model-optional)
+- [Reference photos](#reference-photos)
+- [Virtual model (optional, in Settings)](#virtual-model-optional-in-settings)
 - [Galleries](#galleries)
 - [Shots](#shots)
 - [Looking closely](#looking-closely)
 - [All images](#all-images)
 - [Spending and settings](#spending-and-settings)
 
-## Home
+## The main screen
 
-Photo Studio opens here: every gallery, with your photos (and your virtual model, if you build one) beside them. The places are across the top: Home, My photos, Galleries and My virtual model.
+Photo Studio opens here: your reference photos on the left, your galleries on the right. Click a gallery to open it; New gallery and Settings are top right.
 
 | | |
 | --- | --- |
-| <a href="screenshots/02-home-1440.png"><img src="screenshots/02-home-1440.png" alt="Home"></a><br><b>Home</b><br>Every gallery, with what needs you. | <a href="screenshots/02-home-390.png"><img src="screenshots/02-home-390.png" alt="Home on a phone" width="200"></a><br><b>On a narrow window</b><br>The cards stack. |
+| <a href="screenshots/02-home-1440.png"><img src="screenshots/02-home-1440.png" alt="The main screen"></a><br><b>The main screen</b><br>Reference photos and every gallery, with what needs you. | <a href="screenshots/02-home-390.png"><img src="screenshots/02-home-390.png" alt="On a phone" width="200"></a><br><b>On a narrow window</b><br>Photos first, galleries below. |
 
 ## Getting started
 
-A card at the top of My photos always says what to do next, from the first photo to the first gallery.
+A card at the top of Reference photos always says what to do next, from the first photo to the first gallery.
 
 | | |
 | --- | --- |
@@ -32,24 +32,22 @@ A card at the top of My photos always says what to do next, from the first photo
 | <a href="screenshots/03d-photo-check-1440.png"><img src="screenshots/03d-photo-check-1440.png" alt="Check your photos"></a><br><b>Check your photos</b><br>One photo at a time: is this a good, recent photo of you? | <a href="screenshots/03e-photo-check-done-1440.png"><img src="screenshots/03e-photo-check-done-1440.png" alt="All checked"></a><br><b>All checked</b><br>Only the photos you said yes to are ever used. |
 | <a href="screenshots/01b-update-available-1440.png"><img src="screenshots/01b-update-available-1440.png" alt="A new version"></a><br><b>A new version</b><br>One coloured button installs it, with what's new beside it. |  |
 
-<a href="screenshots/03b-home-empty-390.png"><img src="screenshots/03b-home-empty-390.png" alt="Home on a narrow window" width="260"></a><br><b>On a narrow window</b>: the places across the top scroll sideways; nothing folds away.
-
-## My photos
+## Reference photos
 
 Your real photos are the only evidence of what you look like. They are kept byte for byte and tag themselves.
 
 | | |
 | --- | --- |
-| <a href="screenshots/05-library-1440.png"><img src="screenshots/05-library-1440.png" alt="My photos"></a><br><b>My photos</b><br>Approved, to check, and in use, with guidance on good references. | <a href="screenshots/06-photo-panel-1440.png"><img src="screenshots/06-photo-panel-1440.png" alt="One photo"></a><br><b>One photo</b><br>Framing, angle, expression and light, set automatically or by you. |
+| <a href="screenshots/05-library-1440.png"><img src="screenshots/05-library-1440.png" alt="Reference photos"></a><br><b>Reference photos</b><br>Approved, to check, and in use, with guidance on good references. | <a href="screenshots/06-photo-panel-1440.png"><img src="screenshots/06-photo-panel-1440.png" alt="One photo"></a><br><b>One photo</b><br>Framing, angle, expression and light, set automatically or by you. |
 | <a href="screenshots/06b-photo-low-res-1440.png"><img src="screenshots/06b-photo-low-res-1440.png" alt="A low-resolution photo"></a><br><b>A low-resolution photo</b><br>Flagged, so it doesn't weaken the likeness. | <a href="screenshots/17-active-limit-1440.png"><img src="screenshots/17-active-limit-1440.png" alt="The 16-photo limit"></a><br><b>The 16-photo limit</b><br>Says what to do instead of silently dropping one. |
 
-## My virtual model (optional)
+## Virtual model (optional, in Settings)
 
-A virtual model of you built free on your own graphics card (optional; it appears in the top bar once the free AI is set up), and the lessons from your feedback.
+A virtual model of you built free on your own graphics card, under **Settings → Virtual model**, and the lessons from your feedback under **Settings → Feedback lessons**. **Remove from this PC** frees the free AI's disk space (your virtual model is kept unless you tick it).
 
 | | |
 | --- | --- |
-| <a href="screenshots/22-people-start-1440.png"><img src="screenshots/22-people-start-1440.png" alt="My virtual model"></a><br><b>My virtual model</b><br>Your photos are the likeness; learning a personal model is optional. | <a href="screenshots/11e-people-lessons-1440.png"><img src="screenshots/11e-people-lessons-1440.png" alt="Lessons from your feedback"></a><br><b>Lessons from your feedback</b><br>Switch any off. |
+| <a href="screenshots/22-people-start-1440.png"><img src="screenshots/22-people-start-1440.png" alt="Virtual model"></a><br><b>Settings → Virtual model</b><br>Your photos are the likeness; learning a personal model is optional. | <a href="screenshots/11e-people-lessons-1440.png"><img src="screenshots/11e-people-lessons-1440.png" alt="Lessons from your feedback"></a><br><b>Lessons from your feedback</b><br>Switch any off. |
 | <a href="screenshots/21-settings-local-1440.png"><img src="screenshots/21-settings-local-1440.png" alt="Set up the free AI"></a><br><b>Set up the free AI</b><br>Checks your graphics card first. | <a href="screenshots/21b-settings-local-ready-1440.png"><img src="screenshots/21b-settings-local-ready-1440.png" alt="Ready on this PC"></a><br><b>Ready on this PC</b><br>Everything in Photo Studio's own folder. |
 | <a href="screenshots/23a-people-download-1440.png"><img src="screenshots/23a-people-download-1440.png" alt="One big download"></a><br><b>One big download</b><br>Resumable: carries on after a dropped connection. | <a href="screenshots/23b-people-download-failed-1440.png"><img src="screenshots/23b-people-download-failed-1440.png" alt="If the download fails"></a><br><b>If the download fails</b><br>A plain reason, and a Copy button for the details. |
 | <a href="screenshots/24-people-learning-1440.png"><img src="screenshots/24-people-learning-1440.png" alt="Building"></a><br><b>Building</b><br>A few hours, offline, and it carries on after a restart. | <a href="screenshots/25-people-learned-1440.png"><img src="screenshots/25-people-learned-1440.png" alt="Learned"></a><br><b>Learned</b><br>Your personal model, ready to use on any shot. |
@@ -60,7 +58,7 @@ A gallery is a photo shoot: one overall prompt and a shot per photo you need.
 
 | | |
 | --- | --- |
-| <a href="screenshots/28-new-gallery-prompt-1440.png"><img src="screenshots/28-new-gallery-prompt-1440.png" alt="A gallery from one prompt"></a><br><b>A gallery from one prompt</b><br>Paste a list; each line becomes a photo. | <a href="screenshots/04-new-gallery-1440.png"><img src="screenshots/04-new-gallery-1440.png" alt="Or shot by shot"></a><br><b>Or shot by shot</b><br>Start from a template, with style suggestions. |
+| <a href="screenshots/04-new-gallery-1440.png"><img src="screenshots/04-new-gallery-1440.png" alt="New gallery"></a><br><b>New gallery</b><br>Say what photos you want, pick what makes them and, if you like, a style. Each numbered line becomes a photo. | <a href="screenshots/04-new-gallery-390.png"><img src="screenshots/04-new-gallery-390.png" alt="New gallery on a phone" width="200"></a><br><b>On a narrow window</b><br>Full screen. |
 | <a href="screenshots/29-prompt-gallery-1440.png"><img src="screenshots/29-prompt-gallery-1440.png" alt="The finished gallery"></a><br><b>The finished gallery</b><br>Every image is kept the moment it's made. | <a href="screenshots/07-gallery-1440.png"><img src="screenshots/07-gallery-1440.png" alt="A gallery in progress"></a><br><b>A gallery in progress</b><br>Made, being made, and not made yet. |
 | <a href="screenshots/10-generate-missing-1440.png"><img src="screenshots/10-generate-missing-1440.png" alt="Make the missing photos"></a><br><b>Make the missing photos</b><br>The estimate first, always. | <a href="screenshots/30-photo-viewer-1440.png"><img src="screenshots/30-photo-viewer-1440.png" alt="Browse one at a time"></a><br><b>Browse one at a time</b><br>Replace or Delete right there. |
 | <a href="screenshots/30b-photo-viewer-wide-1440.png"><img src="screenshots/30b-photo-viewer-wide-1440.png" alt="Wide photos"></a><br><b>Wide photos</b><br>Shown whole, never cropped. |  |

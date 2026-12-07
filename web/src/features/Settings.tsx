@@ -9,10 +9,12 @@ import { Button, Confirm, ErrorText, Field, Icon, IconButton, Segmented, Status,
 import { ago, bytes, del, downloadTicket, get, money, patch, post, put } from '../lib/api';
 import { useBootstrap, useEngines, useInvalidate, useUpdates, type EngineInfo } from '../lib/queries';
 import { LocalAiSettings } from './LocalAi';
+import { LessonsSettings } from './People';
 
 const TABS = [
   { id: 'engines', label: 'Engines' },
-  { id: 'local', label: 'Free on this PC' },
+  { id: 'local', label: 'Virtual model' },
+  { id: 'lessons', label: 'Feedback lessons' },
   { id: 'keys', label: 'API keys' },
   { id: 'reports', label: 'Error reports' },
   { id: 'likeness', label: 'Likeness instruction' },
@@ -67,6 +69,7 @@ function SettingsContent({ tab }: { tab: string }) {
         <div className="settings-body">
           {tab === 'engines' && <Engines />}
           {tab === 'local' && <LocalAiSettings />}
+          {tab === 'lessons' && <LessonsSettings />}
           {tab === 'keys' && <Keys />}
           {tab === 'reports' && <ErrorReports />}
           {tab === 'likeness' && <Likeness />}
