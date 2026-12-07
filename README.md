@@ -66,6 +66,7 @@
 | **Replace or delete** | Every image is kept automatically. Open one to zoom in to 100%; **Replace** makes a new version that takes its place, **Delete** puts it in the trash for 30 days (with Undo). |
 | **Say what's wrong** | **What's wrong?** on any photo: pick reasons ("Too young", "Skin too smooth", "Doesn't look like me"…) or write a note. The replacement fixes it, and every later photo of you is told to avoid it. Lessons are listed, and can be switched off, on the People page. |
 | **Download** | Every image is kept byte-identical to what the engine made. Download one from the photo viewer, or a whole gallery as a ZIP from its menu. |
+| **Home** | Opens on every personal model and image engine at a glance: ready or what it needs, price, images made, approval rate, this month's cost and its latest images. |
 | **Spending** | Estimates before every request, real costs after, a monthly cap, and a per-engine scorecard of images made and average cost. |
 | **Back up and restore** | One-click workspace export; restore it on any PC from the tray icon. |
 
@@ -75,6 +76,7 @@
 
 | | |
 | --- | --- |
+| ![Home](docs/screenshots/02-home-1440.png) Home: every model at a glance | ![Error reports](docs/screenshots/20-settings-reports-1440.png) Settings → Error reports |
 | ![Gallery](docs/screenshots/07-gallery-1440.png) Gallery | ![Shot editor](docs/screenshots/08-shot-editor-1440.png) Shot editor |
 | ![My photos](docs/screenshots/05-library-1440.png) My photos | ![All images](docs/screenshots/15-finished-panel-1440.png) All images |
 | ![New gallery](docs/screenshots/04-new-gallery-1440.png) New gallery | ![Compare engines](docs/screenshots/09-compare-dialog-1440.png) Compare engines |

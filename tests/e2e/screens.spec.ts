@@ -254,6 +254,13 @@ test('people and the free image AI on this PC', async ({ page }) => {
     await p.getByRole('button', { name: 'Pick again' }).click();
     await expect(p.getByText(/Main photo:/)).toBeVisible();
   }, [1440]);
+
+  // Home: every engine and personal model at a glance, with a few images made.
+  await generate(shots[0].id, ['local', 'stub']);
+  await generate(shots[1].id, ['local', 'stub']);
+  await generate(shots[2].id, ['stub-b']);
+  await waitForJobs();
+  await shoot(page, '02-home', '/home', undefined, [390, 1440, 2560]);
 });
 
 test('a gallery from one prompt', async ({ page }) => {

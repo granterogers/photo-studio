@@ -4,6 +4,7 @@ import { ApiError, money } from '../lib/api';
 
 // ------------------------------------------------------------------------------------------ icons
 const paths: Record<string, ReactNode> = {
+  home: <><path d="M3 9.5 10 3.5l7 6" /><path d="M5 8v8.5h10V8" /><path d="M8.5 16.5v-4.5h3v4.5" /></>,
   upload: <><path d="M10 13V3M6 7l4-4 4 4" /><path d="M3 13v3h14v-3" /></>,
   folder: <path d="M2.5 5.5h5l1.5 2h8.5v8.5h-15z" />,
   camera: <><path d="M3 6.5h3l1.5-2h5l1.5 2h3v9.5H3z" /><circle cx="10" cy="11" r="3" /></>,

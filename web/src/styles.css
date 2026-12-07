@@ -629,3 +629,23 @@ h1, h2, h3, p { margin: 0; }
 .step-dot.on { color: var(--accent); border-color: var(--accent); }
 .callout-error { display: grid; gap: 8px; justify-items: start; padding: 10px 12px; border-radius: var(--r-control); background: color-mix(in srgb, var(--rejected) 14%, transparent); color: var(--text); }
 .spinner-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: 1px; animation: pulse 1.2s var(--ease) infinite; }
+
+/* Home: every engine and personal model at a glance */
+.home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; margin-top: 12px; }
+.home-card { align-content: start; gap: 12px; }
+.home-card.dim { opacity: 0.6; }
+.home-card h3 { overflow-wrap: anywhere; }
+.home-meta { margin-top: -6px; overflow-wrap: anywhere; }
+.home-default { color: var(--accent); font-weight: 600; }
+.home-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 8px; margin: 0; }
+.home-stats dd { margin: 2px 0 0; font-size: var(--t-lg); font-weight: 600; }
+.home-thumbs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.home-thumbs a { display: block; aspect-ratio: 4 / 5; border-radius: 6px; overflow: hidden; background: var(--raised); }
+.home-thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.home-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 22px; }
+.home-progress { height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; }
+.home-progress span { display: block; height: 100%; background: var(--making); transition: width 0.4s; }
+.home-error { color: var(--rejected); overflow-wrap: anywhere; }
+.home-empty { margin-top: 12px; }
+.home-off { margin-top: 16px; }
+.home-off summary { cursor: pointer; color: var(--text-2); }
