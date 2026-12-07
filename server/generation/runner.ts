@@ -3,6 +3,7 @@ import { config } from '../config';
 import { db, many, maybe, one, tx } from '../db/pool';
 import { engineConfig, getEngine } from '../engines/registry';
 import { EngineError, type GenerationResult, type ReferenceImage } from '../engines/types';
+import { reportError } from '../reports/service';
 import { scrub } from '../lib/log';
 import { fitWithin, heicToPng, sha256 } from '../library/images';
 import { getKey } from '../settings/service';
@@ -90,12 +91,14 @@ async function loadReference(id: string, role: ReferenceImage['role']): Promise<
 }
 
 async function finishJob(id: string, status: string, code: string | null, message: string | null) {
-  await db().query(`update studio.jobs set status = $2, error_code = $3, error_message = $4, finished_at = now(), updated_at = now() where id = $1`, [
-    id,
-    status,
-    code,
-    message,
-  ]);
+  const j = await maybe(
+    db(),
+    `update studio.jobs set status = $2, error_code = $3, error_message = $4, finished_at = now(), updated_at = now() where id = $1 returning engine_id, model_id, shot_id`,
+    [id, status, code, message],
+  );
+  // A missing key is a setting to add, not a fault.
+  if ((status === 'failed' || status === 'unknown') && code !== 'MISSING_KEY')
+    void reportError({ kind: 'image', message: `${code ?? 'ERROR'}: ${message ?? ''}`, context: { job: id, engine: j?.engine_id, model: j?.model_id, status } });
 }
 
 async function notifyBatch(job: any) {

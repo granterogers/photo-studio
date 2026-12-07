@@ -16,7 +16,7 @@ export const REDACT_PATHS = [
   'headers.authorization',
 ];
 
-const SECRETISH = /(sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{20,}|eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|[?&](token|sig|signature|X-Amz-Signature)=[^&\s"]+|Key [A-Za-z0-9:_-]{16,})/g;
+const SECRETISH = /(github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{20,}|eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|[?&](token|sig|signature|X-Amz-Signature)=[^&\s"]+|Key [A-Za-z0-9:_-]{16,})/g;
 
 export function scrub(s: string): string {
   return s.replace(SECRETISH, '[redacted]');

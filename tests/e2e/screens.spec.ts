@@ -177,7 +177,7 @@ test('populated workspace', async ({ page }) => {
   await shoot(page, '19-settings-spending', '/settings/spending');
   await api('PATCH', '/api/settings', { monthly_cap_usd: null });
 
-  for (const tab of ['engines', 'keys', 'likeness', 'storage', 'trash']) {
+  for (const tab of ['engines', 'keys', 'reports', 'likeness', 'storage', 'trash']) {
     await shoot(page, `20-settings-${tab}`, `/settings/${tab}`, undefined, tab === 'engines' || tab === 'keys' ? undefined : [390, 1440]);
   }
   // Settings opens over the page you were on.

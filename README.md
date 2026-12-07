@@ -115,6 +115,11 @@ You need Windows 10 or 11 (64-bit). Nothing is registered with Windows.
      [Learn your face and body](#learn-your-face-and-body).
    - **Online engines**: add API keys in **Settings → API keys**. You pay the provider per image.
 
+6. **Optional: send error reports.** In **Settings → Error reports**, paste a GitHub fine-grained token
+   (this repository only, *Contents: Read and write*). From then on every error is uploaded to the
+   `error-reports` branch and analysed, so you don't need to copy and paste them. Keys and your user name
+   are taken out first; no photos are ever sent.
+
 Prefer a browser? The same studio is at `http://localhost:8080` while Photo Studio is running (tray icon →
 **Open in your browser**). The window and the browser show exactly the same thing, and you can use both.
 

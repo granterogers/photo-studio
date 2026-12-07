@@ -336,3 +336,20 @@ earlier decision was reversed, the entry says so.
     folder in the local cache (`hfSnapshot`, from `refs/main`) and `assistant_lora_path` to the adapter's
     cached file. `name_or_path` stays the repo id, so the transformer still comes from the 12.3 GB file
     downloaded for learning. If those folders are missing, learning says to set the free AI up again.
+66. **Every error is written up and uploaded to the repository's `error-reports` branch, where it is
+    analysed.** The owner asked that each error's log goes to the repo and is analysed without them
+    pasting it. Failures in learning, setup, downloads, tagging, image jobs, updates and server 500s call
+    `reportError`, which never throws, and writes a Markdown report to `studio.error_reports` (message,
+    context, last lines of the log). Before saving, `redact` removes keys (the log scrubber, now also
+    GitHub tokens) and the Windows user name. The same error (kind plus the first line with numbers, ids
+    and paths taken out) counts once per 6 hours; at most 25 a day. The worker uploads waiting reports
+    each minute with the GitHub Contents API to `reports/YYYY-MM-DD/HHMMSS-kind-id.md` on `error-reports`
+    (created from the default branch the first time), so nothing lands on `main` and no release is made;
+    CI ignores pushes to that branch. The token is a fine-grained one limited to this repository with
+    Contents read and write, saved encrypted like API keys and never sent to the browser (last 4 only).
+    Without a token, reports stay on the PC and are listed in Settings. A scheduled Claude Code task
+    reads new reports on that branch and analyses them; fixes still go through a normal PR.
+67. **A failed learning attempt stays listed only until it's superseded.** It is kept after a restart
+    because **Continue learning** resumes it from its last checkpoint. Once you press **Learn** (a fresh
+    start) or another model finishes, it can no longer be useful, so failed and cancelled entries for that
+    person are deleted. Their errors are kept in the error reports (item 66), not in the list.

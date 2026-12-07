@@ -11,6 +11,7 @@ import * as finished from '../finished/service';
 import * as trash from '../finished/trash';
 import { planRequest } from '../generation/builder';
 import * as feedback from '../generation/feedback';
+import * as reports from '../reports/service';
 import * as jobs from '../generation/jobs';
 import { badRequest, notFound } from '../lib/errors';
 import * as galleries from '../library/galleries';
@@ -366,6 +367,13 @@ export async function apiRoutes(app: FastifyInstance) {
     );
     return { config: row };
   });
+
+  // Error reports (uploaded to GitHub for analysis). The token never comes back: only its last 4 characters.
+  app.get('/api/error-reports', async () => reports.reportStatus());
+  app.put('/api/error-reports/token', async (req) => reports.saveToken(body(req).token));
+  app.delete('/api/error-reports/token', async () => reports.deleteToken());
+  app.post('/api/error-reports/test', async () => reports.testToken());
+  app.patch('/api/error-reports', async (req) => reports.setPaused(body(req).paused));
 
   app.get('/api/keys', async () => ({ keys: await settings.keyStatus() }));
   app.post('/api/keys/:provider', async (req) => {
