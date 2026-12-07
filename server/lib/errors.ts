@@ -22,7 +22,7 @@ export function fromDbError(e: any): AppError | null {
   if (m.startsWith('REFERENCE_NOT_REAL_PHOTO'))
     return badRequest('REFERENCE_NOT_REAL_PHOTO', 'Only approved real photos of the person in this shot can be used as likeness references.');
   if (m.startsWith('TRAINING_NOT_REAL_PHOTO'))
-    return badRequest('TRAINING_NOT_REAL_PHOTO', 'A personal model can only learn from approved real photos of that person.');
+    return badRequest('TRAINING_NOT_REAL_PHOTO', 'A virtual model can only be built from approved real photos of that person.');
   if (m.startsWith('GENERATED_IMAGE'))
     return badRequest('GENERATED_IMAGE', 'This file is an image Photo Studio generated. Only real photos can be references.');
   return null;

@@ -16,7 +16,6 @@ import { PeoplePage } from './People';
 import { SettingsModal } from './Settings';
 
 export function App() {
-  const [railOpen, setRailOpen] = useState(false);
   const [newGallery, setNewGallery] = useState(false);
   const loc = useLocation();
   const nav = useNavigate();
@@ -27,7 +26,6 @@ export function App() {
   if (!isSettings) behind.current = loc.pathname + loc.search;
   const closeSettings = useCallback(() => nav(behind.current), [nav]);
   const online = useOnline();
-  useEffect(() => setRailOpen(false), [loc.pathname]);
   useEffect(() => {
     document.title = `Photo Studio — v${APP_VERSION}`;
   }, []);
@@ -36,10 +34,8 @@ export function App() {
 
   return (
     <div className="app">
-      <Header onMenu={() => setRailOpen((o) => !o)} railOpen={railOpen} />
+      <Header onNewGallery={() => setNewGallery(true)} />
       <div className="body">
-        {railOpen && <div className="rail-scrim" onClick={() => setRailOpen(false)} />}
-        <Rail open={railOpen} onNewGallery={() => setNewGallery(true)} />
         <main className="main" id="main">
           {!online && <div className="banner warn">You're offline. Paid actions are paused until you reconnect.</div>}
           {capReached && (
@@ -49,7 +45,7 @@ export function App() {
           )}
           <Routes location={isSettings ? behind.current : loc}>
             <Route path="/" element={<Navigate to="/home" replace />} />
-            <Route path="/home" element={<HomePage />} />
+            <Route path="/home" element={<HomePage onNewGallery={() => setNewGallery(true)} />} />
             <Route path="/library" element={<LibraryPage onNewGallery={() => setNewGallery(true)} />} />
             <Route path="/library/:photoId" element={<LibraryPage onNewGallery={() => setNewGallery(true)} />} />
             <Route path="/galleries/:id" element={<GalleryPage onNewGallery={() => setNewGallery(true)} />} />
@@ -79,20 +75,18 @@ function LibraryOrBlank() {
   return <div className="page" aria-hidden="true" />;
 }
 
-function Header({ onMenu, railOpen }: { onMenu: () => void; railOpen: boolean }) {
+function Header({ onNewGallery }: { onNewGallery: () => void }) {
   const boot = useBootstrap();
-  const toast = useToast();
   const b = boot.data;
   return (
     <header className="header">
-      <button className="btn quiet icon-btn menu-btn" aria-label={railOpen ? 'Close menu' : 'Open menu'} aria-expanded={railOpen} onClick={onMenu}>
-        <Icon name="menu" />
-      </button>
       <Link to="/home" className="brand">
         Photo Studio <span className="version">v{APP_VERSION}</span>
       </Link>
+      <TopNav />
       <UpdateButton />
       <div className="spacer" />
+      <Button variant="primary" size="small" icon="plus" aria-label="New gallery" onClick={onNewGallery}><span className="hide-narrow">New gallery</span></Button>
       <Link to="/settings/spending" className="header-stat hide-narrow" style={{ color: 'inherit' }} title="Spent this month on paid image engines">
         Spend <strong className="num">{money(b?.monthSpend ?? 0)}</strong>
       </Link>
@@ -101,6 +95,90 @@ function Header({ onMenu, railOpen }: { onMenu: () => void; railOpen: boolean })
         <Icon name="gear" />
       </NavLink>
     </header>
+  );
+}
+
+/** The main places, across the top: Home, My photos, Galleries and (when it's being used) the virtual model. */
+function TopNav() {
+  const boot = useBootstrap();
+  const people = usePeople();
+  const loc = useLocation();
+  const b = boot.data;
+  const toCheck = b?.photos.awaiting ?? 0;
+  const me = (people.data ?? []).find((p) => p.is_self);
+  // The virtual model is only for building one on this PC: shown once that's set up or one exists.
+  const showModel = b?.setup.local_ai === 'ready' || (people.data ?? []).some((p) => p.models.length > 0) || loc.pathname.startsWith('/people');
+  const learning = me?.models.find((m) => m.status === 'queued' || m.status === 'training');
+  return (
+    <nav className="topnav" aria-label="Main">
+      <NavLink to="/home" className="topnav-link" end>Home</NavLink>
+      <NavLink to={toCheck > 0 ? '/library?check=1' : '/library'} className="topnav-link">
+        My photos
+        {toCheck > 0 ? <Badge n={toCheck} kind="todo" label={`${toCheck} to check`} /> : null}
+      </NavLink>
+      <GalleriesMenu />
+      {showModel && (
+        <NavLink to={me ? `/people/${me.id}` : '/people'} className={`topnav-link ${loc.pathname.startsWith('/people') ? 'active' : ''}`}>
+          My virtual model
+          {learning ? (
+            <Badge n={learning.steps && learning.progress_step ? `${Math.round((learning.progress_step / learning.steps) * 100)}%` : '…'} kind="todo" label="building" />
+          ) : null}
+        </NavLink>
+      )}
+    </nav>
+  );
+}
+
+/** Galleries: a menu of every gallery, with how far each one is. */
+function GalleriesMenu() {
+  const galleries = useGalleries();
+  const loc = useLocation();
+  const [open, setOpen] = useState<DOMRect | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  useEffect(() => setOpen(null), [loc.pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node) && setOpen(null);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(null);
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  const list = galleries.data ?? [];
+  const here = loc.pathname.startsWith('/galleries/');
+  return (
+    <>
+      <button
+        ref={btn}
+        type="button"
+        className={`topnav-link ${here ? 'active' : ''}`}
+        aria-expanded={!!open}
+        aria-haspopup="menu"
+        onClick={() => setOpen(open ? null : btn.current!.getBoundingClientRect())}
+      >
+        Galleries <Icon name="chevron" size={14} />
+      </button>
+      {open && (
+        <div ref={ref} className="card topnav-menu" role="menu" aria-label="Galleries" style={{ top: open.bottom + 6, left: Math.max(8, Math.min(open.left, window.innerWidth - 328)) }}>
+          {list.map((g) => {
+            const made = g.made_count ?? 0;
+            const all = !!g.shot_count && made >= g.shot_count;
+            return (
+              <NavLink key={g.id} role="menuitem" to={`/galleries/${g.id}`} className="topnav-item">
+                <span className="rail-label">{g.name}</span>
+                {all ? <Badge n="✓" kind="done" label="all made" /> : <Badge n={`${made}/${g.shot_count ?? 0}`} label={`${made} of ${g.shot_count ?? 0} made`} />}
+              </NavLink>
+            );
+          })}
+          {!list.length && <p className="small muted" style={{ margin: 0 }}>None yet. A gallery is a set of photos for one purpose, like your website.</p>}
+          <Link role="menuitem" to="/home" className="topnav-item muted small">See them all on Home</Link>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -230,72 +308,11 @@ function Notifications({ unread }: { unread: number }) {
   );
 }
 
-/** A count in the sidebar: amber when it needs you, green when it's all done, grey otherwise. */
+/** A count next to a place in the top bar: amber when it needs you, green when it's all done, grey otherwise. */
 function Badge({ n, kind = 'count', label }: { n: number | string; kind?: 'todo' | 'done' | 'count'; label?: string }) {
   return (
     <span className={`badge ${kind}`} aria-label={label}>
       {n}
     </span>
-  );
-}
-
-function Rail({ open, onNewGallery }: { open: boolean; onNewGallery: () => void }) {
-  const boot = useBootstrap();
-  const galleries = useGalleries();
-  const b = boot.data;
-  const toCheck = b?.photos.awaiting ?? 0;
-  const people = usePeople();
-  const others = (people.data ?? []).filter((p) => !p.is_self);
-  const me = (people.data ?? []).find((p) => p.is_self);
-  return (
-    <nav className={`rail ${open ? 'open' : ''}`} aria-label="Workspace">
-      <div className="rail-section">
-        <Button variant="primary" icon="plus" className="rail-new" onClick={onNewGallery}>New gallery</Button>
-      </div>
-      <div className="rail-section">
-        <NavLink to="/home" className="rail-link" end>
-          <span className="rail-label"><Icon name="home" size={16} /> Home</span>
-        </NavLink>
-        <NavLink to={toCheck > 0 ? '/library?check=1' : '/library'} className="rail-link" end>
-          <span className="rail-label"><Icon name="image" size={16} /> My photos</span>
-          {toCheck > 0 ? <Badge n={toCheck} kind="todo" label={`${toCheck} to check`} /> : <Badge n={b?.photos.approved ?? 0} label={`${b?.photos.approved ?? 0} approved`} />}
-        </NavLink>
-        {me && <PersonLink p={me} label="My likeness" />}
-        {others.map((p) => <PersonLink key={p.id} p={p} label={p.name} />)}
-      </div>
-      <div className="rail-section">
-        <h2 className="rail-title">Galleries</h2>
-        {(galleries.data ?? []).map((g) => {
-          const made = g.made_count ?? 0;
-          const all = !!g.shot_count && made >= g.shot_count;
-          return (
-            <NavLink key={g.id} to={`/galleries/${g.id}`} className="rail-link gallery-link">
-              <span className="rail-label">{g.name}</span>
-              {all ? (
-                <Badge n="✓" kind="done" label="all made" />
-              ) : (
-                <Badge n={`${made}/${g.shot_count ?? 0}`} label={`${made} of ${g.shot_count ?? 0} made`} />
-              )}
-            </NavLink>
-          );
-        })}
-        {!galleries.data?.length && <p className="rail-meta">None yet. A gallery is a set of photos for one purpose, like your website.</p>}
-      </div>
-    </nav>
-  );
-}
-
-function PersonLink({ p, label }: { p: { id: string; models: { status: string; in_use: boolean; steps?: number | null; progress_step?: number | null }[] }; label: string }) {
-  const learning = p.models.find((m) => m.status === 'queued' || m.status === 'training');
-  const learned = p.models.some((m) => m.in_use);
-  return (
-    <NavLink to={`/people/${p.id}`} className="rail-link">
-      <span className="rail-label"><Icon name="user" size={16} /> {label}</span>
-      {learning ? (
-        <Badge n={learning.steps && learning.progress_step ? `${Math.round((learning.progress_step / learning.steps) * 100)}%` : '…'} kind="todo" label="learning" />
-      ) : learned ? (
-        <Badge n="✓" kind="done" label="learned" />
-      ) : null}
-    </NavLink>
   );
 }

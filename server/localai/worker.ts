@@ -355,7 +355,7 @@ async function train(model: any, signal: AbortSignal, log?: Log) {
     await db().query(`delete from studio.person_models where person_id = $1 and id <> $2 and status in ('failed','cancelled')`, [model.person_id, model.id]);
     const person = await one(db(), 'select name from studio.people where id = $1', [model.person_id]);
     await db().query(`insert into studio.notifications (kind, message, data) values ('model', $1, $2)`, [
-      `Photo Studio has learned ${person.name === 'Me' ? 'your' : `${person.name}'s`} face and body. Choose "Personal model on this PC" as the engine to use it.`,
+      `${person.name === 'Me' ? 'Your' : `${person.name}'s`} virtual model is ready. Choose "Your virtual model on this PC" as the engine on a shot to use it.`,
       JSON.stringify({ key: `model-${model.id}`, personId: model.person_id }),
     ]);
   } catch (e: any) {

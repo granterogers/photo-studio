@@ -35,7 +35,7 @@
   is sent with the photos you pick. Every image it makes is kept; open one, zoom in to 100%, and
   **Replace** or **Delete** any you don't like.
 - **It learns your face and body, free.** On a PC with a 16 GB NVIDIA graphics card, Photo Studio learns
-  a personal model from your approved photos and makes images on your own PC: no charge per image, and
+  a virtual model of you from your approved photos and makes images on your own PC: no charge per image, and
   no photos leave the PC.
 - **The best engine for each shot.** OpenAI GPT Image, Google's Nano Banana, FLUX and Seedream, all in one
   place. Send the same shot to several at once and compare them side by side.
@@ -57,7 +57,7 @@
 | | |
 | --- | --- |
 | **My photos** | Upload real photos (JPEG, PNG, HEIC), tag angle, expression and light, approve the ones that look like you, and choose up to 16 to use as references. |
-| **People & likeness** | Your likeness comes from your approved photos alone: no written description of you is sent. **Learn** turns those photos into a personal model on this PC (free, a few hours). Add other people, each with their own photos and model. |
+| **Your virtual model** | Your likeness comes from your approved photos alone: no written description of you is sent. **Build my virtual model** turns those photos into a personal model on this PC (free, a few hours). Add other people, each with their own photos and model. |
 | **Gallery from a prompt** | Paste one prompt and get a gallery. A numbered list makes one photo per item (name, tall/wide/square and "no people" are read from each); otherwise choose how many. The photos are made straight away (free engine) or after you see the cost (paid), and you browse them one at a time. |
 | **Galleries and shots** | A gallery is a shoot: one overall prompt (light, wardrobe, mood) and a list of shots, each with its own scene, framing, engine, quality and aspect ratio. Start from a template with eight ready-made shots. |
 | **Three kinds of shot** | *New scene* (you, somewhere new), *Edit a real photo* (change part of a real photo; the rest is copied back pixel for pixel and verified) and *No person* (backgrounds, details). |
@@ -66,7 +66,7 @@
 | **Replace or delete** | Every image is kept automatically. Open one to zoom in to 100%; **Replace** makes a new version that takes its place, **Delete** puts it in the trash for 30 days (with Undo). |
 | **Say what's wrong** | **What's wrong?** on any photo: pick reasons ("Too young", "Skin too smooth", "Doesn't look like me"…) or write a note. The replacement fixes it, and every later photo of you is told to avoid it. Lessons are listed, and can be switched off, on the People page. |
 | **Download** | Every image is kept byte-identical to what the engine made. Download one from the photo viewer, or a whole gallery as a ZIP from its menu. |
-| **Home** | Opens on every personal model and image engine at a glance: ready or what it needs, price, images made, approval rate, this month's cost and its latest images. |
+| **Home** | Opens on every gallery with its latest images and what's waiting for review, with your photos (and your virtual model, if you build one) beside them. The places are across the top: Home, My photos, Galleries, My virtual model. |
 | **Spending** | Estimates before every request, real costs after, a monthly cap, and a per-engine scorecard of images made and average cost. |
 | **Back up and restore** | One-click workspace export; restore it on any PC from the tray icon. |
 
@@ -76,7 +76,7 @@
 
 | | |
 | --- | --- |
-| ![Home](docs/screenshots/02-home-1440.png) Home: every model at a glance | ![Error reports](docs/screenshots/20-settings-reports-1440.png) Settings → Error reports |
+| ![Home](docs/screenshots/02-home-1440.png) Home: galleries and photos at a glance | ![Error reports](docs/screenshots/20-settings-reports-1440.png) Settings → Error reports |
 | ![Gallery](docs/screenshots/07-gallery-1440.png) Gallery | ![Shot editor](docs/screenshots/08-shot-editor-1440.png) Shot editor |
 | ![My photos](docs/screenshots/05-library-1440.png) My photos | ![All images](docs/screenshots/15-finished-panel-1440.png) All images |
 | ![New gallery](docs/screenshots/04-new-gallery-1440.png) New gallery | ![Compare engines](docs/screenshots/09-compare-dialog-1440.png) Compare engines |
@@ -113,8 +113,8 @@ You need Windows 10 or 11 (64-bit). Nothing is registered with Windows.
    yes to the ones that look like you (optionally tag head-and-shoulders, waist-up or full-body). The card
    at the top of My photos always says what to do next.
 5. **Choose how images are made** (or both):
-   - **Free, on this PC**: **Settings → Free on this PC → Set it up**, then **People → Learn**. See
-     [Learn your face and body](#learn-your-face-and-body).
+   - **Free, on this PC**: **Settings → Free on this PC → Set it up**, then **My virtual model → Build my virtual model**. See
+     [Your virtual model](#your-virtual-model).
    - **Online engines**: add API keys in **Settings → API keys**. You pay the provider per image.
 
 6. **Optional: send error reports.** In **Settings → Error reports**, paste a GitHub fine-grained token
@@ -138,9 +138,9 @@ Prefer a browser? The same studio is at `http://localhost:8080` while Photo Stud
   your normal browser.
 - **Queued work survives a restart.** It carries on the next time you open Photo Studio.
 
-## Learn your face and body
+## Your virtual model
 
-The most reliable way to get *you*, including your build and proportions, is a personal model learned from
+The most reliable way to get *you*, including your build and proportions, is a virtual model built from
 your own photos. Photo Studio does this on your PC with [AI Toolkit](https://github.com/ostris/ai-toolkit)
 (open source) and the Z-Image Turbo model (Apache 2.0). It costs nothing per image.
 
@@ -149,8 +149,8 @@ your own photos. Photo Studio does this on your PC with [AI Toolkit](https://git
 | **Graphics card** | NVIDIA with **16 GB** or more (for example RTX PRO 2000 Blackwell desktop, RTX 4060 Ti 16 GB, 4080, 5070 Ti, 5090). Photo Studio checks and tells you. With less (for example an 8 GB laptop card) you can press **Try anyway**: it runs in low-memory mode, much slower, and learning may run out of memory. |
 | **Disk and memory** | About **50 GB** free, once. 32 GB of system memory recommended. |
 | **Setup** | **Settings → Free on this PC → Set it up (free)**. Downloads AI Toolkit, Python, PyTorch and the models into Photo Studio's own folder. Nothing is installed into Windows. 30–90 minutes. |
-| **Learning** | **People → Learn**: a few hours. It keeps going by itself: if Photo Studio closes or a run fails, it carries on from the last save on its own (only **Stop learning** stops it). |
-| **Making images** | Choose the engine **Personal model on this PC (free)** on any shot. Under a minute per image once loaded. |
+| **Building** | **My virtual model → Build my virtual model**: a few hours. It keeps going by itself: if Photo Studio closes or a run fails, it carries on from the last save on its own (only **Stop learning** stops it). |
+| **Making images** | Choose the engine **Your virtual model on this PC (free)** on any shot. Under a minute per image once loaded. |
 
 Steps:
 
@@ -189,7 +189,7 @@ flowchart LR
 > **How the likeness works, honestly.** Photo Studio doesn't train a model on your face. Each request
 > carries your selected real photos, and today's best engines use them to reproduce you in the new scene.
 > That gives good results with no training, but the likeness depends on choosing good reference photos
-> for each shot. A trained personal model is the main item on the [roadmap](#roadmap).
+> for each shot. A virtual model is the main item on the [roadmap](#roadmap).
 
 ## Image engines
 
@@ -200,7 +200,7 @@ flowchart LR
 | **Nano Banana 2.1** | Google | up to 4 | $0.03–0.05 |
 | **FLUX 3 Image** | Black Forest Labs | up to 10 | $0.05–0.10 |
 | **Seedream 5 Pro** | fal.ai | up to 10 | $0.07–0.14 |
-| **Personal model on this PC** | Your graphics card | none: it has learned you | **free** |
+| **Your virtual model on this PC** | Your graphics card | none: it has learned you | **free** |
 | **On a website, with your own account** | ChatGPT, Google Gemini, Google AI Studio, Microsoft Copilot, Grok, Meta AI, or any other | up to 6 (you paste them in) | **free** (or within your plan) |
 
 - **Default engine**: **Settings → Engines → Default engine**. New shots start with it.
@@ -280,7 +280,7 @@ PC.
 | --- | --- |
 | Photo Studio | **Free.** No subscription, hosting or account. |
 | Disk space | Your own. A finished 2K image is about 3–8 MB; 1,000 images ≈ 5 GB. |
-| Personal model on this PC | **Free.** Your electricity and about 50 GB of disk. Needs an NVIDIA card: 16 GB recommended, less works in a slower low-memory mode. |
+| Your virtual model on this PC | **Free.** Your electricity and about 50 GB of disk. Needs an NVIDIA card: 16 GB recommended, less works in a slower low-memory mode. |
 | Websites with your own account | **Free** within their limits (ChatGPT: within your plan). About 10 seconds of clicking per image. |
 | Online engines (optional) | Pay per image from your own provider accounts (table above). 100 images a month is roughly **$5–15**. Every paid button shows the estimate first. |
 
@@ -385,11 +385,11 @@ as settled**.
 
 ## Roadmap
 
-- [x] **Personal model**, learned free on your own PC (1.2.0).
-- [x] **More than one person**, each with their own photos, profile and personal model (1.2.0).
+- [x] **Virtual model**, built free on your own PC (1.2.0).
+- [x] **More than one person**, each with their own photos, profile and virtual model (1.2.0).
 - [x] **A face-and-body profile** in every prompt (1.2.0; removed again in 1.4: the photos alone are the likeness).
 - [x] **Automatic reference choice** by framing and angle (1.2.0).
-- [ ] **Personal model on Edit a real photo** shots, and with reference photos as well.
+- [ ] **Virtual model on Edit a real photo** shots, and with reference photos as well.
 - [ ] **Realism tuning per engine**: tested prompt additions, OpenAI's input-fidelity option, and a
       likeness check that flags results that drift from your face.
 

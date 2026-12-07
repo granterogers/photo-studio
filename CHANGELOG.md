@@ -6,11 +6,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- **A home screen with every model at a glance.** Photo Studio now opens on **Home**. Each personal model
-  shows whether it's learning (with progress), ready, in use or failed, how many images it made and the
-  latest ones. Each image engine shows whether it's ready (or what it needs: a key, setup, switching on),
-  its model and price per image, how many images it made, how many you approved, what it cost this month
-  and its latest images. Engines that are switched off are folded away.
+- **A home screen, and the menu moves to the top.** Photo Studio now opens on **Home**: every gallery
+  with its latest images, how many shots are made and what's waiting for review, with your photos beside
+  them. The places are across the top (Home, My photos, Galleries, My virtual model), so the page gets
+  the full width; **Galleries** opens a list of every gallery, and **New gallery** is always top right.
 - **Errors are reported automatically, so they get fixed without copying and pasting.** Whenever
   something fails (learning, setup, a download, tagging, making an image, an update, the server), Photo
   Studio writes a short report with the last lines of the log. Keys and your Windows user name are taken
@@ -49,6 +48,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
   other models stay.
 
 ### Changed
+- **"My likeness" is now "My virtual model", and it says one clear thing.** It shows whether your virtual
+  model is ready, being built, or didn't finish. If it didn't finish, it says how far it got with two
+  buttons, **Resume** and **Start over**, instead of a list of error messages (those go to the error
+  reports). Earlier versions are folded away. It only appears in the top bar once the free AI on this PC
+  is set up, since it's optional. Old failed attempts already on your PC are cleared.
 - **Old failed learning attempts clear themselves.** Pressing **Learn** again, or a model finishing,
   removes the earlier failed and stopped entries from **Personal models**. The latest failure stays until
   then so **Continue learning** can pick up from where it stopped. Each failure was already sent as an

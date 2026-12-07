@@ -353,12 +353,26 @@ earlier decision was reversed, the entry says so.
     because **Continue learning** resumes it from its last checkpoint. Once you press **Learn** (a fresh
     start) or another model finishes, it can no longer be useful, so failed and cancelled entries for that
     person are deleted. Their errors are kept in the error reports (item 66), not in the list.
-68. **Photo Studio opens on Home: every personal model and image engine at a glance.** Asked for by the
-    owner. One `GET /api/overview` builds it: per engine its state (`ready`, `needs_key`, `needs_setup`,
-    `needs_model` for the free engine without a learned model, `off`), price for a standard portrait from
-    the engine's own `estimateCost`, counts and approval rate from `candidates`, this month's spend from
-    `spend_ledger`, and its last 4 images; per personal model (not stopped ones) its progress, the images
-    made with it (matched by the job snapshot's `personalModel.id`) and its last 4. Personal models come
-    first, as they are what the owner is working towards. The default engine is first, then ready
-    engines; switched-off engines are folded under one line. With no approved photos yet, Home first
-    points to My photos, so the first-run guidance is still one click away.
+68. **Photo Studio opens on Home: galleries first, with my photos beside them.** The owner wants the core
+    of the app on one screen, not the image engines (engines are chosen per shot; a first version showing
+    a card per engine was wrong and is replaced). One `GET /api/overview` returns each gallery (shots
+    made, images to review or being made, a cover of up to four images, approved first, ordered by latest
+    activity), photo counts with a strip of six (approved and in use first), one line per person with the
+    virtual model that matters (the one building, else the one in use, else the latest attempt), and
+    active feedback lessons per person. Galleries take the main column; photos, the virtual model (only
+    when used, see 70) and lessons sit in a side column that moves above them on a narrow window.
+69. **The places are across the top, not in a side bar.** With Home listing every gallery, the side bar
+    held only three links and took 264 px from every page. The top bar now has Home, My photos (with the
+    count to check), Galleries (a menu of every gallery with how far each is) and My virtual model (with
+    build progress), plus New gallery, Spend, notifications and Settings. On a narrow window the brand
+    hides and the links scroll sideways, so nothing folds into a drawer. The menu is positioned `fixed`
+    so the scrolling strip can't clip it.
+70. **"My likeness" becomes "My virtual model", optional, with one state and one choice.** The owner found
+    the page illogical: old errors piled up, and it wasn't clear what to do. It now shows exactly one
+    state (Not built yet, Building, Didn't finish, Ready). For Didn't finish: how far it got, whether the
+    problem was sent for analysis, and **Resume** (from the last save) or **Start over**; no error text,
+    since the error reports carry it (66). Only the newest unfinished attempt counts, and only if newer
+    than the model in use; earlier ready versions fold under "Earlier versions". Migration 023 deletes
+    older failed, stopped and paused attempts. "My virtual model" is in the top bar only once the free AI
+    is set up or a model exists, as it's only for building one on this PC. The engine is renamed "Your
+    virtual model on this PC (free)". Routes keep `/people` and the code keeps `person_models`.

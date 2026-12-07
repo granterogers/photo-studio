@@ -133,11 +133,11 @@ export function LocalAiSettings() {
             In <Link to="/people">People</Link>, two steps: <strong>Download</strong> what learning needs (12.3 GB, once) while the
             internet is good, and later <strong>Learn</strong>: a few hours on a 16 GB card with no internet needed. Leave Photo Studio running.
           </li>
-          <li>On any shot, choose the engine <strong>Personal model on this PC (free)</strong>. Each image takes under a minute once the model is loaded.</li>
+          <li>On any shot, choose the engine <strong>Your virtual model on this PC (free)</strong>. Each image takes under a minute once the model is loaded.</li>
         </ol>
         <p className="xs muted">
           Everything lives in the <code>local-ai</code> folder inside the <code>Photo Studio Data</code> folder next to Photo Studio.exe. Delete that
-          folder to remove it completely; your personal models are in <code>local-ai\models</code>.
+          folder to remove it completely; your virtual models are in <code>local-ai\models</code>.
         </p>
       </section>
     </>

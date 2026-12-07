@@ -15,7 +15,7 @@ export interface PromptPart {
 
 function addedLabel(t: string, beforeYours: boolean): string {
   if (t.startsWith(REFERENCE_LABELS.slice(0, 40)) || t.startsWith(EDIT_LABELS.slice(0, 40))) return 'How to use your photos';
-  if (t.startsWith('A real, unretouched photograph of')) return 'Your personal model';
+  if (t.startsWith('A real, unretouched photograph of')) return 'Your virtual model';
   if (t.startsWith('About this person:')) return 'About you (People page)';
   if (t.startsWith("This shot's look")) return "This shot's look";
   if (t.startsWith(LESSONS_PREFIX)) return 'Lessons from your feedback';

@@ -7,7 +7,7 @@ Every person shown is an illustrated placeholder, never a real photo.
 - [Home](#home)
 - [Getting started](#getting-started)
 - [My photos](#my-photos)
-- [My likeness and the free image AI](#my-likeness-and-the-free-image-ai)
+- [My virtual model (optional)](#my-virtual-model-optional)
 - [Galleries](#galleries)
 - [Shots](#shots)
 - [Looking closely](#looking-closely)
@@ -16,11 +16,11 @@ Every person shown is an illustrated placeholder, never a real photo.
 
 ## Home
 
-Photo Studio opens here: every personal model and every image engine, what each needs, what it has made and what it cost.
+Photo Studio opens here: every gallery, with your photos (and your virtual model, if you build one) beside them. The places are across the top: Home, My photos, Galleries and My virtual model.
 
 | | |
 | --- | --- |
-| <a href="screenshots/02-home-1440.png"><img src="screenshots/02-home-1440.png" alt="Home"></a><br><b>Home</b><br>Each model at a glance, with its latest images. | <a href="screenshots/02-home-390.png"><img src="screenshots/02-home-390.png" alt="Home on a phone" width="200"></a><br><b>On a narrow window</b><br>The cards stack. |
+| <a href="screenshots/02-home-1440.png"><img src="screenshots/02-home-1440.png" alt="Home"></a><br><b>Home</b><br>Every gallery, with what needs you. | <a href="screenshots/02-home-390.png"><img src="screenshots/02-home-390.png" alt="Home on a phone" width="200"></a><br><b>On a narrow window</b><br>The cards stack. |
 
 ## Getting started
 
@@ -32,7 +32,7 @@ A card at the top of My photos always says what to do next, from the first photo
 | <a href="screenshots/03d-photo-check-1440.png"><img src="screenshots/03d-photo-check-1440.png" alt="Check your photos"></a><br><b>Check your photos</b><br>One photo at a time: is this a good, recent photo of you? | <a href="screenshots/03e-photo-check-done-1440.png"><img src="screenshots/03e-photo-check-done-1440.png" alt="All checked"></a><br><b>All checked</b><br>Only the photos you said yes to are ever used. |
 | <a href="screenshots/01b-update-available-1440.png"><img src="screenshots/01b-update-available-1440.png" alt="A new version"></a><br><b>A new version</b><br>One coloured button installs it, with what's new beside it. |  |
 
-<a href="screenshots/03b-menu-drawer-390.png"><img src="screenshots/03b-menu-drawer-390.png" alt="The menu on a narrow window" width="260"></a><br><b>The menu on a narrow window</b>: The side bar folds away.
+<a href="screenshots/03b-home-empty-390.png"><img src="screenshots/03b-home-empty-390.png" alt="Home on a narrow window" width="260"></a><br><b>On a narrow window</b>: the places across the top scroll sideways; nothing folds away.
 
 ## My photos
 
@@ -43,16 +43,16 @@ Your real photos are the only evidence of what you look like. They are kept byte
 | <a href="screenshots/05-library-1440.png"><img src="screenshots/05-library-1440.png" alt="My photos"></a><br><b>My photos</b><br>Approved, to check, and in use, with guidance on good references. | <a href="screenshots/06-photo-panel-1440.png"><img src="screenshots/06-photo-panel-1440.png" alt="One photo"></a><br><b>One photo</b><br>Framing, angle, expression and light, set automatically or by you. |
 | <a href="screenshots/06b-photo-low-res-1440.png"><img src="screenshots/06b-photo-low-res-1440.png" alt="A low-resolution photo"></a><br><b>A low-resolution photo</b><br>Flagged, so it doesn't weaken the likeness. | <a href="screenshots/17-active-limit-1440.png"><img src="screenshots/17-active-limit-1440.png" alt="The 16-photo limit"></a><br><b>The 16-photo limit</b><br>Says what to do instead of silently dropping one. |
 
-## My likeness and the free image AI
+## My virtual model (optional)
 
-A personal model learned free on your own graphics card (optional), and the lessons from your feedback.
+A virtual model of you built free on your own graphics card (optional; it appears in the top bar once the free AI is set up), and the lessons from your feedback.
 
 | | |
 | --- | --- |
-| <a href="screenshots/22-people-start-1440.png"><img src="screenshots/22-people-start-1440.png" alt="My likeness"></a><br><b>My likeness</b><br>Your photos are the likeness; learning a personal model is optional. | <a href="screenshots/11e-people-lessons-1440.png"><img src="screenshots/11e-people-lessons-1440.png" alt="Lessons from your feedback"></a><br><b>Lessons from your feedback</b><br>Switch any off. |
+| <a href="screenshots/22-people-start-1440.png"><img src="screenshots/22-people-start-1440.png" alt="My virtual model"></a><br><b>My virtual model</b><br>Your photos are the likeness; learning a personal model is optional. | <a href="screenshots/11e-people-lessons-1440.png"><img src="screenshots/11e-people-lessons-1440.png" alt="Lessons from your feedback"></a><br><b>Lessons from your feedback</b><br>Switch any off. |
 | <a href="screenshots/21-settings-local-1440.png"><img src="screenshots/21-settings-local-1440.png" alt="Set up the free AI"></a><br><b>Set up the free AI</b><br>Checks your graphics card first. | <a href="screenshots/21b-settings-local-ready-1440.png"><img src="screenshots/21b-settings-local-ready-1440.png" alt="Ready on this PC"></a><br><b>Ready on this PC</b><br>Everything in Photo Studio's own folder. |
 | <a href="screenshots/23a-people-download-1440.png"><img src="screenshots/23a-people-download-1440.png" alt="One big download"></a><br><b>One big download</b><br>Resumable: carries on after a dropped connection. | <a href="screenshots/23b-people-download-failed-1440.png"><img src="screenshots/23b-people-download-failed-1440.png" alt="If the download fails"></a><br><b>If the download fails</b><br>A plain reason, and a Copy button for the details. |
-| <a href="screenshots/24-people-learning-1440.png"><img src="screenshots/24-people-learning-1440.png" alt="Learning"></a><br><b>Learning</b><br>A few hours, offline, and it carries on after a restart. | <a href="screenshots/25-people-learned-1440.png"><img src="screenshots/25-people-learned-1440.png" alt="Learned"></a><br><b>Learned</b><br>Your personal model, ready to use on any shot. |
+| <a href="screenshots/24-people-learning-1440.png"><img src="screenshots/24-people-learning-1440.png" alt="Building"></a><br><b>Building</b><br>A few hours, offline, and it carries on after a restart. | <a href="screenshots/25-people-learned-1440.png"><img src="screenshots/25-people-learned-1440.png" alt="Learned"></a><br><b>Learned</b><br>Your personal model, ready to use on any shot. |
 
 ## Galleries
 

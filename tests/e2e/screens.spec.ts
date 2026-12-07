@@ -46,13 +46,8 @@ test.describe.configure({ mode: 'serial' });
 test('empty workspace', async ({ page }) => {
   await resetData();
   await shoot(page, '03-library-empty', '/library');
-  await shoot(page, '03b-menu-drawer', '/library', async (p) => {
-    await p.getByRole('button', { name: 'Open menu' }).click();
-  }, [390]);
+  await shoot(page, '03b-home-empty', '/home', undefined, [390, 1440]);
   await shoot(page, '04-new-gallery', '/library', async (p, w) => {
-    if (w < 1024) {
-      await p.getByRole('button', { name: 'Open menu' }).click();
-    }
     await p.getByRole('button', { name: 'New gallery' }).first().click();
     const d = p.getByRole('dialog', { name: 'New gallery' });
     await d.getByRole('button', { name: 'Shot by shot' }).click();
@@ -269,7 +264,6 @@ test('a gallery from one prompt', async ({ page }) => {
   await seedPhotos(8, { approve: 8, active: 6 });
   const text = readFileSync('tests/fixtures/coaching-prompt.txt', 'utf8');
   await shoot(page, '28-new-gallery-prompt', '/library', async (p, w) => {
-    if (w < 1024) await p.getByRole('button', { name: 'Open menu' }).click();
     await p.getByRole('button', { name: 'New gallery' }).first().click();
     const d = p.getByRole('dialog', { name: 'New gallery' });
     await d.getByLabel('Prompt', { exact: true }).fill(text);

@@ -296,7 +296,7 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
           </Field>
         {s.kind === 'portrait' && s.mode === 'new_scene' && personal && (
           <p className="hint">
-            {engine?.label} uses the personal model learned from {personName === 'me' ? 'your' : `${personName}'s`} approved photos on this PC. No photos are sent anywhere, and it's free.{' '}
+            {engine?.label} uses the virtual model built from {personName === 'me' ? 'your' : `${personName}'s`} approved photos on this PC. No photos are sent anywhere, and it's free.{' '}
             <Link to={`/people/${s.person_id}`}>Likeness</Link>
           </p>
         )}
@@ -519,7 +519,7 @@ function WillBeSent({ plan, loading, kind, mode, personal }: { plan?: Plan; load
         </div>
       )}
       {kind === 'no_person' && <span className="small muted">Prompts only. No photos of you are sent.</span>}
-      {personal && kind === 'portrait' && <span className="small muted">No photos are sent: it uses the personal model learned on this PC. Nothing leaves this PC.</span>}
+      {personal && kind === 'portrait' && <span className="small muted">No photos are sent: it uses the virtual model built on this PC. Nothing leaves this PC.</span>}
       {!personal && kind === 'portrait' && mode === 'new_scene' && plan.references.length === 0 && !plan.errors.length && <span className="small muted">No photos selected.</span>}
       <details>
         <summary className="small muted" style={{ cursor: 'pointer' }}>Show the exact prompt</summary>
