@@ -34,6 +34,9 @@ import {
   MIN_VRAM_MB,
   NEEDS_DOWNLOAD,
   offlineEnv,
+  offlineRunArgs,
+  TRIED_INTERNET,
+  TRIED_INTERNET_MESSAGE,
 } from './toolkit';
 
 export class LocalAiError extends Error {}
@@ -241,7 +244,7 @@ export class RealRuntime implements LocalRuntime {
       const capFile = join(base, 'caption.json');
       await writeFile(capFile, JSON.stringify(captionJob(datasetDir, CAPTION_PROMPT, 80, lowMemory), null, 1));
       try {
-        await this.run(this.venvPython(), ['run.py', capFile], { cwd: this.d.toolkit, env, signal, log, onLine: (l) => stage(l, onProgress) });
+        await this.run(this.venvPython(), offlineRunArgs(capFile), { cwd: this.d.toolkit, env, signal, log, onLine: (l) => stage(l, onProgress) });
       } catch (e) {
         if (signal.aborted) throw e;
         log('Captioning failed; learning from tags only.');
@@ -259,17 +262,26 @@ export class RealRuntime implements LocalRuntime {
     const jobFile = join(base, 'train.json');
     const spec = { name, datasetDir, outputDir, triggerWord: input.triggerWord, steps: input.steps, lowMemory };
     await writeFile(jobFile, JSON.stringify(trainingJob(spec), null, 1));
-    await this.run(this.venvPython(), ['run.py', jobFile], {
-      cwd: this.d.toolkit,
-      env,
-      signal,
-      log,
-      onChunk: (c) => {
-        const step = parseProgress(c, input.steps);
-        if (step !== null) onProgress({ step });
-      },
-      onLine: (l) => stage(l, onProgress),
-    });
+    let triedInternet = false;
+    try {
+      await this.run(this.venvPython(), offlineRunArgs(jobFile), {
+        cwd: this.d.toolkit,
+        env,
+        signal,
+        log,
+        onChunk: (c) => {
+          const step = parseProgress(c, input.steps);
+          if (step !== null) onProgress({ step });
+        },
+        onLine: (l) => {
+          if (TRIED_INTERNET.test(l)) triedInternet = true;
+          stage(l, onProgress);
+        },
+      });
+    } catch (e) {
+      if (triedInternet && !signal.aborted) throw new LocalAiError(TRIED_INTERNET_MESSAGE);
+      throw e;
+    }
 
     // 3. Keep only the finished weights.
     const file = (await findTrained(spec)) ?? null;

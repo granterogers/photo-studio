@@ -45,6 +45,31 @@ export function offlineEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return { ...env, HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1', HF_DATASETS_OFFLINE: '1' };
 }
 
+const OFFLINE_KEYS = ['HF_HUB_OFFLINE', 'TRANSFORMERS_OFFLINE', 'HF_DATASETS_OFFLINE'];
+
+/**
+ * Arguments for Python that run AI Toolkit's run.py on a job with offline mode switched on inside Python
+ * itself, before anything is imported, so learning can never start a download, whatever the environment
+ * it was started with. (A learning run once tried to fetch the 12.3 GB model again and failed on the
+ * connection.) Run from AI Toolkit's folder, like run.py.
+ */
+export function offlineRunArgs(jobFile: string): string[] {
+  return [
+    '-c',
+    [
+      'import os, runpy, sys',
+      `for k in ${JSON.stringify(OFFLINE_KEYS)}: os.environ[k] = "1"`,
+      `sys.argv = ["run.py", ${JSON.stringify(jobFile)}]`,
+      'runpy.run_path("run.py", run_name="__main__")',
+    ].join('\n'),
+  ];
+}
+
+/** Output that means AI Toolkit tried the internet while learning (it should never need to). */
+export const TRIED_INTERNET = /xethub|CAS Client Error|OfflineModeIsEnabled|LocalEntryNotFoundError|Downloading \S+ from \S+ into/;
+export const TRIED_INTERNET_MESSAGE =
+  "Learning tried to fetch the image model from the internet instead of using the one Photo Studio downloaded. Close Photo Studio fully (right-click the tray icon, Quit), open it again and press Learn. If it happens again, press Download again to check the model file.";
+
 export const MIN_VRAM_MB = 15_000; // a "16 GB" card reports about 16,300 MB
 export const DOWNLOAD_GB = 50;
 

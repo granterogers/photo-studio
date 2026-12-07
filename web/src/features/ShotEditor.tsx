@@ -345,7 +345,7 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
           await inv(['gallery', gallery.id]);
           onClose();
         }}>
-          <p className="muted">The shot disappears from this gallery. Its images stay in All images; delete them there if you don't want them.</p>
+          <p className="muted">The shot and its images disappear from this gallery.</p>
         </Confirm>
       )}
       {resend && (

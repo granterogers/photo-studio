@@ -65,7 +65,7 @@
 | **Compare engines** | Send one shot to two to five engines at once, with the total estimate shown first. |
 | **Replace or delete** | Every image is kept automatically. Open one to zoom in to 100%; **Replace** makes a new version that takes its place, **Delete** puts it in the trash for 30 days (with Undo). |
 | **Say what's wrong** | **What's wrong?** on any photo: pick reasons ("Too young", "Skin too smooth", "Doesn't look like me"…) or write a note. The replacement fixes it, and every later photo of you is told to avoid it. Lessons are listed, and can be switched off, on the People page. |
-| **All images** | Every image made, byte-identical to what the engine made. Download one, a gallery or everything as ZIP, or copy a link. |
+| **Download** | Every image is kept byte-identical to what the engine made. Download one from the photo viewer, or a whole gallery as a ZIP from its menu. |
 | **Spending** | Estimates before every request, real costs after, a monthly cap, and a per-engine scorecard of images made and average cost. |
 | **Back up and restore** | One-click workspace export; restore it on any PC from the tray icon. |
 

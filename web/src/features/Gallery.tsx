@@ -20,7 +20,7 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
   const toast = useToast();
   const [missing, setMissing] = useState<any | null>(null);
   const [removing, setRemoving] = useState(false);
-  const [deleteFinished, setDeleteFinished] = useState(false);
+  const [deleteFinished, setDeleteFinished] = useState(true);
   const [editingPrompt, setEditingPrompt] = useState(false);
   const [renaming, setRenaming] = useState(false);
 
@@ -204,11 +204,10 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
           <p className="muted">
             The gallery, its shots and all their versions move to the trash for 30 days. Queued requests are cancelled; anything already being made still finishes.
           </p>
-          <p>Its images ({gallery.finished_count ?? shots.filter((s) => s.status === 'approved').length}) stay in All images unless you choose otherwise.</p>
           <label className="toggle">
             <input type="checkbox" checked={deleteFinished} onChange={(e) => setDeleteFinished(e.target.checked)} />
             <span className="track" />
-            <span>Also move its images to the trash</span>
+            <span>Its images ({gallery.finished_count ?? shots.filter((s) => s.status === 'approved').length}) go to the trash too</span>
           </label>
         </Confirm>
       )}

@@ -21,7 +21,16 @@ and versions follow [Semantic Versioning](https://semver.org/).
   neutral, indoors or outdoors. No more tagging by hand for learning. A tag you set yourself is never
   replaced. It runs on this PC, free, a few seconds a photo, and new photos are tagged as you approve them.
 
+### Fixed
+- **Learning can't stop on a download any more.** A learning run tried to fetch the 12.3 GB image model
+  from the internet again, instead of using the copy already downloaded, and failed when the connection
+  dropped. Offline mode is now switched on inside AI Toolkit itself, so learning only ever uses what's on
+  this PC. If it ever tries the internet anyway, it says so in plain words and what to do.
+
 ### Changed
+- **No All images in the side bar.** Each gallery is where its images live: open it to browse, replace,
+  delete or download them. Deleting a gallery now puts its images in the trash too, unless you switch that
+  off.
 - **No more approve or reject: every image is kept.** Images go straight into the gallery and All images
   as soon as they're made. Open any photo and press **Replace** to make a new one that takes its place
   when it's ready, or **Delete** to put it in the trash (Undo right away, or restore it from Settings →

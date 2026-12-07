@@ -309,3 +309,15 @@ earlier decision was reversed, the entry says so.
     prompts, because every engine takes text and the person can read exactly what was sent. Lessons can
     be switched off or deleted on the People page if one makes things worse; nothing is learned silently.
     The old reject reasons stay for the scorecard of images made before approve/reject was removed.
+62. **Galleries are the only place images are browsed; All images leaves the side bar.** With every
+    image kept automatically, All images was a second copy of what each gallery already shows, and the
+    owner works per gallery. The page stays at `/finished` (website publishing and links use it) but has
+    no side-bar link. Deleting a gallery now puts its images in the trash too by default, as there's no
+    longer an obvious place where kept images would be found.
+63. **Learning switches offline mode on inside Python, not only in the environment.** A learning run on
+    the owner's PC tried to download the 12.3 GB model file again (AI Toolkit's resolver calling
+    `hf_hub_download`) and failed on Hugging Face's Xet connection, although learning is started with
+    `HF_HUB_OFFLINE=1` and the file had been downloaded beforehand. Captioning and learning now start
+    Python with `offlineRunArgs`, which sets the offline variables in `os.environ` before running `run.py`,
+    so no download can happen whatever the process was given. Output showing an attempt to reach the
+    internet turns into a plain message (`TRIED_INTERNET_MESSAGE`).
