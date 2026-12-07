@@ -180,8 +180,11 @@ export async function getGallery(id: string) {
   const shots = await many(db(), `select * from studio.shots where gallery_id = $1 and deleted_at is null order by position, created_at`, [id]);
   const cands = await many(
     db(),
-    `select id, shot_id, version, engine_id, model_id, status, blob_key, width, height, cost_usd, comparison_group_id, created_at, reject_reasons, protected_verified
-     from studio.candidates where gallery_id = $1 and deleted_at is null order by version desc`,
+    `select c.id, c.shot_id, c.version, c.engine_id, c.model_id, c.status, c.blob_key, c.width, c.height, c.cost_usd, c.comparison_group_id, c.created_at,
+            c.reject_reasons, c.protected_verified,
+            (select coalesce(json_agg(json_build_object('id', f.id, 'reasons', f.reasons, 'note', f.note) order by f.created_at desc), '[]')
+             from studio.feedback f where f.candidate_id = c.id and f.deleted_at is null) as feedback
+     from studio.candidates c where c.gallery_id = $1 and c.deleted_at is null order by c.version desc`,
     [id],
   );
   const jobs = await many(

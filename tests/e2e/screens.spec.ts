@@ -133,6 +133,21 @@ test('populated workspace', async ({ page }) => {
   await shoot(page, '12-loupe-details', `/review/${shown.id}`, async (p) => {
     await p.keyboard.press('i');
   });
+  await shoot(page, '11d-whats-wrong', `/review/${shown.id}`, async (p) => {
+    await p.getByRole('button', { name: "What's wrong?" }).click();
+    const dlg = p.getByRole('dialog', { name: "What's wrong with this photo?" });
+    await dlg.getByRole('button', { name: 'Too young' }).click();
+    await dlg.getByRole('button', { name: 'Skin too smooth' }).click();
+    await dlg.getByRole('textbox').fill('My beard is greyer than that');
+  }, [390, 1440]);
+  // Feedback given on two photos: lessons on the People page.
+  await api('POST', `/api/candidates/${shown.id}/feedback`, { reasons: ['age', 'skin'], note: 'My beard is greyer than that' });
+  await api('POST', `/api/candidates/${compare.id}/feedback`, { reasons: ['hands', 'posed'] });
+  const lessons = (await api('GET', '/api/people/00000000-0000-4000-8000-000000000001/lessons')).lessons;
+  await api('PATCH', `/api/feedback/${lessons[0].id}`, { active: false });
+  await shoot(page, '11e-people-lessons', '/people', async (p) => {
+    await p.getByRole('heading', { name: 'Lessons from your feedback' }).scrollIntoViewIfNeeded();
+  }, [390, 1440]);
   await shoot(page, '13-loupe-comparison', `/review/${compare.id}`);
   await shoot(page, '14-finished', '/finished');
   await shoot(page, '15-finished-panel', `/finished/${fin[1].id}`);

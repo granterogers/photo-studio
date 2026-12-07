@@ -257,10 +257,6 @@ function Rail({ open, onNewGallery }: { open: boolean; onNewGallery: () => void 
         </NavLink>
         {me && <PersonLink p={me} label="My likeness" />}
         {others.map((p) => <PersonLink key={p.id} p={p} label={p.name} />)}
-        <NavLink to="/finished" className="rail-link">
-          <span className="rail-label"><Icon name="star" size={16} /> All images</span>
-          <Badge n={b?.finishedCount ?? 0} kind={(b?.finishedCount ?? 0) > 0 ? 'done' : 'count'} label={`${b?.finishedCount ?? 0} images`} />
-        </NavLink>
       </div>
       <div className="rail-section">
         <h2 className="rail-title">Galleries</h2>

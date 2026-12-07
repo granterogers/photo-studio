@@ -3,6 +3,7 @@
 // image, so the "prompt used" can be read next to the prompt you wrote. Works on images made before this
 // existed too, as it only needs the text that was sent and the two prompts saved with the image.
 import { EDIT_LABELS, REFERENCE_LABELS, cleanPrompt } from './constants';
+import { FIX_PREFIX, LESSONS_PREFIX } from './feedback';
 import { REALISM } from './looks';
 
 export type PromptSource = 'gallery' | 'shot' | 'added';
@@ -17,6 +18,8 @@ function addedLabel(t: string, beforeYours: boolean): string {
   if (t.startsWith('A real, unretouched photograph of')) return 'Your personal model';
   if (t.startsWith('About this person:')) return 'About you (People page)';
   if (t.startsWith("This shot's look")) return "This shot's look";
+  if (t.startsWith(LESSONS_PREFIX)) return 'Lessons from your feedback';
+  if (t.startsWith(FIX_PREFIX)) return 'Your feedback on the last version';
   if (t === REALISM) return 'Make it look like a real photo';
   if (t === 'No people appear in this image.') return 'No people';
   return beforeYours ? 'How to keep your likeness' : 'Note for this engine';

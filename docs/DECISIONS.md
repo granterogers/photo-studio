@@ -297,3 +297,27 @@ earlier decision was reversed, the entry says so.
     to the trash for 30 days, with Undo. Rejected versions from before stay hidden. The scorecard shows
     images made and average cost instead of approval rates. Dialogs now sit above the photo viewer and
     zoom view (they sat underneath, so the Replace question couldn't be answered there).
+61. **Feedback on an image becomes a lesson for every later prompt of that person.** "What's wrong?" saves
+    quick reasons (`FEEDBACK_REASONS` in `shared/feedback.ts`, each with a written correction) and an
+    optional note into `studio.feedback`, tied to the person the shot is of. Every switched-on piece of
+    feedback for that person goes into later portrait prompts as one paragraph ("Corrections from feedback
+    on earlier images of this person…"), after the shot's look and before the realism line: reasons
+    de-duplicated, at most the six latest notes, notes kept to one line and quoted. **Save and replace**
+    (and Replace on an image that has feedback) adds that image's own feedback as "Fix in this version…"
+    instead. Lessons are per person, not per gallery, because the mistakes we saw (younger, smoother,
+    wrong beard) are about the person; no-person shots get none. Text rather than weights or negative
+    prompts, because every engine takes text and the person can read exactly what was sent. Lessons can
+    be switched off or deleted on the People page if one makes things worse; nothing is learned silently.
+    The old reject reasons stay for the scorecard of images made before approve/reject was removed.
+62. **Galleries are the only place images are browsed; All images leaves the side bar.** With every
+    image kept automatically, All images was a second copy of what each gallery already shows, and the
+    owner works per gallery. The page stays at `/finished` (website publishing and links use it) but has
+    no side-bar link. Deleting a gallery now puts its images in the trash too by default, as there's no
+    longer an obvious place where kept images would be found.
+63. **Learning switches offline mode on inside Python, not only in the environment.** A learning run on
+    the owner's PC tried to download the 12.3 GB model file again (AI Toolkit's resolver calling
+    `hf_hub_download`) and failed on Hugging Face's Xet connection, although learning is started with
+    `HF_HUB_OFFLINE=1` and the file had been downloaded beforehand. Captioning and learning now start
+    Python with `offlineRunArgs`, which sets the offline variables in `os.environ` before running `run.py`,
+    so no download can happen whatever the process was given. Output showing an attempt to reach the
+    internet turns into a plain message (`TRIED_INTERNET_MESSAGE`).

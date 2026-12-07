@@ -158,3 +158,40 @@ test('acceptance 3: style suggestions replace each other, edits survive, and the
   await fresh.close();
   await other.close();
 });
+
+test('16d: say what is wrong with a photo; it fixes that one and becomes a lesson for later ones', async ({ page }) => {
+  const { gallery, candidates } = await madeCandidates(1);
+  await page.goto(`/galleries/${gallery.id}/photos/${candidates[0].id}`);
+  const viewer = page.getByRole('dialog', { name: 'Photos' });
+  await viewer.getByRole('button', { name: "What's wrong?" }).click();
+  const dlg = page.getByRole('dialog', { name: "What's wrong with this photo?" });
+  await expect(dlg.getByRole('button', { name: 'Save and replace' })).toBeDisabled();
+  await dlg.getByRole('button', { name: 'Too young' }).click();
+  await expect(dlg.getByRole('button', { name: 'Too young' })).toHaveAttribute('aria-pressed', 'true');
+  await dlg.getByRole('button', { name: 'Skin too smooth' }).click();
+  await dlg.getByRole('textbox').fill('My beard is greyer than that');
+  await expect(dlg.getByRole('textbox')).toBeFocused();
+  await expect(dlg.getByRole('button', { name: 'Save and replace' })).toContainText('$0.01');
+  await dlg.getByRole('button', { name: 'Save and replace' }).click();
+  await expect(page.getByText(/that fixes it/)).toBeVisible();
+  await waitForJobs();
+
+  // The new version was asked to fix it; the old one is gone.
+  const g = await api('GET', `/api/galleries/${gallery.id}`);
+  const ids = g.shots[0].candidates.map((c: any) => c.id);
+  expect(ids).not.toContain(candidates[0].id);
+  const fixed = await api('GET', `/api/candidates/${ids[0]}`);
+  expect(fixed.candidate.final_prompt).toContain('Fix in this version');
+  expect(fixed.candidate.final_prompt).toContain('"My beard is greyer than that"');
+
+  // The lesson, on the People page: switch it off and on.
+  await page.goto('/people');
+  const card = page.locator('section', { has: page.getByRole('heading', { name: 'Lessons from your feedback' }) });
+  await expect(card.getByText('Too young, Skin too smooth')).toBeVisible();
+  await expect(card.getByText('1 in use')).toBeVisible();
+  await card.locator('.toggle').click();
+  await expect(card.getByRole('switch')).not.toBeChecked();
+  await expect(card.getByText('None in use')).toBeVisible();
+  await card.locator('.toggle').click();
+  await expect(card.getByText('1 in use')).toBeVisible();
+});

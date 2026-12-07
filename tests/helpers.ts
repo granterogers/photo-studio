@@ -22,7 +22,7 @@ export async function setup() {
 }
 
 export async function reset() {
-  await db().query(`truncate studio.notifications, studio.spend_ledger, studio.finished_images, studio.candidates, studio.jobs,
+  await db().query(`truncate studio.feedback, studio.notifications, studio.spend_ledger, studio.finished_images, studio.candidates, studio.jobs,
     studio.shots, studio.drafts, studio.galleries, studio.photos, studio.api_keys restart identity cascade`);
   await db().query(`update studio.app_settings set monthly_cap_usd = null, default_engine = 'stub', ui_state = '{}'`);
   await db().query(`delete from studio.likeness_instructions where version > 1`);

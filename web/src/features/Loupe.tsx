@@ -5,6 +5,7 @@ import { explainPrompt } from '../../../shared/promptParts';
 import { Button, Confirm, ErrorText, IconButton, errMsg, useOnline, useToast } from '../components/ui';
 import { clientKey, del, get, money, post } from '../lib/api';
 import type { Photo } from '../lib/queries';
+import { FeedbackDialog, feedbackSummary } from './Feedback';
 import { capture } from '../lib/pointer';
 
 interface LoupeCandidate {
@@ -44,7 +45,7 @@ interface LoupeCandidate {
   comparison_group_id: string | null;
 }
 interface Sibling { id: string; engine_id: string; engine_label: string; model_id: string; status: string; cost_usd: number; url: string; width: number; height: number; version: number }
-interface Detail { candidate: LoupeCandidate; references: Photo[]; siblings: Sibling[] }
+interface Detail { candidate: LoupeCandidate; references: Photo[]; siblings: Sibling[]; feedback?: { id: string; reasons: string[]; note: string }[] }
 
 type View = { s: number; x: number; y: number };
 const MIN = 1;
@@ -64,6 +65,7 @@ export function Loupe() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tryAgain, setTryAgain] = useState<{ estimate: number; blocked?: string } | null>(null);
+  const [wrong, setWrong] = useState(false);
   const oneToOne = useRef<() => void>(() => {});
 
   const d = detail.data;
@@ -111,7 +113,7 @@ export function Loupe() {
   const openReplace = async () => {
     if (!c || busy) return;
     try {
-      const r = await post<{ plans: { estimateUsd: number; errors: { message: string }[] }[] }>(`/api/shots/${c.shot_id}/plan`, { engineIds: [c.engine_id] });
+      const r = await post<{ plans: { estimateUsd: number; errors: { message: string }[] }[] }>(`/api/shots/${c.shot_id}/plan`, { engineIds: [c.engine_id], replaces: c.id });
       setTryAgain({ estimate: r.plans[0].estimateUsd, blocked: r.plans[0].errors[0]?.message });
     } catch (e) {
       setError(errMsg(e));
@@ -124,7 +126,7 @@ export function Loupe() {
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {});
   useLayoutEffect(() => {
     keyHandler.current = (e: KeyboardEvent) => {
-      if (tryAgain || (e.target as HTMLElement).closest('input, textarea, select, [role=dialog]:not(.loupe)')) return;
+      if (tryAgain || wrong || (e.target as HTMLElement).closest('input, textarea, select, [role=dialog]:not(.loupe)')) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key;
       if (e.repeat) return;
@@ -202,9 +204,13 @@ export function Loupe() {
 
         {c && (
           <div className="loupe-actions">
-            <div style={{ display: 'grid', gap: 6, minWidth: 0 }}>{error && <ErrorText>{error}</ErrorText>}</div>
+            <div style={{ display: 'grid', gap: 6, minWidth: 0 }}>
+              {!grid && !!d?.feedback?.length && <span className="small muted" style={{ overflowWrap: 'anywhere' }}>Your feedback: {feedbackSummary(d.feedback)}</span>}
+              {error && <ErrorText>{error}</ErrorText>}
+            </div>
             {!grid && (
               <div className="loupe-decide">
+                <Button size="large" icon="flag" disabled={!!busy} onClick={() => setWrong(true)}>What's wrong?</Button>
                 <Button size="large" icon="retry" disabled={!!busy || !online} onClick={openReplace}>Replace</Button>
                 <Button size="large" variant="reject" icon="trash" busy={busy === 'delete'} disabled={!!busy} onClick={() => remove()}>Delete</Button>
               </div>
@@ -226,9 +232,32 @@ export function Loupe() {
             toast({ message: `Making a new one with ${c.engine_label}. It takes this one's place when it's ready.` });
           }}
         >
-          <p className="muted">Sends the shot to {c.engine_label} again with the same photos and prompt. This one stays until the new one is ready, then goes to the trash.</p>
+          <p className="muted">
+            Sends the shot to {c.engine_label} again with the same photos and prompt{d?.feedback?.length ? ', plus your feedback on this one' : ''}. This one stays until the
+            new one is ready, then goes to the trash.
+          </p>
+          {!d?.feedback?.length && (
+            <p className="small muted">
+              Something wrong with this one?{' '}
+              <button type="button" className="link-btn" onClick={() => { setTryAgain(null); setWrong(true); }}>Say what's wrong</button> and the new one fixes it.
+            </p>
+          )}
           {tryAgain.blocked && <ErrorText>{tryAgain.blocked}</ErrorText>}
         </Confirm>
+      )}
+      {wrong && c && (
+        <FeedbackDialog
+          target={{ id: c.id, shot_id: c.shot_id, engine_id: c.engine_id, shotName: c.shot_name }}
+          onClose={() => setWrong(false)}
+          onSaved={async (replaced) => {
+            await refresh();
+            toast({
+              message: replaced
+                ? `Thanks. Making a new one with ${c.engine_label} that fixes it; it takes this one's place when it's ready.`
+                : 'Thanks. Photo Studio will avoid this in your future photos.',
+            });
+          }}
+        />
       )}
     </div>
   );

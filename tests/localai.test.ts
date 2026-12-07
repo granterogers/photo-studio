@@ -96,3 +96,22 @@ describe('reading AI Toolkit output', () => {
     expect(captionJob('d', 'x', 80, true).config.process[0].caption.low_vram).toBe(true);
   });
 });
+
+describe('learning never downloads', () => {
+  it('runs AI Toolkit with offline mode switched on inside Python, with the job path intact', async () => {
+    const { spawnSync } = await import('node:child_process');
+    const { mkdtempSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { offlineRunArgs, TRIED_INTERNET } = await import('../server/localai/toolkit');
+    if (spawnSync('python3', ['--version']).status !== 0) return; // no Python here
+    const dir = mkdtempSync(join(tmpdir(), 'ps-run-'));
+    writeFileSync(join(dir, 'run.py'), 'import os, sys\nprint(os.environ.get("HF_HUB_OFFLINE"), os.environ.get("TRANSFORMERS_OFFLINE"), sys.argv[1], __name__)\n');
+    const job = 'C:\\Users\\some one\\AppData\\Local\\PSAI-1\\training\\x "y"\\train.json';
+    const r = spawnSync('python3', offlineRunArgs(job), { cwd: dir, env: { PATH: process.env.PATH }, encoding: 'utf8' });
+    expect(r.stderr).toBe('');
+    expect(r.stdout.trim()).toBe(`1 1 ${job} __main__`);
+    expect(TRIED_INTERNET.test('RuntimeError: Task error: File reconstruction error: CAS Client Error: Request middleware error')).toBe(true);
+    expect(TRIED_INTERNET.test('Loading transformer')).toBe(false);
+  });
+});

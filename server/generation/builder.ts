@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { EDIT_LABELS, REFERENCE_LABELS, cleanPrompt } from '../../shared/constants';
+import { fixText, lessonsText, type FeedbackItem } from '../../shared/feedback';
 import { REALISM, lookText, type Look } from '../../shared/looks';
 import { profileSentence, type PersonProfile } from '../../shared/people';
 import { db, many, maybe, one, type Queryable } from '../db/pool';
@@ -34,6 +35,8 @@ export interface RequestSnapshot {
   personalModel?: { id: string; file: string; triggerWord: string } | null;
   /** The shot's look (light, camera, colour, expression, clothes) as written into the prompt. */
   look?: Look | null;
+  /** The feedback used: lessons switched on for this person, and (Replace) the replaced image's feedback. */
+  feedbackIds?: string[];
 }
 
 export interface PlannedRequest {
@@ -64,6 +67,10 @@ export function assemblePrompt(p: {
   triggerWord?: string | null;
   /** The shot's own look, so a gallery's images don't all share one light, smile and shirt. */
   look?: string | null;
+  /** Corrections from earlier feedback on this person (portraits only). */
+  lessons?: string | null;
+  /** Replace: what was wrong with the image being replaced. */
+  fix?: string | null;
 }): string {
   const parts: string[] = [];
   const profile = p.profile?.trim() || '';
@@ -79,6 +86,8 @@ export function assemblePrompt(p: {
   if (g) parts.push(g);
   if (s) parts.push(s);
   if (p.look?.trim()) parts.push(p.look.trim());
+  if (p.kind === 'portrait' && p.lessons?.trim()) parts.push(p.lessons.trim());
+  if (p.fix?.trim()) parts.push(p.fix.trim());
   parts.push(REALISM);
   if (p.kind === 'no_person') parts.push('No people appear in this image.');
   if (p.adapter.trim()) parts.push(p.adapter.trim());
@@ -106,7 +115,7 @@ export function hashRequest(s: RequestSnapshot): string {
 export async function planRequest(
   shotId: string,
   engineId: string,
-  opts: { draft?: boolean; q?: Queryable } = {},
+  opts: { draft?: boolean; q?: Queryable; replaces?: string | null } = {},
 ): Promise<PlannedRequest> {
   const q = opts.q ?? db();
   let shot = await maybe(q, 'select * from studio.shots where id = $1 and deleted_at is null', [shotId]);
@@ -194,6 +203,18 @@ export async function planRequest(
   }
 
   const likeness = shot.kind === 'portrait' && !engine.usesPersonalModel ? await maybe(q, 'select * from studio.likeness_instructions order by version desc limit 1') : null;
+  // Feedback: lessons switched on for this person (newest first) and, for Replace, the replaced image's own.
+  const fixRows: (FeedbackItem & { id: string })[] = opts.replaces
+    ? await many(q, 'select id, reasons, note from studio.feedback where candidate_id = $1 and deleted_at is null order by created_at desc', [opts.replaces])
+    : [];
+  const lessonRows: (FeedbackItem & { id: string })[] =
+    shot.kind === 'portrait'
+      ? (
+          await many(q, 'select id, reasons, note from studio.feedback where person_id = $1 and active and deleted_at is null order by created_at desc limit 50', [
+            shot.person_id,
+          ])
+        ).filter((r) => !fixRows.some((f) => f.id === r.id))
+      : [];
   const finalPrompt = assemblePrompt({
     kind: shot.kind,
     mode: shot.mode,
@@ -205,6 +226,8 @@ export async function planRequest(
     profile: profileText,
     triggerWord: personalModel?.triggerWord ?? null,
     look: lookText(look, { gallery: gallery.prompt, shot: shot.prompt }),
+    lessons: lessonsText(lessonRows),
+    fix: fixText(fixRows),
   });
   const snapshot: RequestSnapshot = {
     shotId: shot.id,
@@ -227,6 +250,7 @@ export async function planRequest(
     profileText: profileText || null,
     personalModel,
     look,
+    ...(fixRows.length || lessonRows.length ? { feedbackIds: [...fixRows, ...lessonRows].map((r) => r.id) } : {}),
   };
   const req = toEngineRequest(snapshot, references.map((r) => ({ ...r, bytes: Buffer.alloc(0) })));
   if (!errors.some((e) => e.code === 'MISSING_SOURCE' || e.code === 'NOT_APPROVED' || e.code === 'NOT_ACTIVE')) {

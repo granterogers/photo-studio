@@ -10,6 +10,7 @@ import { streamExport } from '../finished/export';
 import * as finished from '../finished/service';
 import * as trash from '../finished/trash';
 import { planRequest } from '../generation/builder';
+import * as feedback from '../generation/feedback';
 import * as jobs from '../generation/jobs';
 import { badRequest, notFound } from '../lib/errors';
 import { autoProfile } from '../library/autoProfile';
@@ -118,6 +119,9 @@ export async function apiRoutes(app: FastifyInstance) {
   app.post('/api/people', async (req) => ({ person: await people.createPerson(body(req).name) }));
   app.patch('/api/people/:id', async (req) => ({ person: await people.updatePerson(params(req).id, body(req)) }));
   app.delete('/api/people/:id', async (req) => people.removePerson(params(req).id));
+  app.get('/api/people/:id/lessons', async (req) => ({ lessons: await feedback.lessons(params(req).id) }));
+  app.patch('/api/feedback/:id', async (req) => ({ feedback: await feedback.setActive(params(req).id, body(req).active) }));
+  app.delete('/api/feedback/:id', async (req) => feedback.removeFeedback(params(req).id));
   app.get('/api/people/:id/learn', async (req) => people.trainingPlan(params(req).id));
   app.post('/api/people/:id/learn', async (req) => ({ model: await people.startTraining(params(req).id, { steps: body(req).steps }) }));
   app.post('/api/people/:id/describe', async (req) => people.requestDescribe(params(req).id));
@@ -183,7 +187,8 @@ export async function apiRoutes(app: FastifyInstance) {
   app.post('/api/shots/:id/plan', async (req) => {
     const b = body(req);
     const ids: string[] = b.engineIds?.length ? b.engineIds : [(await one(db(), 'select engine_id from studio.shots where id = $1', [params(req).id])).engine_id];
-    const plans = await Promise.all(ids.map((e) => planRequest(params(req).id, e, { draft: !!b.draft })));
+    const replaces = typeof b.replaces === 'string' ? b.replaces : null;
+    const plans = await Promise.all(ids.map((e) => planRequest(params(req).id, e, { draft: !!b.draft, replaces })));
     const photoIds = [...new Set(plans.flatMap((p) => p.references.map((r) => r.id)))];
     const photos = photoIds.length ? await library.withUrls(await many(db(), 'select * from studio.photos where id = any($1)', [photoIds])) : [];
     return {
@@ -288,10 +293,12 @@ export async function apiRoutes(app: FastifyInstance) {
     return {
       candidate: { ...c, url: urls[c.blob_key], raw_url: c.raw_blob_key ? urls[c.raw_blob_key] : null, engine_label: jobs.engineLabel(c.engine_id) },
       references: ordered,
+      feedback: await feedback.feedbackFor(c.id),
       siblings: siblings.map((s) => ({ ...s, url: urls[s.blob_key], engine_label: jobs.engineLabel(s.engine_id) })),
     };
   });
 
+  app.post('/api/candidates/:id/feedback', async (req) => ({ feedback: await feedback.addFeedback(params(req).id, body(req)) }));
   app.post('/api/candidates/:id/approve', async (req) => finished.approveCandidate(params(req).id));
   app.post('/api/candidates/:id/reject', async (req) => ({
     candidate: await finished.rejectCandidate(params(req).id, finished.assertReasonList(body(req).reasons)),

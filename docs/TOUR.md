@@ -70,12 +70,13 @@ Each shot has its own scene, framing, engine and look, and shows exactly what wi
 
 ## Looking closely
 
-Zoom to 100% and beyond. Replace what misses, delete what you don't need.
+Zoom to 100% and beyond. Say what's wrong, replace what misses, delete what you don't need.
 
 | | |
 | --- | --- |
 | <a href="screenshots/11-loupe-1440.png"><img src="screenshots/11-loupe-1440.png" alt="One image, large"></a><br><b>One image, large</b><br>Replace or Delete, nothing else in the way. | <a href="screenshots/11c-loupe-zoom-1440.png"><img src="screenshots/11c-loupe-zoom-1440.png" alt="Zoomed in"></a><br><b>Zoomed in</b><br>Wheel, keys or pinch; drag to pan. |
 | <a href="screenshots/12-loupe-details-1440.png"><img src="screenshots/12-loupe-details-1440.png" alt="Details"></a><br><b>Details</b><br>Engine, model, cost, the photos and the prompt. | <a href="screenshots/13-loupe-comparison-1440.png"><img src="screenshots/13-loupe-comparison-1440.png" alt="Engines side by side"></a><br><b>Engines side by side</b><br>The same shot from three engines. |
+| <a href="screenshots/11d-whats-wrong-1440.png"><img src="screenshots/11d-whats-wrong-1440.png" alt="What's wrong?"></a><br><b>What's wrong?</b><br>Pick reasons or write a note; Save and replace fixes it. | <a href="screenshots/11e-people-lessons-1440.png"><img src="screenshots/11e-people-lessons-1440.png" alt="Lessons from your feedback"></a><br><b>Lessons from your feedback</b><br>Every later photo avoids these; switch any off. |
 
 ## All images
 
