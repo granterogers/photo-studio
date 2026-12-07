@@ -145,6 +145,21 @@ export interface TrainingSpec {
   steps: number;
   /** A card with less than 16 GB: see OFFLOAD. */
   lowMemory?: boolean;
+  /**
+   * The image model's folder in the local download cache (hfSnapshot), for its tokenizer, text encoder
+   * and VAE. Named by its repo id, transformers 5.5.3 can't load the tokenizer offline: it asks for a
+   * tokenizer/config.json the repo doesn't have and, offline, treats that as an error.
+   */
+  basePath?: string;
+  /** The training adapter's file in the local download cache. */
+  adapterPath?: string;
+}
+
+/** A repo's downloaded folder in the Hugging Face cache under `hfHome` (as setup left it), or null. */
+export function hfSnapshot(hfHome: string, repo: string, read: (f: string) => string | null): string | null {
+  const dir = join(hfHome, 'hub', `models--${repo.replace('/', '--')}`);
+  const ref = read(join(dir, 'refs', 'main'))?.trim();
+  return ref && /^[0-9a-f]{40}$/.test(ref) ? join(dir, 'snapshots', ref) : null;
 }
 
 /**
@@ -203,8 +218,9 @@ export function trainingJob(s: TrainingSpec) {
           },
           model: {
             name_or_path: BASE_MODEL,
+            ...(s.basePath ? { extras_name_or_path: s.basePath } : {}),
             arch: 'zimage:turbo',
-            assistant_lora_path: `${TRAINING_ADAPTER_REPO}/${TRAINING_ADAPTER_FILE}`,
+            assistant_lora_path: s.adapterPath ?? `${TRAINING_ADAPTER_REPO}/${TRAINING_ADAPTER_FILE}`,
             quantize: true,
             qtype: 'qfloat8',
             quantize_te: true,

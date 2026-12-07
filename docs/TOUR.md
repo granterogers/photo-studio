@@ -36,12 +36,11 @@ Your real photos are the only evidence of what you look like. They are kept byte
 
 ## My likeness and the free image AI
 
-A face-and-body profile for every engine, and a personal model learned free on your own graphics card.
+A personal model learned free on your own graphics card (optional), and the lessons from your feedback.
 
 | | |
 | --- | --- |
-| <a href="screenshots/22-people-start-1440.png"><img src="screenshots/22-people-start-1440.png" alt="My likeness"></a><br><b>My likeness</b><br>Start here: a profile and, optionally, a personal model. | <a href="screenshots/22a-people-write-button-1440.png"><img src="screenshots/22a-people-write-button-1440.png" alt="Write it from the photos"></a><br><b>Write it from the photos</b><br>One button writes the profile. |
-| <a href="screenshots/22b-people-auto-profile-1440.png"><img src="screenshots/22b-people-auto-profile-1440.png" alt="The written profile"></a><br><b>The written profile</b><br>Build, height, hair and features, in every prompt. | <a href="screenshots/23-people-draft-1440.png"><img src="screenshots/23-people-draft-1440.png" alt="Change it yourself"></a><br><b>Change it yourself</b><br>Optional: every word is editable. |
+| <a href="screenshots/22-people-start-1440.png"><img src="screenshots/22-people-start-1440.png" alt="My likeness"></a><br><b>My likeness</b><br>Your photos are the likeness; learning a personal model is optional. | <a href="screenshots/11e-people-lessons-1440.png"><img src="screenshots/11e-people-lessons-1440.png" alt="Lessons from your feedback"></a><br><b>Lessons from your feedback</b><br>Switch any off. |
 | <a href="screenshots/21-settings-local-1440.png"><img src="screenshots/21-settings-local-1440.png" alt="Set up the free AI"></a><br><b>Set up the free AI</b><br>Checks your graphics card first. | <a href="screenshots/21b-settings-local-ready-1440.png"><img src="screenshots/21b-settings-local-ready-1440.png" alt="Ready on this PC"></a><br><b>Ready on this PC</b><br>Everything in Photo Studio's own folder. |
 | <a href="screenshots/23a-people-download-1440.png"><img src="screenshots/23a-people-download-1440.png" alt="One big download"></a><br><b>One big download</b><br>Resumable: carries on after a dropped connection. | <a href="screenshots/23b-people-download-failed-1440.png"><img src="screenshots/23b-people-download-failed-1440.png" alt="If the download fails"></a><br><b>If the download fails</b><br>A plain reason, and a Copy button for the details. |
 | <a href="screenshots/24-people-learning-1440.png"><img src="screenshots/24-people-learning-1440.png" alt="Learning"></a><br><b>Learning</b><br>A few hours, offline, and it carries on after a restart. | <a href="screenshots/25-people-learned-1440.png"><img src="screenshots/25-people-learned-1440.png" alt="Learned"></a><br><b>Learned</b><br>Your personal model, ready to use on any shot. |

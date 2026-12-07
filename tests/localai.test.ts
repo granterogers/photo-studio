@@ -115,3 +115,17 @@ describe('learning never downloads', () => {
     expect(TRIED_INTERNET.test('Loading transformer')).toBe(false);
   });
 });
+
+describe('learning uses the downloaded model folders', () => {
+  it('points the tokenizer, text encoder, VAE and adapter at their local copies', async () => {
+    const { hfSnapshot, trainingJob, BASE_MODEL } = await import('../server/localai/toolkit');
+    const files: Record<string, string> = { [`/hf/hub/models--Tongyi-MAI--Z-Image-Turbo/refs/main`]: 'f332072aa78be7aecdf3ee76d5c247082da564a6\n' };
+    const read = (f: string) => files[f.replace(/\\/g, '/')] ?? null;
+    expect(hfSnapshot('/hf', BASE_MODEL, read)?.replace(/\\/g, '/')).toBe('/hf/hub/models--Tongyi-MAI--Z-Image-Turbo/snapshots/f332072aa78be7aecdf3ee76d5c247082da564a6');
+    expect(hfSnapshot('/hf', 'ostris/missing', read)).toBeNull();
+    const job = trainingJob({ name: 'x', datasetDir: '/d', outputDir: '/o', triggerWord: 'zxabc12', steps: 10, basePath: '/snap', adapterPath: '/snap2/a.safetensors' });
+    const model = (job.config.process[0] as any).model;
+    // The image model itself still comes from the 12.3 GB file downloaded for learning.
+    expect(model).toMatchObject({ name_or_path: BASE_MODEL, extras_name_or_path: '/snap', assistant_lora_path: '/snap2/a.safetensors' });
+  });
+});

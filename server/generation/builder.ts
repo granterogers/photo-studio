@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { EDIT_LABELS, REFERENCE_LABELS, cleanPrompt } from '../../shared/constants';
 import { fixText, lessonsText, type FeedbackItem } from '../../shared/feedback';
 import { REALISM, lookText, type Look } from '../../shared/looks';
-import { profileSentence, type PersonProfile } from '../../shared/people';
 import { db, many, maybe, one, type Queryable } from '../db/pool';
 import { getEngine, engineConfig } from '../engines/registry';
 import { ensureLook, pickReferences } from '../library/galleries';
@@ -28,7 +27,7 @@ export interface RequestSnapshot {
   referenceIds: string[];
   primaryId: string | null;
   protectRegions: { x: number; y: number; w: number; h: number }[];
-  /** Who the shot is of, and their face-and-body profile as written into the prompt. */
+  /** Who the shot is of. (profileText: a written description of them, sent before 1.4.104; no longer used.) */
   personId?: string | null;
   profileText?: string | null;
   /** The personal model used (engines that draw the person from it rather than from photos). */
@@ -51,8 +50,8 @@ export interface PlannedRequest {
 }
 
 /**
- * Assemble the final prompt in the required order: labels, likeness, the person's profile, gallery,
- * shot, engine adapter. With a personal model the person is named by its trigger word instead of
+ * Assemble the final prompt in the required order: labels, likeness, gallery, shot, look, feedback
+ * lessons, realism, engine adapter. With a personal model the person is named by its trigger word instead of
  * being shown in reference photos.
  */
 export function assemblePrompt(p: {
@@ -63,7 +62,6 @@ export function assemblePrompt(p: {
   shotPrompt: string;
   adapter: string;
   referenceCount: number;
-  profile?: string | null;
   triggerWord?: string | null;
   /** The shot's own look, so a gallery's images don't all share one light, smile and shirt. */
   look?: string | null;
@@ -73,13 +71,12 @@ export function assemblePrompt(p: {
   fix?: string | null;
 }): string {
   const parts: string[] = [];
-  const profile = p.profile?.trim() || '';
+  // The person comes from their photos (or their personal model) only: no written description of them.
   if (p.kind === 'portrait' && p.triggerWord) {
-    parts.push(`A real, unretouched photograph of ${p.triggerWord}${profile ? `, ${profile}` : ''}.`);
+    parts.push(`A real, unretouched photograph of ${p.triggerWord}.`);
   } else if (p.kind === 'portrait' && p.referenceCount > 0) {
     parts.push(p.mode === 'edit_photo' ? EDIT_LABELS : REFERENCE_LABELS);
     if (p.likeness) parts.push(p.likeness);
-    if (profile) parts.push(`About this person: ${profile}. Keep their face, build and height consistent with this description.`);
   }
   const g = cleanPrompt(p.galleryPrompt).trim();
   const s = cleanPrompt(p.shotPrompt).trim();
@@ -150,7 +147,6 @@ export async function planRequest(
   // References: edit source (edit mode) or primary first, then supporting; primary sent once.
   const ordered: { id: string; role: 'primary' | 'supporting' | 'edit-source' }[] = [];
   const person = await maybe(q, 'select * from studio.people where id = $1', [shot.person_id]);
-  const profileText = shot.kind === 'portrait' && person ? profileSentence((person.profile ?? {}) as PersonProfile) : '';
   let personalModel: RequestSnapshot['personalModel'] = null;
   if (engine.usesPersonalModel && shot.kind === 'portrait') {
     // The person comes from their personal model; no reference photos are sent.
@@ -223,7 +219,6 @@ export async function planRequest(
     shotPrompt: shot.prompt,
     adapter: config.prompt_adapter,
     referenceCount: ordered.length,
-    profile: profileText,
     triggerWord: personalModel?.triggerWord ?? null,
     look: lookText(look, { gallery: gallery.prompt, shot: shot.prompt }),
     lessons: lessonsText(lessonRows),
@@ -247,7 +242,6 @@ export async function planRequest(
     primaryId: ordered[0]?.id ?? null,
     protectRegions: shot.mode === 'edit_photo' ? shot.protect_regions : [],
     personId: shot.person_id ?? null,
-    profileText: profileText || null,
     personalModel,
     look,
     ...(fixRows.length || lessonRows.length ? { feedbackIds: [...fixRows, ...lessonRows].map((r) => r.id) } : {}),

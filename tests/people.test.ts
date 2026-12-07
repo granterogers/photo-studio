@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { SELF_PERSON_ID, cleanProfile, inferFraming, profileSentence } from '../shared/people';
+import { SELF_PERSON_ID, inferFraming } from '../shared/people';
 import { db } from '../server/db/pool';
 import { fakeControl } from '../server/localai/fake';
 import { drainLocal } from '../server/localai/worker';
@@ -48,27 +48,17 @@ describe('people and their face-and-body profile', () => {
     expect((await api('DELETE', `/api/people/${SELF_PERSON_ID}`)).status).toBe(400);
   });
 
-  it('saves a cleaned profile and writes it into the prompt of every engine that uses reference photos', async () => {
-    const saved = await api('PATCH', `/api/people/${SELF_PERSON_ID}`, { profile: PROFILE });
-    expect(saved.status).toBe(200);
-    expect(saved.json.person.profile).not.toHaveProperty('unknownField');
-    const sentence = profileSentence(cleanProfile(PROFILE));
-    expect(sentence).toBe(
-      'man, late 40s, about 183 cm (6 ft) tall, lean, athletic build; oval face, strong jaw; short dark-brown hair, receding at the temples; short salt-and-pepper beard',
-    );
+  it('never writes a description of the person into prompts: the photos alone show who they are', async () => {
+    // A profile saved by an earlier version stays in the database but isn't sent.
+    expect((await api('PATCH', `/api/people/${SELF_PERSON_ID}`, { profile: PROFILE })).status).toBe(200);
     const [p1] = await approvedActivePhotos(1);
     const { shot } = await galleryWithShot();
     await api('PATCH', `/api/shots/${shot.id}`, { primary_photo_id: p1 });
-    const plan = await api('POST', `/api/shots/${shot.id}/plan`, { engineIds: ['stub'] });
-    const prompt: string = plan.json.plans[0].finalPrompt;
-    expect(prompt).toContain(`About this person: ${sentence}.`);
-    // Order: labels, likeness instruction, profile, gallery, shot.
-    expect(prompt.indexOf('Image 1 is the primary reference')).toBeLessThan(prompt.indexOf('About this person'));
-    expect(prompt.indexOf('About this person')).toBeLessThan(prompt.indexOf('Gallery prompt.'));
-    // A no-person shot never mentions the person.
-    const np = await api('POST', `/api/galleries/${shot.gallery_id}/shots`, { name: 'Mat', prompt: 'A mat.', kind: 'no_person', engine_id: 'stub' });
-    const plan2 = await api('POST', `/api/shots/${np.json.shot.id}/plan`, { engineIds: ['stub'] });
-    expect(plan2.json.plans[0].finalPrompt).not.toContain('About this person');
+    const prompt: string = (await api('POST', `/api/shots/${shot.id}/plan`, { engineIds: ['stub'] })).json.plans[0].finalPrompt;
+    expect(prompt).not.toContain('About this person');
+    expect(prompt).not.toContain('late 40s');
+    expect(prompt.indexOf('Image 1 is the primary reference')).toBeLessThan(prompt.indexOf('Gallery prompt.'));
+    expect((await api('POST', `/api/people/${SELF_PERSON_ID}/auto-profile`)).status).toBe(404);
   });
 
   it('keeps each person to their own photos (shots, references, active limit)', async () => {
@@ -327,7 +317,8 @@ describe('free image AI on this PC (simulated)', () => {
     const cand = (await db().query('select * from studio.candidates')).rows[0];
     expect(cand).toMatchObject({ engine_id: 'local', reference_photo_ids: [] });
     expect(Number(cand.cost_usd)).toBe(0);
-    expect(cand.final_prompt.startsWith(`A real, unretouched photograph of ${model.trigger_word}, man, late 40s`)).toBe(true);
+    expect(cand.final_prompt.startsWith(`A real, unretouched photograph of ${model.trigger_word}.`)).toBe(true);
+    expect(cand.final_prompt).not.toContain('late 40s');
     expect(cand.final_prompt).toContain('Walking on a coastal path.');
     expect(fakeControl.generated[0]).toMatchObject({ loraFile: model.lora_file, width: 832, height: 1216 });
     expect(ids).toHaveLength(9);
@@ -380,18 +371,5 @@ describe('free image AI on this PC (simulated)', () => {
     expect(failed.attempts).toBe(3);
     expect(failed.error_message).toMatch(/Simulated training failure/);
     expect((await api('DELETE', `/api/models/${m2.id}`)).status).toBe(200);
-  });
-
-  it('drafts a face-and-body profile from photos, for the person to check', async () => {
-    await install();
-    await taggedPhotos(6);
-    expect((await api('POST', `/api/people/${SELF_PERSON_ID}/describe`)).status).toBe(200);
-    await drainLocal();
-    const s = await api('GET', '/api/local-ai');
-    expect(s.json.describe_result.personId).toBe(SELF_PERSON_ID);
-    expect(s.json.describe_result.draft).toMatchObject({ gender: 'man', age: 'late 40s', build: 'lean, athletic build', facialHair: 'short salt-and-pepper beard' });
-    expect(s.json.describe_result.draft).not.toHaveProperty('features'); // "unknown" is dropped
-    // Nothing is saved until the person applies it.
-    expect((await api('GET', '/api/people')).json.people[0].profile).toEqual({});
   });
 });

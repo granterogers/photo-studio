@@ -2,7 +2,7 @@
 // system-wide, nothing needs administrator rights, and removing that folder removes it completely.
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { createWriteStream, existsSync } from 'node:fs';
+import { createWriteStream, existsSync, readFileSync } from 'node:fs';
 import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -35,6 +35,10 @@ import {
   NEEDS_DOWNLOAD,
   offlineEnv,
   offlineRunArgs,
+  hfSnapshot,
+  BASE_MODEL,
+  TRAINING_ADAPTER_REPO,
+  TRAINING_ADAPTER_FILE,
   TRIED_INTERNET,
   TRIED_INTERNET_MESSAGE,
 } from './toolkit';
@@ -260,7 +264,15 @@ export class RealRuntime implements LocalRuntime {
     // 2. Learn. AI Toolkit resumes from its last checkpoint if this was interrupted before.
     onProgress({ stage: 'Learning (this takes a few hours; you can keep using Photo Studio)' });
     const jobFile = join(base, 'train.json');
-    const spec = { name, datasetDir, outputDir, triggerWord: input.triggerWord, steps: input.steps, lowMemory };
+    // The model's tokenizer, text encoder, VAE and the training adapter from their downloaded folders, so
+    // nothing has to be looked up online.
+    const read = (f: string) => (existsSync(f) ? readFileSync(f, 'utf8') : null);
+    const basePath = hfSnapshot(this.d.hf, BASE_MODEL, read);
+    const adapterDir = hfSnapshot(this.d.hf, TRAINING_ADAPTER_REPO, read);
+    const adapterPath = adapterDir ? join(adapterDir, TRAINING_ADAPTER_FILE) : null;
+    if (!basePath || !existsSync(join(basePath, 'tokenizer')) || !adapterPath || !existsSync(adapterPath))
+      throw new LocalAiError("Part of the free image AI's setup is missing on this PC. Open Settings → Free on this PC and set it up again, then press Learn.");
+    const spec = { name, datasetDir, outputDir, triggerWord: input.triggerWord, steps: input.steps, lowMemory, basePath, adapterPath };
     await writeFile(jobFile, JSON.stringify(trainingJob(spec), null, 1));
     let triedInternet = false;
     try {

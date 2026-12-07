@@ -3,7 +3,6 @@
 // notices within a couple of seconds.
 import { db, many, maybe, one } from '../db/pool';
 import { scrub } from '../lib/log';
-import { draftFromDescriptions } from '../library/people';
 import { blobs } from '../storage';
 import { localRuntime, type Progress } from './runtime';
 import { describeBar, mergeTags, parseTags } from './toolkit';
@@ -74,7 +73,6 @@ export async function localTick(log?: Log) {
   }
   if (current) return;
   if (state.status === 'queued' && !fetching) return start('install', null, (signal) => install(signal, log));
-  if (state.describe_status === 'queued' && state.describe_person_id) return start('describe', state.describe_person_id, (signal) => describe(state.describe_person_id, signal));
   // New approved photos are tagged first (learning and choosing photos use the tags). Not while this PC
   // is making an image, and after a failure not again for half an hour.
   if (state.status === 'ready' && (state.tag_status !== 'failed' || Date.now() - Date.parse(state.tag_failed_at) > TAG_RETRY_MS)) {
@@ -382,28 +380,3 @@ async function train(model: any, signal: AbortSignal, log?: Log) {
   }
 }
 
-async function describe(personId: string, signal: AbortSignal) {
-  const rt = (await localRuntime())!;
-  await db().query(`update studio.local_ai set describe_status = 'running', detail = null, updated_at = now() where id`);
-  const w = progressWriter((p) => db().query(`update studio.local_ai set detail = $1 where id`, [p.detail ?? p.stage ?? null]).then(() => {}));
-  try {
-    const { describePhotos } = await import('../library/people');
-    const chosen = await describePhotos(personId);
-    const photos = [];
-    for (const c of chosen) {
-      const { bytes, ext } = await photoBytes(c.id);
-      photos.push({ id: c.id, bytes, ext });
-    }
-    const texts = await rt.describe(photos, (p) => w.on(p), signal);
-    await w.flush();
-    const framing = (tags: string[]) => (['close-up', 'half-body', 'full-body'] as const).find((f) => tags.includes(f)) ?? null;
-    const draft = draftFromDescriptions(chosen.map((c) => ({ framing: framing(c.tags), text: texts[c.id] ?? '' })));
-    await db().query(`update studio.local_ai set describe_status = 'done', describe_result = $1, updated_at = now() where id`, [
-      JSON.stringify({ personId, draft, photos: chosen.length }),
-    ]);
-  } catch (e: any) {
-    await db().query(`update studio.local_ai set describe_status = 'failed', describe_error = $1, updated_at = now() where id`, [
-      scrub(String(e?.message ?? e)).slice(0, 300),
-    ]);
-  }
-}

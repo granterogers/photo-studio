@@ -321,3 +321,18 @@ earlier decision was reversed, the entry says so.
     Python with `offlineRunArgs`, which sets the offline variables in `os.environ` before running `run.py`,
     so no download can happen whatever the process was given. Output showing an attempt to reach the
     internet turns into a plain message (`TRIED_INTERNET_MESSAGE`).
+64. **No written description of the person in prompts (replaces items 35 and 45).**
+    The owner's view: the likeness must come from the photos, not from a text approximation of them. The
+    profile sentence ("About this person: …", and the words after the trigger word for a personal model)
+    is no longer added, the profile card and "Write it from the photos" (online or on this PC) are gone,
+    with their routes (`/auto-profile`, `/describe`) and the worker's describe step. `people.profile` stays
+    in the database, unused, so nothing is lost if this is ever revisited. Feedback lessons (item 61) are
+    still text, as they correct what the images got wrong rather than describe the person.
+65. **Learning reads the model's tokenizer, text encoder, VAE and training adapter from their downloaded
+    folders, not by repo id.** Offline (item 63), transformers 5.5.3 couldn't load Z-Image's tokenizer by
+    repo id: `AutoTokenizer` asks for `tokenizer/config.json`, which the repo doesn't have; online the
+    404 is ignored, offline the same miss is an error ("We couldn't connect to huggingface.co"),
+    reproduced with the pinned versions. The learning job now sets `extras_name_or_path` to the model's
+    folder in the local cache (`hfSnapshot`, from `refs/main`) and `assistant_lora_path` to the adapter's
+    cached file. `name_or_path` stays the repo id, so the transformer still comes from the 12.3 GB file
+    downloaded for learning. If those folders are missing, learning says to set the free AI up again.

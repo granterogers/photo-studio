@@ -12,7 +12,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   replace** makes a new version with that fixed. Either way it becomes a lesson: every later photo of you
   is told to avoid that mistake. See the lessons, and switch any off, under **People → Lessons from your
   feedback**. The prompt shown with each image marks the parts that came from your feedback.
-- **A tour of every screen.** [docs/TOUR.md](docs/TOUR.md) walks through all 52 screens with a line on each.
+- **A tour of every screen.** [docs/TOUR.md](docs/TOUR.md) walks through every screen with a line on each.
 - **Better placeholder people.** The free test engines and the screenshots now draw an illustrated person
   in different settings (golden hour, a beach, a studio, a garden, a loft, a city at dusk, a yoga studio)
   instead of grey shapes, and each engine gives its own take when you compare them.
@@ -27,7 +27,20 @@ and versions follow [Semantic Versioning](https://semver.org/).
   dropped. Offline mode is now switched on inside AI Toolkit itself, so learning only ever uses what's on
   this PC. If it ever tries the internet anyway, it says so in plain words and what to do.
 
+### Fixed
+- **Learning starts without the internet.** With the internet switched off for learning, it stopped at
+  once: "We couldn't connect to huggingface.co". The library that reads the image model's text could
+  only find its files by asking the internet, even though they were downloaded at setup. Learning now
+  reads them straight from the downloaded folders.
+- **Removing a failed learning attempt is clearly just that.** A failed or stopped attempt now has
+  **Remove from list**, which takes away only that entry. Your photos, the download for learning and
+  other models stay.
+
 ### Changed
+- **Your photos are the likeness, nothing else.** Photo Studio no longer writes a description of you
+  ("man, late 40s, short beard…") into prompts, and the face-and-body profile, with **Write it from the
+  photos**, is gone from the People page. Images are made from your approved photos (or your personal
+  model) alone, plus any lessons from your feedback.
 - **No All images in the side bar.** Each gallery is where its images live: open it to browse, replace,
   delete or download them. Deleting a gallery now puts its images in the trash too, unless you switch that
   off.
