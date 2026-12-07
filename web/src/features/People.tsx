@@ -22,8 +22,8 @@ export function PeoplePage() {
     <div className="page">
       <div className="page-head">
         <div>
-          <h1 className="page-title">People</h1>
-          <p className="page-sub">Each person's images are made from their approved photos. Here you can also learn a personal model on this PC (optional), and see what Photo Studio has learned from your feedback.</p>
+          <h1 className="page-title">{!person || person.is_self ? 'My virtual model' : `${person.name}'s virtual model`}</h1>
+          <p className="page-sub">Optional: a model built from the approved photos on this PC, so images made with it look like the person. Below it, what Photo Studio has learned from your feedback.</p>
         </div>
       </div>
       <div className="people-tabs" role="tablist" aria-label="People">
@@ -101,7 +101,7 @@ function LessonsCard({ person }: { person: Person }) {
   };
 
   return (
-    <section className="card lessons" aria-labelledby="lessons-title">
+    <section id="lessons" ref={(el) => { if (el && window.location.hash === '#lessons') el.scrollIntoView({ block: 'start' }); }} className="card lessons" aria-labelledby="lessons-title">
       <div className="card-head">
         <h3 id="lessons-title">Lessons from {who} feedback</h3>
         {list.length > 0 && <Status kind={on ? 'approved' : 'missing'}>{on ? `${on} in use` : 'None in use'}</Status>}
@@ -165,6 +165,7 @@ interface Plan {
 function LearnCard({ person }: { person: Person }) {
   const local = useLocalAi();
   const inv = useInvalidate();
+  const reports = useQuery({ queryKey: ['error-reports'], queryFn: () => get<{ token: unknown; paused: boolean }>('/api/error-reports'), staleTime: 60_000 });
   const [plan, setPlan] = useState<Plan | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -188,91 +189,115 @@ function LearnCard({ person }: { person: Person }) {
     setError(null);
     try {
       await fn();
-      await inv(['people'], ['local-ai']);
+      await inv(['people'], ['local-ai'], ['overview']);
     } catch (x) {
       setError(errMsg(x));
     }
     setBusy(null);
   };
-  const ready = local.data?.status === 'ready';
+  const setUp = local.data?.status === 'ready';
   const files = local.data?.learnFiles;
   const downloaded = !!files?.ready;
-  const models = useMemo(() => person.models.filter((m) => m.status !== 'queued' && m.status !== 'training'), [person.models]);
-  const who = person.is_self ? 'your' : `${person.name}'s`;
+  const byNewest = useMemo(() => [...person.models].sort((x, y) => Date.parse(y.created_at) - Date.parse(x.created_at)), [person.models]);
+  const inUse = byNewest.find((m) => m.in_use && m.status === 'ready');
+  const builtAt = inUse ? Date.parse(inUse.created_at) : 0;
+  // Only the latest attempt that didn't finish matters, and only if it's newer than the model in use.
+  const unfinished = !running ? byNewest.find((m) => (m.status === 'failed' || m.status === 'interrupted') && Date.parse(m.created_at) > builtAt) : undefined;
+  const earlier = byNewest.filter((m) => m.status === 'ready' && !m.in_use);
+  const you = person.is_self ? 'you' : person.name;
+  const reported = !!reports.data?.token && !reports.data.paused;
+  const blocked = !setUp || !downloaded || !!otherRunning;
+  const startOver = () => act('learn', () => post(`/api/people/${person.id}/learn`));
 
+  const state = running ? 'building' : unfinished ? 'unfinished' : inUse ? 'ready' : 'none';
   return (
     <section className="card" aria-labelledby="learn-title">
       <div className="card-head">
-        <h3 id="learn-title">Learn {who} face and body</h3>
-        {person.models.some((m) => m.in_use) ? <Status kind="approved">Learned</Status> : running ? <Status kind="generating">Learning</Status> : <Status kind="missing">Not learned yet</Status>}
+        <h3 id="learn-title">Virtual model</h3>
+        {{
+          building: <Status kind="generating">Building</Status>,
+          unfinished: <Status kind="waiting">Didn't finish</Status>,
+          ready: <Status kind="approved">Ready</Status>,
+          none: <Status kind="missing">Not built yet</Status>,
+        }[state]}
       </div>
       <p className="small muted">
-        A personal model learned from {person.is_self ? 'your' : 'their'} approved real photos, on this PC (free). Images made with it get the face, build and proportions right without
-        sending any photos anywhere.
+        Photo Studio builds a virtual model of {you} from {person.is_self ? 'your' : 'their'} approved photos, on this PC and free. Images made with it look like {you}: face,
+        build and proportions. No photos are sent anywhere.
       </p>
-      {plan && (
-        <ul className="checklist">
-          <li><span aria-hidden="true">{plan.photos >= plan.recommended ? '✓' : plan.photos >= plan.minimum ? '•' : '✕'}</span><span><strong className="num">{plan.photos}</strong> approved photos (at least {plan.minimum}; {plan.recommended}–30 is best)</span></li>
-          <li><span aria-hidden="true">{plan.closeUps >= 4 ? '✓' : '•'}</span><span><strong className="num">{plan.closeUps}</strong> head-and-shoulders</span></li>
-          <li><span aria-hidden="true">{plan.body >= 4 ? '✓' : '•'}</span><span><strong className="num">{plan.body}</strong> waist-up or full-body (for {person.is_self ? 'your' : 'their'} build)</span></li>
-        </ul>
-      )}
-      {tagging && (
-        <p className="small" aria-live="polite">
-          <span className="spinner-dot" aria-hidden="true" /> Sorting {plan!.tagging.waiting === 1 ? 'a photo' : <><span className="num">{plan!.tagging.waiting}</span> photos</>} into head-and-shoulders, waist-up and full-body automatically, on this PC…
-        </p>
-      )}
-      {plan?.tagging.failed && (
-        <div className="callout-error">
-          <span className="small">Couldn't sort the photos automatically: {plan.tagging.failed} It tries again in half an hour; you can also tag them yourself in Core photos.</span>
-          <CopyButton label="Copy the error" text={() => debugText('Tagging photos automatically', [plan.tagging.failed])} />
+
+      {/* What's needed first, in order: the free AI, then its download. */}
+      {!running && !setUp && (
+        <div className="learn-next">
+          <span className="small">First, set up the free AI on this PC (once).</span>
+          <Link className="btn primary small" to="/settings/local">Set it up</Link>
         </div>
       )}
-      {plan?.tagging.auto && !plan.tagging.waiting && plan.photos > 0 && (
-        <p className="xs muted">Sorted automatically from the photos. A tag you set yourself in Core photos always wins.</p>
-      )}
-      {plan?.tips.map((t) => <p key={t} className="xs muted">{t}</p>)}
+      {!running && setUp && files && !downloaded && <LearningDownload files={files} />}
 
-      {running ? (
-        <Progress model={running} onStop={() => act('stop', () => post(`/api/models/${running.id}/cancel`))} busy={busy === 'stop'} />
-      ) : !ready ? (
-        <p className="small">First <Link to="/settings/local">set up the free image AI on this PC</Link> (once).</p>
-      ) : (
-        <>
-          {files && <LearningDownload files={files} />}
-          <div className="learn-step">
-            <div className="learn-step-head">
-              <span className={`step-dot ${downloaded ? 'on' : ''}`} aria-hidden="true">2</span>
-              <strong className="small">Learn</strong>
-              <span className="xs muted">A few hours on the graphics card. No internet needed.</span>
-            </div>
-            <div className="btn-row">
-              <Button
-                variant="primary"
-                busy={busy === 'learn'}
-                disabled={!plan?.canStart || !!otherRunning || !downloaded}
-                onClick={() => act('learn', () => post(`/api/people/${person.id}/learn`))}
-              >
-                {person.models.some((m) => m.status === 'ready') ? 'Learn again with the current photos' : 'Learn (free, a few hours)'}
-              </Button>
-              <Link to={`/library?person=${person.id}`} className="small">Add photos</Link>
-            </div>
-            {!downloaded && <span className="xs muted">Available once the download above is done.</span>}
+      {state === 'building' && running && <Progress model={running} onStop={() => act('stop', () => post(`/api/models/${running.id}/cancel`))} busy={busy === 'stop'} />}
+
+      {state === 'unfinished' && unfinished && (
+        <div className="learn-next">
+          <span className="small">
+            <strong>The last build stopped</strong>
+            {unfinished.progress_step > 0 && unfinished.steps ? <> at <span className="num">{Math.round((unfinished.progress_step / unfinished.steps) * 100)}%</span></> : ' before it got going'}
+            {' '}({ago(unfinished.updated_at)}).{' '}
+            {reported ? 'The problem has been sent for analysis.' : <>Turn on <Link to="/settings/reports">error reports</Link> to have problems like this analysed automatically.</>}
+          </span>
+          <div className="btn-row">
+            <Button variant="primary" busy={busy === 'resume'} disabled={blocked} onClick={() => act('resume', () => post(`/api/models/${unfinished.id}/resume`))}>
+              Resume
+            </Button>
+            <Button busy={busy === 'learn'} disabled={blocked || !plan?.canStart} onClick={startOver}>Start over</Button>
           </div>
+          <span className="xs muted">Resume carries on from its last save. Start over builds it again from {person.is_self ? 'your' : 'their'} current photos.</span>
+        </div>
+      )}
+
+      {state === 'ready' && inUse && (
+        <div className="learn-next">
+          <span className="small">
+            Built from <span className="num">{inUse.photo_ids.length}</span> photos, {ago(inUse.finished_at ?? inUse.created_at)}. Choose <strong>{person.is_self ? 'Your' : 'The'} virtual model on this PC</strong> as the engine on any shot to use it.
+          </span>
+          <div className="btn-row">
+            <Button size="small" variant="quiet" busy={busy === 'learn'} disabled={blocked || !plan?.canStart} onClick={startOver}>Rebuild with {person.is_self ? 'my' : 'their'} current photos</Button>
+          </div>
+        </div>
+      )}
+
+      {(state === 'none' || (plan && !plan.canStart && state !== 'building')) && plan && (
+        <>
+          <ul className="checklist">
+            <li><span aria-hidden="true">{plan.photos >= plan.recommended ? '✓' : plan.photos >= plan.minimum ? '•' : '✕'}</span><span><strong className="num">{plan.photos}</strong> approved photos (at least {plan.minimum}; {plan.recommended}–30 is best)</span></li>
+            <li><span aria-hidden="true">{plan.closeUps >= 4 ? '✓' : '•'}</span><span><strong className="num">{plan.closeUps}</strong> head-and-shoulders</span></li>
+            <li><span aria-hidden="true">{plan.body >= 4 ? '✓' : '•'}</span><span><strong className="num">{plan.body}</strong> waist-up or full-body (for {person.is_self ? 'your' : 'their'} build)</span></li>
+          </ul>
+          {tagging && (
+            <p className="small" aria-live="polite">
+              <span className="spinner-dot" aria-hidden="true" /> Sorting {plan.tagging.waiting === 1 ? 'a photo' : <><span className="num">{plan.tagging.waiting}</span> photos</>} into head-and-shoulders, waist-up and full-body automatically…
+            </p>
+          )}
+          {plan.tips.map((t) => <p key={t} className="xs muted">{t}</p>)}
         </>
       )}
-      {otherRunning && !running && <p className="xs muted">Learning {otherRunning.person_name}'s model first: one at a time.</p>}
+
+      {state === 'none' && (
+        <div className="btn-row">
+          <Button variant="primary" busy={busy === 'learn'} disabled={blocked || !plan?.canStart} onClick={startOver}>Build my virtual model (free, a few hours)</Button>
+          <Link to={`/library?person=${person.id}`} className="small">Add photos</Link>
+        </div>
+      )}
+      {otherRunning && !running && <p className="xs muted">Building {otherRunning.person_name}'s virtual model first: one at a time.</p>}
       {error && <ErrorText>{error}</ErrorText>}
 
-      {models.length > 0 && (
-        <>
-          <div className="section-label">Personal models</div>
-          <div style={{ display: 'grid', gap: 10 }}>
-            {models.map((m) => (
-              <ModelRow key={m.id} m={m} busy={busy} act={act} downloaded={downloaded} />
-            ))}
+      {earlier.length > 0 && (
+        <details className="learn-earlier">
+          <summary className="small">Earlier versions ({earlier.length})</summary>
+          <div style={{ display: 'grid', gap: 10, marginTop: 8 }}>
+            {earlier.map((m) => <EarlierVersion key={m.id} m={m} busy={busy} act={act} />)}
           </div>
-        </>
+        </details>
       )}
     </section>
   );
@@ -312,7 +337,7 @@ function Progress({ model, onStop, busy }: { model: PersonalModel; onStop: () =>
         <>
           <pre className="log-tail">{model.log_tail.split('\n').slice(-15).join('\n')}</pre>
           <div className="btn-row">
-            <CopyButton label="Copy the details" text={() => debugText('Learning a personal model', [model.stage, model.detail, model.error_message && `Last time: ${model.error_message}`], model.log_tail)} />
+            <CopyButton label="Copy the details" text={() => debugText('Building a virtual model', [model.stage, model.detail, model.error_message && `Last time: ${model.error_message}`], model.log_tail)} />
           </div>
         </>
       )}
@@ -393,50 +418,18 @@ function LearningDownload({ files }: { files: LocalAiStatus['learnFiles'] }) {
   );
 }
 
-function ModelRow({ m, busy, act, downloaded }: { m: PersonalModel; busy: string | null; act: (k: string, fn: () => Promise<unknown>) => Promise<void>; downloaded: boolean }) {
+function EarlierVersion({ m, busy, act }: { m: PersonalModel; busy: string | null; act: (k: string, fn: () => Promise<unknown>) => Promise<void> }) {
   const [confirm, setConfirm] = useState(false);
-  const attempt = m.status === 'failed' || m.status === 'cancelled';
   return (
-    <div className="inline-confirm">
-      <div className="btn-row" style={{ justifyContent: 'space-between' }}>
-        <span className="small">
-          Learned from <span className="num">{m.photo_ids.length}</span> photos · {ago(m.finished_at ?? m.created_at)}
-        </span>
-        {m.in_use ? <Status kind="approved">In use</Status> : <Status kind={m.status === 'ready' ? 'done' : m.status === 'interrupted' ? 'unknown' : m.status}>{{ ready: 'Ready', failed: 'Failed', interrupted: 'Paused', cancelled: 'Stopped' }[m.status as string] ?? m.status}</Status>}
-      </div>
-      {m.status === 'interrupted' && <span className="xs muted">{m.stage}</span>}
-      {m.status === 'failed' && m.error_message && (
-        <>
-          <pre className="log-tail">{m.error_message}</pre>
-          <div className="btn-row">
-            <CopyButton label="Copy the error" text={() => debugText('Learning a personal model failed', [m.error_message], m.log_tail)} />
-          </div>
-        </>
-      )}
-      <div className="btn-row">
-        {m.status === 'ready' && !m.in_use && <Button size="small" busy={busy === `use-${m.id}`} onClick={() => act(`use-${m.id}`, () => post(`/api/models/${m.id}/use`))}>Use this one</Button>}
-        {(m.status === 'interrupted' || m.status === 'failed') && (
-          <Button size="small" busy={busy === `resume-${m.id}`} disabled={!downloaded} title={downloaded ? undefined : 'Download first (step 1 above)'} onClick={() => act(`resume-${m.id}`, () => post(`/api/models/${m.id}/resume`))}>
-            Continue learning
-          </Button>
-        )}
-        {attempt ? (
-          // A failed or stopped attempt: nothing learned to lose, so it just goes from the list.
-          <Button size="small" variant="quiet" busy={busy === `del-${m.id}`} onClick={() => act(`del-${m.id}`, () => del(`/api/models/${m.id}`))}>Remove from list</Button>
-        ) : (
-          <Button size="small" variant="quiet" onClick={() => setConfirm(true)}>Delete</Button>
-        )}
-      </div>
+    <div className="btn-row" style={{ justifyContent: 'space-between' }}>
+      <span className="small">Built from <span className="num">{m.photo_ids.length}</span> photos · {ago(m.finished_at ?? m.created_at)}</span>
+      <span className="btn-row">
+        <Button size="small" busy={busy === `use-${m.id}`} onClick={() => act(`use-${m.id}`, () => post(`/api/models/${m.id}/use`))}>Use this one</Button>
+        <Button size="small" variant="quiet" onClick={() => setConfirm(true)}>Delete</Button>
+      </span>
       {confirm && (
-        <Confirm
-          title={m.status === 'interrupted' ? 'Remove this paused attempt?' : 'Delete this personal model?'}
-          confirmLabel={m.status === 'interrupted' ? 'Remove' : 'Delete'}
-          danger
-          onClose={() => setConfirm(false)}
-          onConfirm={() => act(`del-${m.id}`, () => del(`/api/models/${m.id}`))}
-        >
-          Only this entry goes{m.status === 'interrupted' ? ', with its progress so far' : ''}. Your photos, the download for learning, other models and images already
-          made are all kept.
+        <Confirm title="Delete this earlier version?" confirmLabel="Delete" danger onClose={() => setConfirm(false)} onConfirm={() => act(`del-${m.id}`, () => del(`/api/models/${m.id}`))}>
+          Only this version goes. Your photos, the virtual model in use and images already made are all kept.
         </Confirm>
       )}
     </div>

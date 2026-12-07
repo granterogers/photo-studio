@@ -21,17 +21,17 @@ const caps: EngineCapabilities = {
 
 export const localEngine: ImageEngine = {
   id: 'local',
-  label: 'Personal model on this PC (free)',
+  label: 'Your virtual model on this PC (free)',
   provider: 'local',
   usesPersonalModel: true,
   // The first image after starting loads the model onto the graphics card, which takes a few minutes.
   timeoutMs: 20 * 60_000,
   defaults: { model_id: 'z-image-turbo', draft_model_id: null, default_aspect: 'portrait', default_quality: 'standard', pricing: {}, max_concurrency: 1 },
-  models: () => [{ id: 'z-image-turbo', label: 'Z-Image Turbo with your personal model', role: 'default' }],
+  models: () => [{ id: 'z-image-turbo', label: 'Z-Image Turbo with your virtual model', role: 'default' }],
   capabilities: () => caps,
   validate(req) {
     const errors = [];
-    if (req.mode === 'edit_photo') errors.push({ code: 'MODE_UNSUPPORTED', message: 'The personal model makes new scenes only. Choose another engine to edit a photo.' });
+    if (req.mode === 'edit_photo') errors.push({ code: 'MODE_UNSUPPORTED', message: 'The virtual model makes new scenes only. Choose another engine to edit a photo.' });
     // A missing personal model is reported by the request builder, with the person's name.
     return errors;
   },

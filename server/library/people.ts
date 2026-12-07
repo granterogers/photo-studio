@@ -50,7 +50,7 @@ export function waitingFor(
   }
   if (local?.worker_activity === 'describe') return 'Waiting while it finishes describing someone from their photos.';
   if (local?.worker_activity === 'tag') return 'Waiting a moment while it tags your photos.';
-  if (local?.worker_activity === 'train') return 'Waiting for the other personal model to finish learning.';
+  if (local?.worker_activity === 'train') return 'Waiting for the other virtual model to finish building.';
   if ((m.attempts ?? 0) > 0 && m.stage) return m.stage;
   return 'Starting…';
 }
@@ -192,7 +192,7 @@ export async function startTraining(personId: string, opts: { steps?: number } =
       [personId, BASE_MODEL, person.trigger_word, photos.map((p) => p.id), steps],
     ).then(publicModel);
   } catch (e: any) {
-    if (String(e?.message).includes('person_models_one_active')) throw conflict('ALREADY_LEARNING', 'A personal model is already learning. Wait for it to finish, or stop it.');
+    if (String(e?.message).includes('person_models_one_active')) throw conflict('ALREADY_LEARNING', 'A virtual model is already being built. Wait for it to finish, or stop it.');
     throw fromDbError(e) ?? e;
   }
 }
@@ -221,7 +221,7 @@ export async function resumeTraining(modelId: string) {
     if (!r) throw conflict('NOT_INTERRUPTED', 'Only a stopped or failed model can continue.');
     return publicModel(r);
   } catch (e: any) {
-    if (String(e?.message).includes('person_models_one_active')) throw conflict('ALREADY_LEARNING', 'A personal model is already learning. Wait for it to finish, or stop it.');
+    if (String(e?.message).includes('person_models_one_active')) throw conflict('ALREADY_LEARNING', 'A virtual model is already being built. Wait for it to finish, or stop it.');
     throw e;
   }
 }

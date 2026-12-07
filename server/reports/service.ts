@@ -22,7 +22,7 @@ const MAX_ATTEMPTS = 8;
 
 export type ReportKind = 'learning' | 'setup' | 'download' | 'tagging' | 'image' | 'server' | 'update';
 const KIND_LABEL: Record<ReportKind, string> = {
-  learning: 'Learning a personal model',
+  learning: 'Building a virtual model',
   setup: 'Setting up the free image AI',
   download: 'Download for learning',
   tagging: 'Tagging photos automatically',
