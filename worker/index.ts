@@ -9,6 +9,7 @@ import { claimJob, processJob, recoverInterrupted } from '../server/generation/r
 import { loggerOptions } from '../server/lib/log';
 import { cleanupStaleUploads } from '../server/library/service';
 import { localTick, recoverLocal, stopLocal } from '../server/localai/worker';
+import { uploadPending } from '../server/reports/service';
 import { blobs } from '../server/storage';
 
 /**
@@ -37,6 +38,7 @@ await keepAll()
 let stopping = false;
 const running = new Set<Promise<void>>();
 let lastHousekeeping = 0;
+let lastReports = 0;
 
 async function loop() {
   while (!stopping) {
@@ -47,7 +49,14 @@ async function loop() {
         await cleanupStaleUploads();
         if (purged) log.info({ purged }, 'trash purged');
       }
-      // Setup, learning and describing for the free on-this-PC image AI (one at a time).
+      // Error reports go to GitHub (when a token is saved), at most once a minute.
+      if (Date.now() - lastReports > 60_000) {
+        lastReports = Date.now();
+        void uploadPending()
+          .then((n) => n && log.info({ reports: n }, 'error reports uploaded'))
+          .catch((e) => log.warn({ err: String(e?.message ?? e) }, 'uploading error reports failed'));
+      }
+      // Setup, learning and tagging for the free on-this-PC image AI (one at a time).
       await localTick(log);
       const job = running.size < 12 ? await claimJob() : null;
       if (job) {

@@ -14,6 +14,7 @@ const TABS = [
   { id: 'engines', label: 'Engines' },
   { id: 'local', label: 'Free on this PC' },
   { id: 'keys', label: 'API keys' },
+  { id: 'reports', label: 'Error reports' },
   { id: 'likeness', label: 'Likeness instruction' },
   { id: 'spending', label: 'Spending' },
   { id: 'storage', label: 'Storage & backup' },
@@ -67,6 +68,7 @@ function SettingsContent({ tab }: { tab: string }) {
           {tab === 'engines' && <Engines />}
           {tab === 'local' && <LocalAiSettings />}
           {tab === 'keys' && <Keys />}
+          {tab === 'reports' && <ErrorReports />}
           {tab === 'likeness' && <Likeness />}
           {tab === 'spending' && <Spending />}
           {tab === 'storage' && <Storage />}
@@ -315,6 +317,109 @@ function KeyRow({ k }: { k: KeyStatus }) {
         </Confirm>
       )}
     </div>
+  );
+}
+
+// ----------------------------------------------------------------------------------- error reports
+interface ReportStatus {
+  repo: string;
+  branch: string;
+  token: { last4: string; updatedAt: string } | null;
+  paused: boolean;
+  reports: { id: string; kind: string; title: string; created_at: string; uploaded_at: string | null; upload_error: string | null; url: string | null }[];
+}
+
+/** Every error is written up and, with a GitHub token, uploaded to the repository to be analysed. */
+function ErrorReports() {
+  const inv = useInvalidate();
+  const q = useQuery({ queryKey: ['error-reports'], queryFn: () => get<ReportStatus>('/api/error-reports'), refetchInterval: 15_000 });
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<string | null>(null);
+  const s = q.data;
+  const run = async (what: string, fn: () => Promise<unknown>) => {
+    setBusy(what);
+    setError(null);
+    setResult(null);
+    try {
+      await fn();
+      await inv(['error-reports']);
+    } catch (e) {
+      setError(errMsg(e));
+    }
+    setBusy(null);
+  };
+  return (
+    <section className="card" aria-labelledby="reports-title">
+      <div className="card-head">
+        <h3 id="reports-title">Error reports</h3>
+        {s && (s.token ? s.paused ? <Status kind="missing">Paused</Status> : <Status kind="approved">On</Status> : <Status kind="missing">Not set up</Status>)}
+      </div>
+      <p className="small muted">
+        When something goes wrong (learning, setup, making an image…), Photo Studio writes it up with the last lines of its log and uploads it to the{' '}
+        <strong>{s?.branch ?? 'error-reports'}</strong> branch of <strong>{s?.repo ?? 'the repository'}</strong>, where it's analysed automatically. Keys and your
+        Windows user name are taken out first. No photos or images are ever sent.
+      </p>
+      <div className="key-row">
+        <div style={{ display: 'grid', gap: 4 }}>
+          <label htmlFor="github-token" style={{ fontWeight: 500 }}>GitHub token</label>
+          <span className="small">{s?.token ? <Status kind="approved">Saved · ends {s.token.last4}</Status> : <span className="muted">Not set</span>}</span>
+        </div>
+        <div style={{ display: 'grid', gap: 8 }}>
+          <div className="btn-row" style={{ flexWrap: 'nowrap' }}>
+            <input
+              id="github-token"
+              className="input"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={s?.token ? 'Paste a new token to replace it' : 'Paste a token starting github_pat_'}
+              value={value}
+              onChange={(e) => { setValue(e.target.value); setError(null); }}
+            />
+            <Button variant="primary" disabled={!value.trim()} busy={busy === 'save'} onClick={() => run('save', async () => {
+              await put('/api/error-reports/token', { token: value.trim() });
+              setValue('');
+              setResult('Saved. New errors are uploaded within a minute.');
+            })}>Save</Button>
+          </div>
+          <div className="btn-row">
+            {s?.token && <Button size="small" busy={busy === 'test'} onClick={() => run('test', async () => setResult((await post<{ message: string }>('/api/error-reports/test')).message))}>Test token</Button>}
+            {s?.token && (
+              <Toggle checked={!s.paused} label="Upload error reports" onChange={(v) => run('pause', () => patch('/api/error-reports', { paused: !v }))} />
+            )}
+            {s?.token && <Button size="small" variant="quiet" className="danger" busy={busy === 'remove'} onClick={() => run('remove', () => del('/api/error-reports/token'))}>Remove token</Button>}
+          </div>
+          {result && <span className="small" role="status"><Status kind="approved">{result}</Status></span>}
+          {error && <ErrorText>{error}</ErrorText>}
+          <span className="xs muted">
+            Make one on GitHub: Settings → Developer settings → Fine-grained tokens → Generate new token. Repository access: only {s?.repo ?? 'this repository'}.
+            Permissions: Contents, Read and write. Nothing else.
+          </span>
+        </div>
+      </div>
+      <h4 className="label" style={{ marginTop: 16 }}>Latest reports</h4>
+      {!s?.reports.length ? (
+        <p className="small muted">None yet.</p>
+      ) : (
+        <ul className="report-list">
+          {s.reports.map((r) => (
+            <li key={r.id}>
+              <span>{r.title}</span>
+              <span className="xs muted">{ago(r.created_at)}</span>
+              {r.uploaded_at && r.url ? (
+                <a className="small" href={r.url} target="_blank" rel="noreferrer">Uploaded</a>
+              ) : r.upload_error ? (
+                <span className="xs" style={{ color: 'var(--rejected)' }}>{r.upload_error}</span>
+              ) : (
+                <span className="xs muted">{s.token ? (s.paused ? 'Paused' : 'Waiting to upload') : 'Kept here (no token)'}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

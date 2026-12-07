@@ -6,6 +6,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Errors are reported automatically, so they get fixed without copying and pasting.** Whenever
+  something fails (learning, setup, a download, tagging, making an image, an update, the server), Photo
+  Studio writes a short report with the last lines of the log. Keys and your Windows user name are taken
+  out; no photos or images are ever sent. With a GitHub token saved in **Settings → Error reports**, each
+  report is uploaded to the `error-reports` branch of the project's repository, where it's picked up and
+  analysed. The same error is sent once every 6 hours at most, and never more than 25 a day. You can pause
+  it or remove the token any time, and see each report and whether it went.
 - **Say what's wrong with a photo, and it isn't made again.** Open any photo (or zoom in) and press
   **What's wrong?** Pick quick reasons ("Doesn't look like me", "Too young", "Skin too smooth", "Hands",
   "Looks fake or AI"…) and, if you like, write a note ("my beard is greyer than that"). **Save and
@@ -37,6 +44,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
   other models stay.
 
 ### Changed
+- **Old failed learning attempts clear themselves.** Pressing **Learn** again, or a model finishing,
+  removes the earlier failed and stopped entries from **Personal models**. The latest failure stays until
+  then so **Continue learning** can pick up from where it stopped. Each failure was already sent as an
+  error report.
 - **Your photos are the likeness, nothing else.** Photo Studio no longer writes a description of you
   ("man, late 40s, short beard…") into prompts, and the face-and-body profile, with **Write it from the
   photos**, is gone from the People page. Images are made from your approved photos (or your personal

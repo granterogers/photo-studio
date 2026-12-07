@@ -2,6 +2,7 @@
 // people, one thing at a time (there is one graphics card). Cancelling is a database flag the worker
 // notices within a couple of seconds.
 import { db, many, maybe, one } from '../db/pool';
+import { reportError } from '../reports/service';
 import { scrub } from '../lib/log';
 import { blobs } from '../storage';
 import { localRuntime, type Progress } from './runtime';
@@ -201,6 +202,7 @@ async function install(signal: AbortSignal, log?: Log) {
       await db().query(`update studio.local_ai set status = 'cancelled', stage = 'Stopped. Start again to carry on from where it got to.', updated_at = now() where id`);
     } else {
       log?.error({ err: scrub(String(e?.message)) }, 'local image AI setup failed');
+      void reportError({ kind: 'setup', message: String(e?.message ?? e), log: w.tail() });
       await db().query(`update studio.local_ai set status = 'failed', error_message = $1, updated_at = now() where id`, [scrub(String(e?.message ?? e)).slice(0, 500)]);
     }
   }
@@ -248,6 +250,7 @@ async function download(signal: AbortSignal, log?: Log) {
     }
     const message = scrub(String(e?.message ?? e)).slice(0, 500);
     log?.warn({ err: message }, 'the download for learning failed');
+    void reportError({ kind: 'download', message });
     await db().query(`update studio.local_ai set learn_files_status = 'failed', learn_files_error = $1, updated_at = now() where id`, [message]);
   }
 }
@@ -285,6 +288,7 @@ async function tagPhotos(ids: string[], signal: AbortSignal, log?: Log) {
     }
     const message = scrub(String(e?.message ?? e)).slice(0, 300);
     log?.warn({ err: message }, 'tagging photos failed');
+    void reportError({ kind: 'tagging', message });
     await db().query(`update studio.local_ai set tag_status = 'failed', tag_error = $1, tag_failed_at = now() where id`, [message]);
   }
 }
@@ -347,6 +351,8 @@ async function train(model: any, signal: AbortSignal, log?: Log) {
        where id = $1 and status = 'training'`,
       [model.id, file, !hasInUse],
     );
+    // Earlier failed or stopped attempts are done with once one finishes (each failure was reported).
+    await db().query(`delete from studio.person_models where person_id = $1 and id <> $2 and status in ('failed','cancelled')`, [model.person_id, model.id]);
     const person = await one(db(), 'select name from studio.people where id = $1', [model.person_id]);
     await db().query(`insert into studio.notifications (kind, message, data) values ('model', $1, $2)`, [
       `Photo Studio has learned ${person.name === 'Me' ? 'your' : `${person.name}'s`} face and body. Choose "Personal model on this PC" as the engine to use it.`,
@@ -361,6 +367,12 @@ async function train(model: any, signal: AbortSignal, log?: Log) {
       return;
     }
     const message = scrub(String(e?.message ?? e)).slice(0, 300);
+    void reportError({
+      kind: 'learning',
+      message: String(e?.message ?? e),
+      log: w.tail(),
+      context: { model: model.id, photos: model.photo_ids?.length, steps: model.steps, attempt: (model.attempts ?? 0) + 1 },
+    });
     // Most failures are passing (the card was busy, a download dropped): try again by itself, from the last save.
     const permanent = /None of the photos chosen|needs a download first/.test(message);
     if (!permanent && (model.attempts ?? 0) < MAX_AUTO_RETRIES) {

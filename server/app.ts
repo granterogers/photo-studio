@@ -7,6 +7,7 @@ import { config } from './config';
 import { db } from './db/pool';
 import { AppError } from './lib/errors';
 import { loggerOptions, scrub } from './lib/log';
+import { reportError } from './reports/service';
 import { apiRoutes, downloadRoutes } from './routes/api';
 import { blobs } from './storage';
 import { LocalBlobStore } from './storage/local';
@@ -68,6 +69,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
       return reply.code(400).send({ code: 'BAD_REQUEST', message: 'The request was not understood.' });
     if (err.code === '22P02') return reply.code(404).send({ code: 'NOT_FOUND', message: 'That item no longer exists.' });
     req.log.error({ err: { message: scrub(String(err.message)), code: err.code } }, 'unhandled error');
+    void reportError({ kind: 'server', message: `${err.code ? `${err.code}: ` : ''}${String(err.message)}`, log: String(err.stack ?? ''), context: { request: `${req.method} ${req.routeOptions?.url ?? ''}` } });
     return reply.code(500).send({ code: 'INTERNAL', message: 'Something went wrong on the server. Try again; if it keeps happening, check the logs.' });
   });
 

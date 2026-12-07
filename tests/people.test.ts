@@ -370,6 +370,13 @@ describe('free image AI on this PC (simulated)', () => {
     expect(failed.status).toBe('failed');
     expect(failed.attempts).toBe(3);
     expect(failed.error_message).toMatch(/Simulated training failure/);
+    expect((await db().query(`select kind from studio.error_reports`)).rows.map((r) => r.kind)).toContain('learning');
+    // Learning afresh clears the failed and stopped attempts from the list; finished models stay.
+    fakeControl.failTrain = false;
+    const m4 = (await api('POST', `/api/people/${SELF_PERSON_ID}/learn`)).json.model;
+    const left = (await db().query('select id from studio.person_models order by created_at')).rows.map((r) => r.id);
+    expect(left).toEqual([m2.id, m4.id]);
+    await drainLocal();
     expect((await api('DELETE', `/api/models/${m2.id}`)).status).toBe(200);
   });
 });

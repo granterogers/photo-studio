@@ -181,6 +181,9 @@ export async function startTraining(personId: string, opts: { steps?: number } =
   if (photos.length < MIN_TRAINING_PHOTOS)
     throw badRequest('TOO_FEW_PHOTOS', `Approve at least ${MIN_TRAINING_PHOTOS} real photos of ${person.name} first (${photos.length} so far). ${RECOMMENDED_TRAINING_PHOTOS}–30 is better.`);
   const steps = Math.round(Math.min(6000, Math.max(500, Number(opts.steps) || DEFAULT_STEPS)));
+  // Starting afresh replaces earlier failed or stopped attempts: they can't be continued any more, and
+  // each failure has already been reported (Settings → Error reports).
+  await db().query(`delete from studio.person_models where person_id = $1 and status in ('failed','cancelled')`, [personId]);
   try {
     return await one(
       db(),

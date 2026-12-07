@@ -285,6 +285,7 @@ function download() {
     } catch (e) {
       st.status = 'failed';
       st.error = `Couldn't download ${r.tag}: ${(e as Error).message}. Photo Studio tries again within the hour.`;
+      void import('./reports/service').then((m) => m.reportError({ kind: 'update', message: st.error ?? String(e), context: { version: r.tag } })).catch(() => {});
       console.warn(`update download failed: ${(e as Error).message}`);
     }
   })().finally(() => (downloading = null));
