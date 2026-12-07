@@ -8,6 +8,7 @@ import { reloadWhenUpdated } from '../lib/updates';
 import { useBootstrap, useGalleries, useInvalidate, usePeople, useUpdates } from '../lib/queries';
 import { FinishedPage } from './Finished';
 import { GalleryPage } from './Gallery';
+import { HomePage } from './Home';
 import { LibraryPage } from './Library';
 import { Loupe } from './Loupe';
 import { NewGalleryDialog } from './NewGallery';
@@ -22,7 +23,7 @@ export function App() {
   const boot = useBootstrap();
   // Settings opens as a pop-up over the page you were on; that page stays (blurred) behind it.
   const isSettings = loc.pathname === '/settings' || loc.pathname.startsWith('/settings/');
-  const behind = useRef('/library');
+  const behind = useRef('/home');
   if (!isSettings) behind.current = loc.pathname + loc.search;
   const closeSettings = useCallback(() => nav(behind.current), [nav]);
   const online = useOnline();
@@ -47,7 +48,8 @@ export function App() {
             </div>
           )}
           <Routes location={isSettings ? behind.current : loc}>
-            <Route path="/" element={<Navigate to="/library" replace />} />
+            <Route path="/" element={<Navigate to="/home" replace />} />
+            <Route path="/home" element={<HomePage />} />
             <Route path="/library" element={<LibraryPage onNewGallery={() => setNewGallery(true)} />} />
             <Route path="/library/:photoId" element={<LibraryPage onNewGallery={() => setNewGallery(true)} />} />
             <Route path="/galleries/:id" element={<GalleryPage onNewGallery={() => setNewGallery(true)} />} />
@@ -58,7 +60,7 @@ export function App() {
             <Route path="/finished" element={<FinishedPage />} />
             <Route path="/finished/:finishedId" element={<FinishedPage />} />
             <Route path="/review/:candidateId" element={<><LibraryOrBlank /><Loupe /></>} />
-            <Route path="*" element={<Navigate to="/library" replace />} />
+            <Route path="*" element={<Navigate to="/home" replace />} />
           </Routes>
         </main>
       </div>
@@ -86,7 +88,7 @@ function Header({ onMenu, railOpen }: { onMenu: () => void; railOpen: boolean })
       <button className="btn quiet icon-btn menu-btn" aria-label={railOpen ? 'Close menu' : 'Open menu'} aria-expanded={railOpen} onClick={onMenu}>
         <Icon name="menu" />
       </button>
-      <Link to="/library" className="brand">
+      <Link to="/home" className="brand">
         Photo Studio <span className="version">v{APP_VERSION}</span>
       </Link>
       <UpdateButton />
@@ -251,6 +253,9 @@ function Rail({ open, onNewGallery }: { open: boolean; onNewGallery: () => void 
         <Button variant="primary" icon="plus" className="rail-new" onClick={onNewGallery}>New gallery</Button>
       </div>
       <div className="rail-section">
+        <NavLink to="/home" className="rail-link" end>
+          <span className="rail-label"><Icon name="home" size={16} /> Home</span>
+        </NavLink>
         <NavLink to={toCheck > 0 ? '/library?check=1' : '/library'} className="rail-link" end>
           <span className="rail-label"><Icon name="image" size={16} /> My photos</span>
           {toCheck > 0 ? <Badge n={toCheck} kind="todo" label={`${toCheck} to check`} /> : <Badge n={b?.photos.approved ?? 0} label={`${b?.photos.approved ?? 0} approved`} />}

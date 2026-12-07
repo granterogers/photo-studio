@@ -380,3 +380,16 @@ describe('free image AI on this PC (simulated)', () => {
     expect((await api('DELETE', `/api/models/${m2.id}`)).status).toBe(200);
   });
 });
+
+describe('home overview', () => {
+  it('lists every engine with its state and every personal model with its images', async () => {
+    const o = await api('GET', '/api/overview');
+    expect(o.status).toBe(200);
+    const byId = Object.fromEntries(o.json.engines.map((e: any) => [e.id, e]));
+    expect(byId.openai).toMatchObject({ state: 'needs_key', made: 0, free: false });
+    expect(byId.stub).toMatchObject({ state: 'ready', per_image_usd: 0.01 });
+    expect(byId.local.state).toBe('needs_setup');
+    expect(o.json.models).toEqual([]);
+    expect(JSON.stringify(o.json)).not.toContain('lora_file');
+  });
+});

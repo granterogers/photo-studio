@@ -4,6 +4,7 @@ Every screen and its key states, as it looks on a laptop (1440 pixels wide). Cli
 
 Every person shown is an illustrated placeholder, never a real photo.
 
+- [Home](#home)
 - [Getting started](#getting-started)
 - [My photos](#my-photos)
 - [My likeness and the free image AI](#my-likeness-and-the-free-image-ai)
@@ -12,6 +13,14 @@ Every person shown is an illustrated placeholder, never a real photo.
 - [Looking closely](#looking-closely)
 - [All images](#all-images)
 - [Spending and settings](#spending-and-settings)
+
+## Home
+
+Photo Studio opens here: every personal model and every image engine, what each needs, what it has made and what it cost.
+
+| | |
+| --- | --- |
+| <a href="screenshots/02-home-1440.png"><img src="screenshots/02-home-1440.png" alt="Home"></a><br><b>Home</b><br>Each model at a glance, with its latest images. | <a href="screenshots/02-home-390.png"><img src="screenshots/02-home-390.png" alt="Home on a phone" width="200"></a><br><b>On a narrow window</b><br>The cards stack. |
 
 ## Getting started
 

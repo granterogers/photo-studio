@@ -11,7 +11,7 @@ test('set up the free AI, learn a face and body, and make a free image with it',
 
   await page.goto('/settings/local');
   await page.getByRole('button', { name: 'Set it up (free)' }).click();
-  await expect(page.getByText('Ready', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('dialog', { name: 'Settings' }).getByText('Ready', { exact: true })).toBeVisible({ timeout: 30_000 });
 
   await page.goto(`/people/${ME}`);
   // No written description of the person: their photos are enough.
@@ -33,4 +33,18 @@ test('set up the free AI, learn a face and body, and make a free image with it',
   expect(shot.candidates.length).toBe(1);
   expect(Number(shot.candidates[0].cost_usd ?? 0)).toBe(0);
   expect(Number((await api('GET', '/api/bootstrap')).monthSpend)).toBe(0);
+
+  // Home shows the personal model and each engine at a glance.
+  await page.getByRole('link', { name: 'Home' }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  const model = page.getByRole('article', { name: 'Personal model of you' });
+  await expect(model.getByText('In use')).toBeVisible();
+  await expect(model.locator('.home-thumbs img')).toHaveCount(1);
+  const local = page.getByRole('article', { name: 'Personal model on this PC (free)' });
+  await expect(local.getByText('Ready', { exact: true })).toBeVisible();
+  await expect(local.getByText('Free', { exact: true }).first()).toBeVisible();
+  // Engines switched off are folded away under one line.
+  await expect(page.getByRole('article', { name: /OpenAI/ })).toBeHidden();
+  await page.getByText(/^Switched off \(\d+\)$/).click();
+  await expect(page.getByRole('article', { name: /OpenAI/ }).getByText('Switched off')).toBeVisible();
 });

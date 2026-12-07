@@ -353,3 +353,12 @@ earlier decision was reversed, the entry says so.
     because **Continue learning** resumes it from its last checkpoint. Once you press **Learn** (a fresh
     start) or another model finishes, it can no longer be useful, so failed and cancelled entries for that
     person are deleted. Their errors are kept in the error reports (item 66), not in the list.
+68. **Photo Studio opens on Home: every personal model and image engine at a glance.** Asked for by the
+    owner. One `GET /api/overview` builds it: per engine its state (`ready`, `needs_key`, `needs_setup`,
+    `needs_model` for the free engine without a learned model, `off`), price for a standard portrait from
+    the engine's own `estimateCost`, counts and approval rate from `candidates`, this month's spend from
+    `spend_ledger`, and its last 4 images; per personal model (not stopped ones) its progress, the images
+    made with it (matched by the job snapshot's `personalModel.id`) and its last 4. Personal models come
+    first, as they are what the owner is working towards. The default engine is first, then ready
+    engines; switched-off engines are folded under one line. With no approved photos yet, Home first
+    points to My photos, so the first-run guidance is still one click away.

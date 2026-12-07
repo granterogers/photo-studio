@@ -6,6 +6,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **A home screen with every model at a glance.** Photo Studio now opens on **Home**. Each personal model
+  shows whether it's learning (with progress), ready, in use or failed, how many images it made and the
+  latest ones. Each image engine shows whether it's ready (or what it needs: a key, setup, switching on),
+  its model and price per image, how many images it made, how many you approved, what it cost this month
+  and its latest images. Engines that are switched off are folded away.
 - **Errors are reported automatically, so they get fixed without copying and pasting.** Whenever
   something fails (learning, setup, a download, tagging, making an image, an update, the server), Photo
   Studio writes a short report with the last lines of the log. Keys and your Windows user name are taken
