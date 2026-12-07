@@ -13,11 +13,10 @@ test('set up the free AI, learn a face and body, and make a free image with it',
   await page.getByRole('button', { name: 'Set it up (free)' }).click();
   await expect(page.getByRole('dialog', { name: 'Settings' }).getByText('Ready', { exact: true })).toBeVisible({ timeout: 30_000 });
 
-  await page.goto(`/people/${ME}`);
-  // No written description of the person: their photos are enough.
+  // The virtual model is built in Settings → Virtual model, right below the setup. No written description.
   await expect(page.getByRole('heading', { name: 'Face and body profile' })).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'My virtual model', level: 1 })).toBeVisible();
   await page.getByRole('button', { name: /^Build my virtual model/ }).click();
+  await expect(page.getByRole('banner').getByText(/Building virtual model/)).toBeVisible();
   const card = page.getByRole('region', { name: 'Virtual model' });
   await expect(card.getByText('Ready', { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(card.getByRole('button', { name: /^Rebuild/ })).toBeVisible();
@@ -36,15 +35,17 @@ test('set up the free AI, learn a face and body, and make a free image with it',
   expect(Number(shot.candidates[0].cost_usd ?? 0)).toBe(0);
   expect(Number((await api('GET', '/api/bootstrap')).monthSpend)).toBe(0);
 
-  // Home shows my photos, my likeness and my galleries at a glance (no engines).
-  await page.getByRole('link', { name: 'Home' }).click();
-  await expect(page).toHaveURL(/\/home$/);
-  await expect(page.getByRole('region', { name: 'My virtual model' }).getByText('Ready', { exact: true })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'My photos' }).locator('.home-strip img')).toHaveCount(6);
-  await expect(page.getByRole('link', { name: 'Free images' })).toBeVisible();
+  // The main screen: reference photos on the left, galleries on the right. No engines, no menu links.
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Reference photos', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Galleries', level: 1 })).toBeVisible();
   await expect(page.getByText(/OpenAI|Image engines/)).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'My photos' })).toHaveCount(0);
   await page.getByRole('link', { name: 'Free images' }).click();
   await expect(page).toHaveURL(/\/galleries\//);
+  // The old address of the virtual model page opens it in Settings.
+  await page.goto(`/people/${ME}`);
+  await expect(page).toHaveURL(/\/settings\/local$/);
 });
 
 test('a build that did not finish shows one clear choice: resume or start over', async ({ page }) => {
@@ -65,7 +66,7 @@ test('a build that did not finish shows one clear choice: resume or start over',
       [step, ago, ME],
     );
   }
-  await page.goto(`/people/${ME}`);
+  await page.goto('/settings/local');
   const card = page.getByRole('region', { name: 'Virtual model' });
   await expect(card.getByText("Didn't finish")).toBeVisible();
   await expect(card.getByText(/The last build stopped at 40%/)).toBeVisible();
@@ -73,5 +74,30 @@ test('a build that did not finish shows one clear choice: resume or start over',
   await expect(card.getByRole('button', { name: 'Resume' })).toBeEnabled();
   await card.getByRole('button', { name: 'Start over' }).click();
   await expect(card.getByText('Ready', { exact: true })).toBeVisible({ timeout: 60_000 });
+  expect((await api('GET', '/api/people')).people[0].models.map((m: any) => m.status)).toEqual(['ready']);
+});
+
+test('remove the free AI from this PC to get the space back; the virtual model is kept unless asked', async ({ page }) => {
+  test.setTimeout(120_000);
+  await resetData();
+  await seedPhotos(10, { approve: 10, active: 4 });
+  await api('POST', '/api/local-ai/install');
+  await until(async () => (await api('GET', '/api/local-ai')).status === 'ready');
+  await api('POST', '/api/local-ai/learning-files');
+  await until(async () => (await api('GET', '/api/local-ai')).learnFiles.ready);
+  await api('POST', `/api/people/${ME}/learn`);
+  await until(async () => (await api('GET', '/api/people')).people[0].models.some((m: any) => m.in_use), 60_000);
+
+  await page.goto('/settings/local');
+  const remove = page.getByRole('region', { name: 'Remove it from this PC' });
+  await expect(remove.getByText(/^Using /)).toBeVisible();
+  await remove.getByRole('button', { name: 'Remove from this PC' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Remove the free image AI from this PC?' });
+  await expect(confirm.getByRole('checkbox')).not.toBeChecked();
+  await confirm.getByRole('button', { name: 'Remove', exact: true }).click();
+  await until(async () => (await api('GET', '/api/local-ai')).status === 'not_installed');
+  await expect(page.getByRole('button', { name: 'Set it up (free)' })).toBeVisible();
+  expect((await api('GET', '/api/local-ai')).learnFiles.ready).toBe(false);
+  // The virtual model was kept (it's small); it's ready to use again once the AI is set up again.
   expect((await api('GET', '/api/people')).people[0].models.map((m: any) => m.status)).toEqual(['ready']);
 });

@@ -175,7 +175,7 @@ export interface LocalAiStatus {
   gpu: { name: string; memoryMb: number; driver: string | null } | null;
   gpuCheck: { ok: boolean; canTry?: boolean; message: string } | null;
   downloadGb: number;
-  status: 'not_installed' | 'queued' | 'installing' | 'ready' | 'failed' | 'cancelled';
+  status: 'not_installed' | 'queued' | 'installing' | 'ready' | 'failed' | 'cancelled' | 'removing';
   stage: string | null;
   /** What exactly is happening now (a download's size and speed). */
   detail: string | null;
@@ -236,7 +236,7 @@ export const useLocalAi = () =>
     refetchInterval: (q) => {
       const d = q.state.data;
       return d &&
-        (['queued', 'installing'].includes(d.status) || ['queued', 'running'].includes(d.describe_status ?? '') || d.training || ['queued', 'downloading'].includes(d.learnFiles?.status ?? ''))
+        (['queued', 'installing', 'removing'].includes(d.status) || ['queued', 'running'].includes(d.describe_status ?? '') || d.training || ['queued', 'downloading'].includes(d.learnFiles?.status ?? ''))
         ? 2500
         : 30_000;
     },

@@ -376,3 +376,27 @@ earlier decision was reversed, the entry says so.
     older failed, stopped and paused attempts. "My virtual model" is in the top bar only once the free AI
     is set up or a model exists, as it's only for building one on this PC. The engine is renamed "Your
     virtual model on this PC (free)". Routes keep `/people` and the code keeps `person_models`.
+71. **One main screen with no navigation links: reference photos left, galleries right.** The owner wants
+    the photos and the galleries to be the app itself, not places in a menu. `/` shows the library
+    (renamed **Reference photos**) in the left half and the gallery tiles from `GET /api/overview` (now
+    only `{ galleries }`) in the right half; they stack below 1024 px. The top bar keeps the brand (a link
+    home), New gallery, Spend, notifications and Settings. `/library`, `/home` and `/people` redirect, so
+    old links still land somewhere sensible. This replaces the top links of item 69 and the side column
+    of item 68.
+72. **The virtual model and feedback lessons move into Settings.** The virtual model is only for building
+    one on this PC, and the engine is chosen when making a gallery, so it doesn't need a place of its own.
+    **Settings → Virtual model** holds setup, the one-state model card (item 70) and other people's tabs;
+    **Settings → Feedback lessons** holds the lessons. A chip in the top bar shows build progress.
+73. **New gallery is one prompt; "shot by shot" is removed.** Shot by shot made an empty or template gallery
+    to fill in yourself, which the prompt already covers (a numbered list makes one photo per item), and
+    shots can still be added and edited inside a gallery. The style suggestions stay: the chosen one is
+    saved in the shared draft and applied to the gallery prompt with `applyStyle` on the server. **Made
+    with** offers only engines that can run: the virtual model when built and in use, paid engines with a
+    key, website engines, grouped by cost. The dialog is `size="large"` (80% of the window, full screen
+    below 900 px) over a blurred page.
+74. **Removing the free image AI frees its disk space, and keeps the virtual model unless asked.** The
+    runtime and downloaded models take tens of GB. `POST /api/local-ai/remove` sets the status to
+    `removing` (migration 024), and the worker uninstalls the runtime, deletes the downloads and resets the
+    state to not installed; with `models: true` it also deletes the learned models and their rows. It is
+    refused while a model is building or a local job is running, and `GET /api/local-ai/disk` shows the
+    size first. The learned model is small and costs hours to rebuild, so it's kept by default.

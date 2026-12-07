@@ -18,7 +18,7 @@ export function useNextStep() {
 }
 
 /**
- * The card at the top of Core photos that always says what to do next, in plain words, with one button
+ * The card at the top of Reference photos that always says what to do next, in plain words, with one button
  * for it. While getting started it shows the four steps; afterwards it appears only when new photos need
  * checking.
  */

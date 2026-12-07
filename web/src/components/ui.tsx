@@ -210,7 +210,7 @@ export function ImgBox({ src, alt, ratio, fit = 'cover', className = '', childre
 }
 
 // ----------------------------------------------------------------------------------------- dialog
-export function Dialog({ title, onClose, children, footer, size }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; size?: 'small' }) {
+export function Dialog({ title, onClose, children, footer, size }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; size?: 'small' | 'large' }) {
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
   useEffect(() => {

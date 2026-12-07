@@ -6,10 +6,17 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- **A home screen, and the menu moves to the top.** Photo Studio now opens on **Home**: every gallery
-  with its latest images, how many shots are made and what's waiting for review, with your photos beside
-  them. The places are across the top (Home, My photos, Galleries, My virtual model), so the page gets
-  the full width; **Galleries** opens a list of every gallery, and **New gallery** is always top right.
+- **One main screen: reference photos on the left, galleries on the right.** Photo Studio opens straight
+  onto your **Reference photos** (what was "My photos") beside your galleries, each with its latest images,
+  how many are made and what's waiting for review. Click a gallery to open it. There's no menu to move
+  between places any more: **New gallery** and **Settings** are top right.
+- **The virtual model lives in Settings.** **Settings → Virtual model** sets up the free image AI, builds
+  your virtual model and shows how it's going; **Settings → Feedback lessons** lists what your feedback
+  taught. While a model is building, a small "Building virtual model" chip sits at the top.
+- **Free up disk space: remove the free image AI from this PC.** **Settings → Virtual model → Remove from
+  this PC** deletes the image AI and its downloads (tens of GB), showing how much it uses first. Your
+  virtual model itself is small and kept unless you tick "Also delete my virtual model". Set it up again
+  any time.
 - **Errors are reported automatically, so they get fixed without copying and pasting.** Whenever
   something fails (learning, setup, a download, tagging, making an image, an update, the server), Photo
   Studio writes a short report with the last lines of the log. Keys and your Windows user name are taken
@@ -31,6 +38,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
   approved photo and tags it: head-and-shoulders, waist-up or full-body, which way you face, smiling or
   neutral, indoors or outdoors. No more tagging by hand for learning. A tag you set yourself is never
   replaced. It runs on this PC, free, a few seconds a photo, and new photos are tagged as you approve them.
+
+### Changed
+- **A simpler New gallery.** One large window (80% of the screen, the rest blurred): say what photos you
+  want, name it, choose what makes them and how many, and optionally pick a style suggestion. **Made
+  with** lists only what's ready to use: your virtual model once it's built, online engines with a key,
+  and the free websites. "Shot by shot" is gone; shots can still be added and edited inside a gallery.
 
 ### Fixed
 - **Learning can't stop on a download any more.** A learning run tried to fetch the 12.3 GB image model

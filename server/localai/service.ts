@@ -1,12 +1,13 @@
 // What the browser sees of the free on-this-PC image AI, and the requests it can make. The work itself
 // (downloading, learning, making images) happens in the worker.
 import { existsSync } from 'node:fs';
+import { lstat, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { config } from '../config';
 import { db, many, maybe, one } from '../db/pool';
 import { conflict } from '../lib/errors';
 import { localRuntime, type GpuInfo } from './runtime';
-import { DOWNLOAD_GB, LEARNING_DOWNLOAD_BYTES, MIN_VRAM_MB } from './toolkit';
+import { DOWNLOAD_GB, LEARNING_DOWNLOAD_BYTES, MIN_VRAM_MB, dirs } from './toolkit';
 
 let gpuCache: { at: number; gpu: GpuInfo | null } | null = null;
 
@@ -122,6 +123,49 @@ export async function requestInstall(anyway = false) {
 export async function cancelInstall() {
   await db().query(`update studio.local_ai set status = 'cancelled', stage = 'Stopped', updated_at = now() where id and status in ('queued','installing')`);
   return localStatus();
+}
+
+/**
+ * Remove the free image AI from this PC to free the disk (about 50 GB). The worker does it (it may be
+ * running the image server). The virtual models are small and kept unless asked.
+ */
+export async function requestRemove(removeModels: boolean) {
+  const building = await maybe(db(), `select 1 from studio.person_models where status in ('queued','training') limit 1`);
+  if (building) throw conflict('BUILDING', 'A virtual model is being built. Stop it first, then remove.');
+  const imaging = await maybe(db(), `select 1 from studio.jobs where engine_id = 'local' and status in ('queued','sending','generating') limit 1`);
+  if (imaging) throw conflict('IMAGING', 'Images are being made on this PC. Wait for them to finish, then remove.');
+  const r = await maybe(
+    db(),
+    `update studio.local_ai set status = 'removing', stage = 'Removing', remove_models = $1, learn_files_status = null, updated_at = now()
+     where id and status <> 'removing' returning status`,
+    [removeModels === true],
+  );
+  if (!r) throw conflict('BUSY', 'It is already being removed.');
+  return localStatus();
+}
+
+/** How much disk the free image AI takes, and how much of that is the virtual models. */
+export async function diskUsage() {
+  const root = config().LOCAL_AI_DIR;
+  const [total, models] = await Promise.all([folderBytes(root), folderBytes(dirs(root).models)]);
+  return { bytes: total, modelsBytes: models };
+}
+
+async function folderBytes(dir: string): Promise<number> {
+  let sum = 0;
+  const walk = async (d: string) => {
+    const entries = await readdir(d, { withFileTypes: true }).catch(() => []);
+    await Promise.all(
+      entries.map(async (e) => {
+        const p = join(d, e.name);
+        if (e.isSymbolicLink()) return;
+        if (e.isDirectory()) return walk(p);
+        sum += (await lstat(p).catch(() => null))?.size ?? 0;
+      }),
+    );
+  };
+  await walk(dir);
+  return sum;
 }
 
 /** Every personal model, for Settings → Free on this PC. */

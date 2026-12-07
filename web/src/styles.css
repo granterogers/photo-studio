@@ -352,6 +352,9 @@ h1, h2, h3, p { margin: 0; }
 @keyframes fade { from { opacity: 0; } }
 .dialog { background: var(--panel); border-radius: var(--r-dialog); box-shadow: var(--shadow); width: min(720px, 100%); max-height: calc(100vh - 48px); overflow: auto; display: grid; grid-template-rows: auto 1fr auto; }
 .dialog.small { width: min(480px, 100%); }
+.overlay { backdrop-filter: blur(10px) saturate(0.9); -webkit-backdrop-filter: blur(10px) saturate(0.9); }
+.dialog.large { width: min(80vw, 1600px); height: 80vh; max-height: none; }
+@media (max-width: 900px) { .dialog.large { width: 100%; height: 100%; } }
 .dialog-head { display: flex; justify-content: space-between; align-items: center; padding: 18px 20px 6px 24px; }
 .dialog-head h2 { font-size: var(--t-lg); line-height: 24px; font-weight: 600; }
 .dialog-body { padding: 12px 24px 20px; display: grid; gap: 18px; }
@@ -671,3 +674,25 @@ h1, h2, h3, p { margin: 0; }
 .home-new .home-cover { border: 1.5px dashed var(--hairline); background: transparent; }
 .home-gallery-text { display: grid; gap: 4px; }
 .home-gallery-name { font-weight: 600; overflow-wrap: anywhere; }
+.building-chip { display: inline-flex; text-decoration: none; }
+.building-chip:hover { text-decoration: none; filter: brightness(1.15); }
+
+/* The main screen: reference photos (left) and galleries (right), side by side */
+.home-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; min-height: 100%; }
+.home-photos { min-width: 0; border-right: 1px solid var(--hairline); min-height: 100%; }
+.home-photos .split.embedded { display: block; }
+.home-photos .split.embedded .side-panel { position: fixed; right: 0; top: var(--header); bottom: 0; width: min(520px, 100%); height: auto; z-index: 40; box-shadow: var(--shadow); }
+.home-photos .grid { --tile: 150px; }
+.home-galleries-col { min-width: 0; }
+.home-galleries-col .home-galleries { grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
+@media (max-width: 1023px) {
+  .home-two { grid-template-columns: minmax(0, 1fr); }
+  .home-photos { border-right: 0; border-bottom: 1px solid var(--hairline); min-height: 0; }
+}
+
+/* New gallery: what you want on the left, how on the right */
+.new-gallery { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: 24px; min-height: 100%; }
+.new-gallery-main, .new-gallery-side { display: grid; gap: 18px; align-content: start; min-width: 0; }
+.new-gallery-text { min-height: 42vh; resize: vertical; }
+.new-gallery .style-options { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 900px) { .new-gallery { grid-template-columns: minmax(0, 1fr); } .new-gallery-text { min-height: 220px; } }

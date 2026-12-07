@@ -81,7 +81,7 @@ export async function apiRoutes(app: FastifyInstance) {
   );
   app.post('/api/uploads/:id/complete', async (req) => {
     const r = await library.completeUpload(params(req).id);
-    // New photos go to the person chosen in Core photos (a duplicate keeps its person).
+    // New photos go to the person chosen in Reference photos (a duplicate keeps its person).
     const personId = body(req).personId;
     if (typeof personId === 'string' && !r.duplicate && r.photo.person_id !== personId) r.photo = await people.assignPhoto(r.photo.id, personId);
     const [photo] = await library.withUrls([r.photo]);
@@ -134,6 +134,8 @@ export async function apiRoutes(app: FastifyInstance) {
   app.get('/api/local-ai', async () => localAi.localStatus());
   app.post('/api/local-ai/install', async (req) => localAi.requestInstall(body(req).anyway === true));
   app.post('/api/local-ai/cancel', async () => localAi.cancelInstall());
+  app.post('/api/local-ai/remove', async (req) => localAi.requestRemove(body(req).models === true));
+  app.get('/api/local-ai/disk', async () => localAi.diskUsage());
   app.post('/api/local-ai/learning-files', async () => localAi.requestLearningFiles());
   app.post('/api/local-ai/learning-files/pause', async () => localAi.pauseLearningFiles());
 
@@ -155,7 +157,7 @@ export async function apiRoutes(app: FastifyInstance) {
   app.post('/api/galleries/from-prompt', async (req) => {
     const b = body(req);
     const s = await settings.appSettings();
-    return { gallery: await galleries.createFromPrompt({ text: b.text, count: b.count, name: b.name, engineId: b.engineId || s.default_engine }) };
+    return { gallery: await galleries.createFromPrompt({ text: b.text, count: b.count, name: b.name, engineId: b.engineId || s.default_engine, style: b.style ?? null }) };
   });
   app.get('/api/galleries/:id', async (req) => galleries.getGallery(params(req).id));
   app.patch('/api/galleries/:id', async (req) => ({ gallery: await galleries.updateGallery(params(req).id, body(req)) }));

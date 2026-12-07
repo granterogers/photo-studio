@@ -197,7 +197,7 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
           onConfirm={async () => {
             await del(`/api/galleries/${gallery.id}${deleteFinished ? '?deleteFinished=1' : ''}`);
             await inv(['galleries'], ['bootstrap']);
-            nav('/library');
+            nav('/');
             toast({ message: 'Gallery moved to trash. Restore it from Settings → Trash within 30 days.' });
           }}
         >

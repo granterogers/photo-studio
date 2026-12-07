@@ -93,7 +93,7 @@ export function WebsiteHandoff({ job, galleryId }: { job: Job; galleryId: string
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': fetch(`/api/photos/${id}/png`).then((r) => r.blob()) })]);
       flash(id);
     } catch {
-      setError("Couldn't copy that photo. Use Open in my browser, or save the photo from Core photos.");
+      setError("Couldn't copy that photo. Use Open in my browser, or save the photo from Reference photos.");
     }
   };
   const pasteImage = async () => {

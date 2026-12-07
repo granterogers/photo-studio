@@ -1,4 +1,4 @@
-import { DEFAULT_GALLERY_PROMPT, DEFAULT_SHOT_LIST, slugify } from '../../shared/constants';
+import { DEFAULT_GALLERY_PROMPT, DEFAULT_SHOT_LIST, STYLE_SUGGESTIONS, applyStyle, slugify } from '../../shared/constants';
 import { SELF_PERSON_ID, inferFraming } from '../../shared/people';
 import { pickLook, type Look } from '../../shared/looks';
 import { planFromPrompt } from '../../shared/promptPlan';
@@ -145,7 +145,7 @@ export async function createGallery(input: { name: string; prompt: string; templ
 }
 
 /** A gallery made from one pasted prompt: one shot per photo it asks for (see shared/promptPlan.ts). */
-export async function createFromPrompt(input: { text: string; count?: number; name?: string; engineId: string }) {
+export async function createFromPrompt(input: { text: string; count?: number; name?: string; engineId: string; style?: string | null }) {
   const text = String(input.text ?? '');
   if (!text.trim()) throw badRequest('PROMPT_REQUIRED', 'Paste or write a prompt first.');
   if (text.length > 20_000) throw badRequest('PROMPT_TOO_LONG', 'Keep the prompt under 20,000 characters.');
@@ -153,7 +153,10 @@ export async function createFromPrompt(input: { text: string; count?: number; na
   const plan = planFromPrompt(text, Number(input.count) || 1);
   if (!plan.shots.some((s) => s.prompt.trim()) && !plan.galleryPrompt) throw badRequest('PROMPT_REQUIRED', 'The prompt only had instructions, nothing to picture.');
   const name = (input.name ?? '').trim() || plan.name;
-  return createGallery({ name: name.slice(0, 120), prompt: plan.galleryPrompt, template: 'empty', defaultEngine: input.engineId, shots: plan.shots, sourcePrompt: text });
+  // A style suggestion goes into the gallery prompt (so every photo gets it), marked so it can be swapped later.
+  const style = STYLE_SUGGESTIONS.find((s) => s.id === input.style);
+  const prompt = style ? applyStyle(plan.galleryPrompt, style.text) : plan.galleryPrompt;
+  return createGallery({ name: name.slice(0, 120), prompt, template: 'empty', defaultEngine: input.engineId, shots: plan.shots, sourcePrompt: text });
 }
 
 async function defaultQuality(q: Queryable, engineId: string) {

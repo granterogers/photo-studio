@@ -97,7 +97,7 @@ export function FinishedPage() {
                 ? 'Try another gallery, engine or date range.'
                 : 'Each image a gallery makes is kept here as the exact file, ready to download or publish.'}
             </p>
-            {!filtered && <Link to="/library">Start from your core photos</Link>}
+            {!filtered && <Link to="/">Start from your reference photos</Link>}
           </div>
         )}
 

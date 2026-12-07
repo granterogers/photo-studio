@@ -384,8 +384,8 @@ function ReferencePickers({ s, active, update, engine, who }: { s: Shot; active:
   if (!active.length)
     return (
       <div className="inline-confirm">
-        <span>No photos {who === 'me' ? 'of you' : `of ${who}`} to use yet. Add some in Core photos and say yes to the good ones.</span>
-        <Link to="/library">Go to Core photos</Link>
+        <span>No photos {who === 'me' ? 'of you' : `of ${who}`} to use yet. Add some in Reference photos and say yes to the good ones.</span>
+        <Link to="/">Go to Reference photos</Link>
       </div>
     );
   if (!manual) {

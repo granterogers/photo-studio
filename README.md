@@ -56,17 +56,17 @@
 
 | | |
 | --- | --- |
-| **My photos** | Upload real photos (JPEG, PNG, HEIC), tag angle, expression and light, approve the ones that look like you, and choose up to 16 to use as references. |
+| **Reference photos** | Upload real photos (JPEG, PNG, HEIC), tag angle, expression and light, approve the ones that look like you, and choose up to 16 to use as references. |
 | **Your virtual model** | Your likeness comes from your approved photos alone: no written description of you is sent. **Build my virtual model** turns those photos into a personal model on this PC (free, a few hours). Add other people, each with their own photos and model. |
-| **Gallery from a prompt** | Paste one prompt and get a gallery. A numbered list makes one photo per item (name, tall/wide/square and "no people" are read from each); otherwise choose how many. The photos are made straight away (free engine) or after you see the cost (paid), and you browse them one at a time. |
-| **Galleries and shots** | A gallery is a shoot: one overall prompt (light, wardrobe, mood) and a list of shots, each with its own scene, framing, engine, quality and aspect ratio. Start from a template with eight ready-made shots. |
+| **Gallery from a prompt** | Paste one prompt and get a gallery, optionally with a style suggestion. A numbered list makes one photo per item (name, tall/wide/square and "no people" are read from each); otherwise choose how many. The photos are made straight away (free engine) or after you see the cost (paid), and you browse them one at a time. |
+| **Galleries and shots** | A gallery is a shoot: one overall prompt (light, wardrobe, mood) and a list of shots, each with its own scene, framing, engine, quality and aspect ratio. Add or edit shots inside any gallery. |
 | **Three kinds of shot** | *New scene* (you, somewhere new), *Edit a real photo* (change part of a real photo; the rest is copied back pixel for pixel and verified) and *No person* (backgrounds, details). |
 | **Choose photos for me** | Each shot gets reference photos matched to its framing (head and shoulders, waist up, full body) and covering different angles, within the engine's limit. |
 | **Compare engines** | Send one shot to two to five engines at once, with the total estimate shown first. |
 | **Replace or delete** | Every image is kept automatically. Open one to zoom in to 100%; **Replace** makes a new version that takes its place, **Delete** puts it in the trash for 30 days (with Undo). |
-| **Say what's wrong** | **What's wrong?** on any photo: pick reasons ("Too young", "Skin too smooth", "Doesn't look like me"…) or write a note. The replacement fixes it, and every later photo of you is told to avoid it. Lessons are listed, and can be switched off, on the People page. |
+| **Say what's wrong** | **What's wrong?** on any photo: pick reasons ("Too young", "Skin too smooth", "Doesn't look like me"…) or write a note. The replacement fixes it, and every later photo of you is told to avoid it. Lessons are listed, and can be switched off, in **Settings → Feedback lessons**. |
 | **Download** | Every image is kept byte-identical to what the engine made. Download one from the photo viewer, or a whole gallery as a ZIP from its menu. |
-| **Home** | Opens on every gallery with its latest images and what's waiting for review, with your photos (and your virtual model, if you build one) beside them. The places are across the top: Home, My photos, Galleries, My virtual model. |
+| **One main screen** | Your reference photos on the left, your galleries on the right (latest images, what's made and what's waiting for review). Click a gallery to open it; New gallery and Settings are top right. |
 | **Spending** | Estimates before every request, real costs after, a monthly cap, and a per-engine scorecard of images made and average cost. |
 | **Back up and restore** | One-click workspace export; restore it on any PC from the tray icon. |
 
@@ -76,13 +76,13 @@
 
 | | |
 | --- | --- |
-| ![Home](docs/screenshots/02-home-1440.png) Home: galleries and photos at a glance | ![Error reports](docs/screenshots/20-settings-reports-1440.png) Settings → Error reports |
+| ![Main screen](docs/screenshots/02-home-1440.png) Reference photos and galleries | ![Error reports](docs/screenshots/20-settings-reports-1440.png) Settings → Error reports |
 | ![Gallery](docs/screenshots/07-gallery-1440.png) Gallery | ![Shot editor](docs/screenshots/08-shot-editor-1440.png) Shot editor |
-| ![My photos](docs/screenshots/05-library-1440.png) My photos | ![All images](docs/screenshots/15-finished-panel-1440.png) All images |
+| ![Reference photos](docs/screenshots/05-library-1440.png) Reference photos | ![All images](docs/screenshots/15-finished-panel-1440.png) All images |
 | ![New gallery](docs/screenshots/04-new-gallery-1440.png) New gallery | ![Compare engines](docs/screenshots/09-compare-dialog-1440.png) Compare engines |
 | ![Engines](docs/screenshots/20-settings-engines-1440.png) Settings (a pop-up over your page) → Engines | ![Spending](docs/screenshots/19-settings-spending-1440.png) Settings → Spending |
 | ![Updates](docs/screenshots/20d-settings-update-ready-1440.png) Settings → Updates: a new version is ready | ![Settings over a gallery](docs/screenshots/20b-settings-over-gallery-1440.png) Settings over a gallery |
-| ![People](docs/screenshots/24-people-learning-1440.png) People: learning | ![Free on this PC](docs/screenshots/21-settings-local-1440.png) Settings → Free on this PC |
+| ![Building](docs/screenshots/24-people-learning-1440.png) Settings → Virtual model: building | ![Virtual model](docs/screenshots/21-settings-local-1440.png) Settings → Virtual model |
 
 A guided [tour of every screen](docs/TOUR.md), and every state at 390, 1440 and 2560 pixels wide in [docs/screenshots](docs/screenshots/).
 </details>
@@ -109,11 +109,11 @@ You need Windows 10 or 11 (64-bit). Nothing is registered with Windows.
 3. Prefer doing it by hand? Download **Photo-Studio.exe** from
    [Releases](https://github.com/granterogers/photo-studio/releases/latest), put it in a folder of its own
    (for example `C:\Photo Studio`) and double-click it.
-4. **Upload 15–30 real photos** under **My photos**, then **Check them now**: one photo at a time, say
+4. **Upload 15–30 real photos** under **Reference photos**, then **Check them now**: one photo at a time, say
    yes to the ones that look like you (optionally tag head-and-shoulders, waist-up or full-body). The card
-   at the top of My photos always says what to do next.
+   at the top of Reference photos always says what to do next.
 5. **Choose how images are made** (or both):
-   - **Free, on this PC**: **Settings → Free on this PC → Set it up**, then **My virtual model → Build my virtual model**. See
+   - **Free, on this PC**: **Settings → Virtual model → Set it up**, then **Build my virtual model** on the same page. See
      [Your virtual model](#your-virtual-model).
    - **Online engines**: add API keys in **Settings → API keys**. You pay the provider per image.
 
@@ -148,8 +148,8 @@ your own photos. Photo Studio does this on your PC with [AI Toolkit](https://git
 | --- | --- |
 | **Graphics card** | NVIDIA with **16 GB** or more (for example RTX PRO 2000 Blackwell desktop, RTX 4060 Ti 16 GB, 4080, 5070 Ti, 5090). Photo Studio checks and tells you. With less (for example an 8 GB laptop card) you can press **Try anyway**: it runs in low-memory mode, much slower, and learning may run out of memory. |
 | **Disk and memory** | About **50 GB** free, once. 32 GB of system memory recommended. |
-| **Setup** | **Settings → Free on this PC → Set it up (free)**. Downloads AI Toolkit, Python, PyTorch and the models into Photo Studio's own folder. Nothing is installed into Windows. 30–90 minutes. |
-| **Building** | **My virtual model → Build my virtual model**: a few hours. It keeps going by itself: if Photo Studio closes or a run fails, it carries on from the last save on its own (only **Stop learning** stops it). |
+| **Setup** | **Settings → Virtual model → Set it up (free)**. Downloads AI Toolkit, Python, PyTorch and the models into Photo Studio's own folder. Nothing is installed into Windows. 30–90 minutes. |
+| **Building** | **Settings → Virtual model → Build my virtual model**: a few hours. It keeps going by itself: if Photo Studio closes or a run fails, it carries on from the last save on its own (only **Stop learning** stops it). |
 | **Making images** | Choose the engine **Your virtual model on this PC (free)** on any shot. Under a minute per image once loaded. |
 
 Steps:
@@ -261,7 +261,7 @@ What makes the difference between "a photo of you" and AI slop, and how Photo St
 | What connects to the internet | When | What is sent |
 | --- | --- | --- |
 | The image engine you choose | Only when you press a paid button or **Test key** | The photos selected for that shot and the prompt. For fal.ai the photos go to fal's file storage first, under fal's retention policy. |
-| GitHub, Python's package index, PyTorch and Hugging Face | Only during **Free on this PC → Set it up** | Nothing of yours: they're downloads of AI Toolkit, Python, PyTorch and the models. Learning and making images then run offline; your photos never leave the PC. |
+| GitHub, Python's package index, PyTorch and Hugging Face | Only during **Settings → Virtual model → Set it up** | Nothing of yours: they're downloads of AI Toolkit, Python, PyTorch and the models. Learning and making images then run offline; your photos never leave the PC. |
 | The website you choose (ChatGPT, Gemini...) | Only when you open it from a shot and paste things in yourself | What you paste: the photos and prompt for that shot. Photo Studio sends nothing there itself; the website window is an ordinary browser with its own sign-in. |
 | GitHub | When you download Photo Studio, and to look for updates: once an hour while it runs, and when you press **Check for updates** | Nothing of yours. It asks GitHub for the newest version's number and, if there is one, downloads it (`server/updates.ts`). |
 
@@ -372,7 +372,7 @@ sign-in. The layout does work at phone sizes, including Replace and Delete in th
 
 Technically yes, by using their photos as your photos, but only with their permission. Realistic images of
 a real person can mislead, and the engines' terms require consent. Photo Studio currently holds one set of
-My photos; separate people are on the [roadmap](#roadmap).
+Reference photos; separate people are on the [roadmap](#roadmap).
 </details>
 
 <details>

@@ -114,49 +114,34 @@ test.describe('phone', () => {
   });
 });
 
-test('acceptance 3: style suggestions replace each other, edits survive, and the prompt follows you to another browser', async ({ page, browser }) => {
-  await page.goto('/library');
+test('acceptance 3: a style suggestion goes with every photo, another replaces it, and the draft follows you to another browser', async ({ page, browser }) => {
+  await page.goto('/');
   await page.getByRole('button', { name: 'New gallery' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'New gallery' });
-  await dialog.getByRole('button', { name: 'Shot by shot' }).click();
-  const prompt = dialog.getByLabel('Gallery prompt');
-  await expect(prompt).not.toHaveValue('');
-  await dialog.getByLabel('Name').fill('Website — Spring');
-  // edit the template prompt
-  await prompt.press('ControlOrMeta+End');
-  await prompt.pressSequentially(' Keep wardrobe in soft blues.');
+  await expect(dialog.getByRole('button', { name: 'Shot by shot' })).toHaveCount(0);
+  await dialog.getByLabel('What photos do you want?').fill('Photos of me for my website, walking by the sea. Keep wardrobe in soft blues.');
   await dialog.getByRole('button', { name: /^Warm natural daylight/ }).click();
-  const withFirst = await prompt.inputValue();
-  expect(withFirst).toContain('Keep wardrobe in soft blues.');
-  expect(withFirst).toContain('Warm natural daylight');
   await dialog.getByRole('button', { name: /^Cool coastal daylight/ }).click();
-  const withSecond = await prompt.inputValue();
-  expect(withSecond).toContain('Keep wardrobe in soft blues.');
-  expect(withSecond).toContain('Cool coastal daylight');
-  expect(withSecond).not.toContain('Warm natural daylight');
+  await expect(dialog.getByRole('button', { name: /^Cool coastal daylight/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.getByRole('button', { name: /^Warm natural daylight/ })).toHaveAttribute('aria-pressed', 'false');
 
   // the unsaved draft is on the server, so another browser sees it
-  await expect(dialog.getByText('Draft saved')).toBeVisible();
+  await expect.poll(async () => (await api('GET', '/api/drafts/new-gallery-prompt')).data?.style).toBe('coastal');
   const other = await browser.newContext();
   const p2 = await other.newPage();
-  await p2.goto('/library');
+  await p2.goto('/');
   await p2.getByRole('button', { name: 'New gallery' }).first().click();
-  await p2.getByRole('dialog', { name: 'New gallery' }).getByRole('button', { name: 'Shot by shot' }).click();
-  await expect(p2.getByRole('dialog', { name: 'New gallery' }).getByLabel('Gallery prompt')).toHaveValue(withSecond);
-  await p2.close();
-
-  await dialog.getByRole('button', { name: 'Create gallery' }).click();
-  await expect(page).toHaveURL(/\/galleries\//);
-  const galleryUrl = page.url();
-
-  // a fresh browser later: the exact prompt is still there
-  const fresh = await browser.newContext();
-  const p3 = await fresh.newPage();
-  await p3.goto(galleryUrl);
-  await p3.getByRole('button', { name: 'Edit gallery prompt' }).click();
-  await expect(p3.getByLabel('Gallery prompt')).toHaveValue(withSecond);
-  await fresh.close();
+  const d2 = p2.getByRole('dialog', { name: 'New gallery' });
+  await expect(d2.getByLabel('What photos do you want?')).toHaveValue(/soft blues/);
+  await expect(d2.getByRole('button', { name: /^Cool coastal daylight/ })).toHaveAttribute('aria-pressed', 'true');
   await other.close();
+
+  await dialog.getByRole('button', { name: /^Create and make/ }).click();
+  await expect(page).toHaveURL(/\/galleries\//);
+  const id = new URL(page.url()).pathname.split('/')[2];
+  const g = (await api('GET', `/api/galleries/${id}`)).gallery;
+  expect(g.prompt).toContain('Cool coastal daylight');
+  expect(g.prompt).not.toContain('Warm natural daylight');
 });
 
 test('16d: say what is wrong with a photo; it fixes that one and becomes a lesson for later ones', async ({ page }) => {
@@ -185,7 +170,7 @@ test('16d: say what is wrong with a photo; it fixes that one and becomes a lesso
   expect(fixed.candidate.final_prompt).toContain('"My beard is greyer than that"');
 
   // The lesson, on the People page: switch it off and on.
-  await page.goto('/people');
+  await page.goto('/settings/lessons');
   const card = page.locator('section', { has: page.getByRole('heading', { name: 'Lessons from your feedback' }) });
   await expect(card.getByText('Too young, Skin too smooth')).toBeVisible();
   await expect(card.getByText('1 in use')).toBeVisible();

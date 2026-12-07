@@ -77,7 +77,7 @@ export function Loupe() {
     setError(null);
   }, [candidateId]);
 
-  const close = useCallback(() => (c ? nav(`/galleries/${c.gallery_id}/photos/${c.id}`) : nav('/library')), [c, nav]);
+  const close = useCallback(() => (c ? nav(`/galleries/${c.gallery_id}/photos/${c.id}`) : nav('/')), [c, nav]);
 
   const refresh = () => qc.invalidateQueries({ predicate: (q) => ['candidate', 'pending', 'gallery', 'galleries', 'bootstrap', 'finished'].includes(String(q.queryKey[0])) });
 
@@ -150,7 +150,7 @@ export function Loupe() {
     return (
       <div className="loupe" role="dialog" aria-label="Likeness loupe">
         <div className="loupe-top"><IconButton icon="close" label="Close loupe" onClick={() => nav(-1)} /></div>
-        <div className="empty" style={{ padding: 32 }}><h2>That image isn't available</h2><p className="muted">{errMsg(detail.error)}</p><Link to="/library">Back to Core photos</Link></div>
+        <div className="empty" style={{ padding: 32 }}><h2>That image isn't available</h2><p className="muted">{errMsg(detail.error)}</p><Link to="/">Back to Reference photos</Link></div>
         <div />
       </div>
     );

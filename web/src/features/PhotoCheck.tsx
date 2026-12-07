@@ -101,7 +101,7 @@ export function PhotoCheck({ photos, onClose, next }: { photos: Photo[]; onClose
           <h2>{queue.length ? 'All checked' : 'Nothing to check'}</h2>
           {queue.length > 0 && (
             <p className="num">
-              {yes} photo{yes === 1 ? '' : 's'} will be used{no ? `; ${no} set aside (you can change your mind in Core photos → All)` : ''}.
+              {yes} photo{yes === 1 ? '' : 's'} will be used{no ? `; ${no} set aside (you can change your mind in Reference photos → All)` : ''}.
             </p>
           )}
           {next}

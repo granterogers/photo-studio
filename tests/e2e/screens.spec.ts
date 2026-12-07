@@ -45,16 +45,7 @@ test.describe.configure({ mode: 'serial' });
 
 test('empty workspace', async ({ page }) => {
   await resetData();
-  await shoot(page, '03-library-empty', '/library');
-  await shoot(page, '03b-home-empty', '/home', undefined, [390, 1440]);
-  await shoot(page, '04-new-gallery', '/library', async (p, w) => {
-    await p.getByRole('button', { name: 'New gallery' }).first().click();
-    const d = p.getByRole('dialog', { name: 'New gallery' });
-    await d.getByRole('button', { name: 'Shot by shot' }).click();
-    await d.getByLabel('Name').fill('Website — Spring');
-    await d.getByRole('button', { name: /^Cool coastal daylight/ }).click();
-    await expect(d.getByText('Draft saved')).toBeVisible();
-  });
+  await shoot(page, '03-library-empty', '/');
 });
 
 test('getting started: check new photos', async ({ page }) => {
@@ -77,7 +68,7 @@ test('getting started: check new photos', async ({ page }) => {
 test('populated workspace', async ({ page }) => {
   test.setTimeout(240_000);
   await resetData();
-  // Core photos: 12 uploaded, 9 approved, 6 active, the last one low resolution.
+  // Reference photos: 12 uploaded, 9 approved, 6 active, the last one low resolution.
   const photos = await seedPhotos(12, { approve: 9, active: 6, lowRes: true });
   const { gallery, shots } = await seedGallery('Website — Spring', photos.slice(0, 6));
   await api('PATCH', `/api/galleries/${gallery.id}`, { prompt: (await api('GET', `/api/galleries/${gallery.id}`)).gallery.prompt });
@@ -140,7 +131,7 @@ test('populated workspace', async ({ page }) => {
   await api('POST', `/api/candidates/${compare.id}/feedback`, { reasons: ['hands', 'posed'] });
   const lessons = (await api('GET', '/api/people/00000000-0000-4000-8000-000000000001/lessons')).lessons;
   await api('PATCH', `/api/feedback/${lessons[0].id}`, { active: false });
-  await shoot(page, '11e-people-lessons', '/people', async (p) => {
+  await shoot(page, '11e-people-lessons', '/settings/lessons', async (p) => {
     await p.getByRole('heading', { name: 'Lessons from your feedback' }).scrollIntoViewIfNeeded();
   }, [390, 1440]);
   await shoot(page, '13-loupe-comparison', `/review/${compare.id}`);
@@ -206,19 +197,19 @@ test('people and the free image AI on this PC', async ({ page }) => {
   const photos = await seedPhotos(12, { approve: 12, active: 6 });
   for (const [i, id] of photos.entries()) await api('PATCH', `/api/photos/${id}`, { tags: [i < 5 ? 'close-up' : i < 9 ? 'half-body' : 'full-body'] });
   await shoot(page, '21-settings-local', '/settings/local', undefined, [390, 1440]);
-  await shoot(page, '22-people-start', '/people', undefined, [390, 1440]);
+  await shoot(page, '22-people-start', '/settings/local', undefined, [390, 1440]);
   await api('POST', '/api/local-ai/install');
   await until(async () => (await api('GET', '/api/local-ai')).status === 'ready');
   await shoot(page, '21b-settings-local-ready', '/settings/local', undefined, [1440]);
   // Learning is two steps: the download it needs (while the internet is good), then learning (no internet).
   const learnFiles = join(E2E.dataDir, 'local-ai', 'learning-files.simulated');
   rmSync(learnFiles, { force: true });
-  await shoot(page, '23a-people-download', '/people', undefined, [390, 1440]);
+  await shoot(page, '23a-people-download', '/settings/local', undefined, [390, 1440]);
   writeFileSync(learnFiles, String(4_210_000_000));
   await sql(
     `update studio.local_ai set learn_files_status = 'failed', learn_files_error = 'The download keeps failing (ENOTFOUND). Check the internet connection and press Download again; it carries on from where it got to.'`,
   );
-  await shoot(page, '23b-people-download-failed', '/people', undefined, [1440]);
+  await shoot(page, '23b-people-download-failed', '/settings/local', undefined, [1440]);
   await api('POST', '/api/local-ai/learning-files');
   await until(async () => (await api('GET', '/api/local-ai')).learnFiles.ready);
   await api('POST', '/api/people/00000000-0000-4000-8000-000000000001/learn');
@@ -233,9 +224,9 @@ test('people and the free image AI on this PC', async ({ page }) => {
      from studio.people where id = '00000000-0000-4000-8000-000000000001'`,
     [photos],
   );
-  await shoot(page, '24-people-learning', '/people', undefined, [390, 1440, 2560]);
+  await shoot(page, '24-people-learning', '/settings/local', undefined, [390, 1440, 2560]);
   await sql(`delete from studio.person_models where status = 'training'`);
-  await shoot(page, '25-people-learned', '/people', undefined, [1440]);
+  await shoot(page, '25-people-learned', '/settings/local', undefined, [1440]);
 
   // A shot made with the personal model: nothing is sent and it's free.
   const { gallery, shots } = await seedGallery('Website — Coaching', photos.slice(0, 6));
@@ -255,7 +246,7 @@ test('people and the free image AI on this PC', async ({ page }) => {
   await generate(shots[1].id, ['local', 'stub']);
   await generate(shots[2].id, ['stub-b']);
   await waitForJobs();
-  await shoot(page, '02-home', '/home', undefined, [390, 1440, 2560]);
+  await shoot(page, '02-home', '/', undefined, [390, 1440, 2560]);
 });
 
 test('a gallery from one prompt', async ({ page }) => {
@@ -263,11 +254,12 @@ test('a gallery from one prompt', async ({ page }) => {
   await resetData();
   await seedPhotos(8, { approve: 8, active: 6 });
   const text = readFileSync('tests/fixtures/coaching-prompt.txt', 'utf8');
-  await shoot(page, '28-new-gallery-prompt', '/library', async (p, w) => {
+  await shoot(page, '04-new-gallery', '/', async (p, w) => {
     await p.getByRole('button', { name: 'New gallery' }).first().click();
     const d = p.getByRole('dialog', { name: 'New gallery' });
-    await d.getByLabel('Prompt', { exact: true }).fill(text);
-    await d.getByLabel('Engine').selectOption('stub');
+    await d.getByLabel('What photos do you want?').fill(text);
+    await d.getByLabel('Made with').selectOption('stub');
+    await d.getByRole('button', { name: /^Cool coastal daylight/ }).click();
     await expect(d.getByRole('region', { name: 'Photos in this gallery' }).getByRole('listitem')).toHaveCount(8);
   });
   await api('PUT', '/api/drafts/new-gallery-prompt', { data: null });

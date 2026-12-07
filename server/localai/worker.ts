@@ -1,17 +1,19 @@
 // The worker's side of the free on-this-PC image AI: setup, learning personal models and describing
 // people, one thing at a time (there is one graphics card). Cancelling is a database flag the worker
 // notices within a couple of seconds.
+import { rm } from 'node:fs/promises';
+import { config } from '../config';
 import { db, many, maybe, one } from '../db/pool';
 import { reportError } from '../reports/service';
 import { scrub } from '../lib/log';
 import { blobs } from '../storage';
 import { localRuntime, type Progress } from './runtime';
-import { describeBar, mergeTags, parseTags } from './toolkit';
+import { describeBar, dirs, mergeTags, parseTags } from './toolkit';
 
 type Log = { info: (o: any, m?: string) => void; warn: (o: any, m?: string) => void; error: (o: any, m?: string) => void };
 
 interface Current {
-  kind: 'install' | 'train' | 'describe' | 'download' | 'tag';
+  kind: 'install' | 'train' | 'describe' | 'download' | 'tag' | 'remove';
   id: string | null;
   abort: AbortController;
   done: Promise<void>;
@@ -73,6 +75,10 @@ export async function localTick(log?: Log) {
     fetching = begin('download', null, (signal) => download(signal, log), () => (fetching = null));
   }
   if (current) return;
+  if (state.status === 'removing') {
+    if (!fetching) start('remove', null, () => remove(state.remove_models, log));
+    return;
+  }
   if (state.status === 'queued' && !fetching) return start('install', null, (signal) => install(signal, log));
   // New approved photos are tagged first (learning and choosing photos use the tags). Not while this PC
   // is making an image, and after a failure not again for half an hour.
@@ -181,6 +187,28 @@ function progressWriter(write: (p: { stage?: string; step?: number; detail: stri
     flush,
     tail: () => lines.slice(-8).join('\n'),
   };
+}
+
+/** Removes the free image AI from this PC (and the virtual models, if asked), then shows it as not set up. */
+async function remove(withModels: boolean, log?: Log) {
+  const rt = await localRuntime();
+  try {
+    await rt?.uninstall();
+    if (withModels) {
+      await rm(dirs(config().LOCAL_AI_DIR).models, { recursive: true, force: true });
+      await db().query(`delete from studio.person_models`);
+    }
+    await db().query(
+      `update studio.local_ai set status = 'not_installed', stage = null, detail = null, error_message = null, log_tail = '', installed_version = null,
+         remove_models = false, learn_files_status = null, learn_files_done = 0, learn_files_detail = null, learn_files_error = null,
+         tag_status = null, tag_error = null, tag_failed_at = null, updated_at = now() where id`,
+    );
+    log?.info({ withModels }, 'free image AI removed from this PC');
+  } catch (e: any) {
+    const message = `Couldn't remove everything: ${String(e?.message ?? e)}. Quit Photo Studio from the tray, open it again and press Remove again.`;
+    await db().query(`update studio.local_ai set status = 'failed', stage = null, error_message = $1, updated_at = now() where id`, [message]);
+    void reportError({ kind: 'setup', title: 'Removing the free image AI', message });
+  }
 }
 
 async function install(signal: AbortSignal, log?: Log) {
