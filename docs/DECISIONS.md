@@ -407,3 +407,12 @@ earlier decision was reversed, the entry says so.
     learning; it still waits for images being made (they can't be collected after a restart), setup and
     removal. Checkpoints are now saved every 100 steps instead of 250, so a restart loses at most about
     15 minutes of learning.
+76. **Learning saves on demand before it stops.** AI Toolkit only saves on its schedule (every 100 steps,
+    item 75) and its own "save now" and "stop" go through the SQLite database of its web UI, which Photo
+    Studio doesn't run. So the Python launcher (`offlineRunArgs`) wraps each training process's
+    `end_step_hook`: after every step it checks for a `save-and-stop` file in the model's training folder
+    and, once it's there, saves the model and optimizer state at that step and raises `KeyboardInterrupt`,
+    which run.py treats as "Job stopped". Aborting learning (quit, update, Stop learning) writes the file
+    and gives it 90 s to finish the step and save before the process is killed; the worker and the desktop
+    app wait that long when closing. A leftover file is deleted before each run. The scheduled saves stay,
+    for power cuts and crashes.

@@ -35,6 +35,7 @@ import {
   NEEDS_DOWNLOAD,
   offlineEnv,
   offlineRunArgs,
+  SAVE_AND_STOP_MS,
   hfSnapshot,
   BASE_MODEL,
   TRAINING_ADAPTER_REPO,
@@ -229,6 +230,9 @@ export class RealRuntime implements LocalRuntime {
     const base = join(this.d.training, input.modelId);
     const datasetDir = join(base, 'dataset');
     const outputDir = join(base, 'output');
+    // Written to stop learning without losing anything (see offlineRunArgs); a leftover one would stop it at once.
+    const stopFile = join(base, 'save-and-stop');
+    await rm(stopFile, { force: true });
     // Carrying on after a restart: the photos were already read, so go straight back to learning.
     const captioned = join(base, 'captions.done');
     const readBefore = existsSync(captioned) && (await readFile(captioned, 'utf8').catch(() => '')) === String(input.photos.length);
@@ -276,10 +280,11 @@ export class RealRuntime implements LocalRuntime {
     await writeFile(jobFile, JSON.stringify(trainingJob(spec), null, 1));
     let triedInternet = false;
     try {
-      await this.run(this.venvPython(), offlineRunArgs(jobFile), {
+      await this.run(this.venvPython(), offlineRunArgs(jobFile, stopFile), {
         cwd: this.d.toolkit,
         env,
         signal,
+        saveAndStop: stopFile,
         log,
         onChunk: (c) => {
           const step = parseProgress(c, input.steps);
@@ -422,7 +427,17 @@ export class RealRuntime implements LocalRuntime {
   private run(
     cmd: string,
     args: string[],
-    o: { cwd: string; env?: NodeJS.ProcessEnv; signal: AbortSignal; log: (l: string) => void; onLine?: (l: string) => void; onChunk?: (c: string) => void; keepOutput?: boolean },
+    o: {
+      cwd: string;
+      env?: NodeJS.ProcessEnv;
+      signal: AbortSignal;
+      log: (l: string) => void;
+      onLine?: (l: string) => void;
+      onChunk?: (c: string) => void;
+      keepOutput?: boolean;
+      /** On abort, write this file and give the process time to save and stop by itself first. */
+      saveAndStop?: string;
+    },
   ) {
     return new Promise<{ output: string }>((resolve, reject) => {
       if (o.signal.aborted) return reject(new LocalAiError('Cancelled.'));
@@ -447,10 +462,17 @@ export class RealRuntime implements LocalRuntime {
       };
       proc.stdout?.on('data', onData);
       proc.stderr?.on('data', onData);
-      const abort = () => killTree(proc.pid);
+      let killTimer: NodeJS.Timeout | undefined;
+      const abort = () => {
+        if (!o.saveAndStop) return killTree(proc.pid);
+        o.log('Saving progress, then stopping');
+        void writeFile(o.saveAndStop, '').catch(() => killTree(proc.pid));
+        killTimer = setTimeout(() => killTree(proc.pid), SAVE_AND_STOP_MS);
+      };
       o.signal.addEventListener('abort', abort, { once: true });
       proc.on('error', (e) => reject(new LocalAiError(`Couldn't start ${cmd.split(/[\\/]/).pop()}: ${e.message}`)));
       proc.on('close', (code) => {
+        clearTimeout(killTimer);
         o.signal.removeEventListener('abort', abort);
         if (o.signal.aborted) reject(new LocalAiError('Cancelled.'));
         else if (code === 0) resolve({ output });

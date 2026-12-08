@@ -328,8 +328,8 @@ single file moves it here.
   (it turns green once the new version is downloaded, and **What's new** next to it lists the changes). Press
   it to install and restart (or quit from the tray icon, which installs it then). To get a
   change straight away, press **Check for updates** there. The page reloads by itself on the new version.
-  Nothing is installed while images are being made. A virtual model being built pauses for the update and
-  carries on from its last save (every 100 steps) when the new version starts. Your photos, galleries and
+  Nothing is installed while images are being made. A virtual model being built saves where it got to,
+  then carries on from that step when the new version starts. Your photos, galleries and
   settings are never touched; a failed update leaves the old version in place (details in the log
   folder's `update.log`).
 - **By hand**: run the install line again from the same place, or replace Photo Studio.exe with a newer

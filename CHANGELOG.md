@@ -6,9 +6,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- **Update while your virtual model is building.** **Update available** now installs even while a virtual
-  model is being built: learning pauses for the restart and carries on from its last save on the new
-  version. It now saves every 100 steps, so at most about 15 minutes of learning is redone.
+- **Learning saves itself whenever Photo Studio closes or updates.** Quit, restart or update at any time
+  while your virtual model is building: learning saves exactly where it got to, then stops, and carries on
+  from that step when Photo Studio starts again. Nothing is redone. **Stop learning** saves first too.
 - **One main screen: reference photos on the left, galleries on the right.** Photo Studio opens straight
   onto your **Reference photos** (what was "My photos") beside your galleries, each with its latest images,
   how many are made and what's waiting for review. Click a gallery to open it. There's no menu to move

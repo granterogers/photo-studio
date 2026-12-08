@@ -9,6 +9,7 @@ import { claimJob, processJob, recoverInterrupted } from '../server/generation/r
 import { loggerOptions } from '../server/lib/log';
 import { cleanupStaleUploads } from '../server/library/service';
 import { localTick, recoverLocal, stopLocal } from '../server/localai/worker';
+import { SAVE_AND_STOP_MS } from '../server/localai/toolkit';
 import { uploadPending } from '../server/reports/service';
 import { blobs } from '../server/storage';
 
@@ -76,15 +77,15 @@ async function shutdown() {
   if (stopping) return;
   stopping = true;
   // Whatever happens below (e.g. the log pipe is gone because the desktop app crashed), exit.
-  setTimeout(() => process.exit(0), 30_000);
+  // Learning gets time to save its progress first (SAVE_AND_STOP_MS), so it carries on from that step.
+  setTimeout(() => process.exit(0), SAVE_AND_STOP_MS + 20_000);
   try {
     log.info('stopping: finishing in-flight jobs');
   } catch {
     /* log destination gone */
   }
   try {
-    await Promise.race([Promise.allSettled([...running]), new Promise((r) => setTimeout(r, 25_000))]);
-    await stopLocal();
+    await Promise.all([Promise.race([Promise.allSettled([...running]), new Promise((r) => setTimeout(r, 25_000))]), stopLocal()]);
     await lockClient.end().catch(() => {});
     await closeDb();
   } finally {
