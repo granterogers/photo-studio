@@ -696,3 +696,5 @@ h1, h2, h3, p { margin: 0; }
 .new-gallery-text { min-height: 42vh; resize: vertical; }
 .new-gallery .style-options { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 900px) { .new-gallery { grid-template-columns: minmax(0, 1fr); } .new-gallery-text { min-height: 220px; } }
+.draft-offer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 12px; padding: 10px 12px; border-radius: var(--r-control); background: color-mix(in srgb, var(--accent) 10%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+.draft-offer-text { margin-top: 2px; overflow-wrap: anywhere; }

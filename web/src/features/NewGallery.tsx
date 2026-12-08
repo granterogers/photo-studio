@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { STYLE_SUGGESTIONS } from '../../../shared/constants';
 import { MAX_PHOTOS, planFromPrompt } from '../../../shared/promptPlan';
 import { Button, Dialog, ErrorText, Field, errMsg } from '../components/ui';
-import { get, post, put } from '../lib/api';
+import { ago, get, post, put } from '../lib/api';
 import { useBootstrap, useEngines, useInvalidate, useLocalAi, usePeople } from '../lib/queries';
 
 /**
@@ -23,7 +23,10 @@ function PromptGalleryDialog({ onClose }: { onClose: () => void }) {
   const engines = useEngines();
   const local = useLocalAi();
   const people = usePeople();
-  const [d, setD] = useState<{ text: string; name: string; count: number; engineId: string; style: string | null } | null>(null);
+  type Draft = { text: string; name: string; count: number; engineId: string; style: string | null };
+  const [d, setD] = useState<Draft | null>(null);
+  // A prompt left unfinished last time is offered, never filled in by itself: a new gallery starts empty.
+  const [saved, setSaved] = useState<{ draft: Draft; at: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -44,16 +47,31 @@ function PromptGalleryDialog({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     get('/api/drafts/new-gallery-prompt')
-      .catch(() => ({ data: null }))
-      .then((r) => setD({ text: '', name: '', count: 1, engineId: '', style: null, ...(r.data ?? {}) }));
+      .catch(() => ({ data: null, updated_at: null }))
+      .then((r) => {
+        const blank: Draft = { text: '', name: '', count: 1, engineId: '', style: null };
+        setD(blank);
+        if (r.data?.text?.trim()) setSaved({ draft: { ...blank, ...r.data }, at: r.updated_at });
+      });
   }, []);
-  const change = (patch: Partial<NonNullable<typeof d>>) =>
+  const carryOn = () => {
+    setD(saved!.draft);
+    setSaved(null);
+  };
+  const discard = () => {
+    setSaved(null);
+    void put('/api/drafts/new-gallery-prompt', { data: null }).catch(() => {});
+  };
+  const change = (patch: Partial<Draft>) => {
+    // Starting something new replaces the unfinished prompt.
+    if (patch.text?.trim()) setSaved(null);
     setD((cur) => {
       const next = { ...cur!, ...patch };
       clearTimeout(timer.current);
       timer.current = setTimeout(() => put('/api/drafts/new-gallery-prompt', { data: next }).catch(() => {}), 500);
       return next;
     });
+  };
 
   const engineId = d?.engineId && usable.some((e) => e.id === d.engineId) ? d.engineId : preferred;
   const engine = usable.find((e) => e.id === engineId);
@@ -99,6 +117,18 @@ function PromptGalleryDialog({ onClose }: { onClose: () => void }) {
       ) : (
         <div className="new-gallery">
           <div className="new-gallery-main">
+            {saved && !d.text.trim() && (
+              <section className="draft-offer" aria-label="Unfinished prompt">
+                <div>
+                  <div className="small"><b>You didn't finish a prompt</b>{saved.at ? ` (${ago(saved.at)})` : ''}</div>
+                  <div className="small muted draft-offer-text">“{saved.draft.text.trim().slice(0, 160)}{saved.draft.text.trim().length > 160 ? '…' : ''}”</div>
+                </div>
+                <div className="btn-row">
+                  <Button size="small" onClick={carryOn}>Carry on with it</Button>
+                  <Button size="small" variant="quiet" onClick={discard}>Discard</Button>
+                </div>
+              </section>
+            )}
             <Field label="What photos do you want?" htmlFor="g-text" hint="Describe them in your own words. A numbered list makes one photo per item; a name, shape (tall, wide, square) and “no people” are read from each item.">
               <textarea
                 id="g-text"

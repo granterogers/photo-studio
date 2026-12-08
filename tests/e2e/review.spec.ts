@@ -132,6 +132,11 @@ test('acceptance 3: a style suggestion goes with every photo, another replaces i
   await p2.goto('/');
   await p2.getByRole('button', { name: 'New gallery' }).first().click();
   const d2 = p2.getByRole('dialog', { name: 'New gallery' });
+  // It's offered, never filled in by itself: a new gallery starts empty.
+  await expect(d2.getByLabel('What photos do you want?')).toHaveValue('');
+  const offer = d2.getByRole('region', { name: 'Unfinished prompt' });
+  await expect(offer).toContainText('soft blues');
+  await offer.getByRole('button', { name: 'Carry on with it' }).click();
   await expect(d2.getByLabel('What photos do you want?')).toHaveValue(/soft blues/);
   await expect(d2.getByRole('button', { name: /^Cool coastal daylight/ })).toHaveAttribute('aria-pressed', 'true');
   await other.close();
@@ -142,6 +147,37 @@ test('acceptance 3: a style suggestion goes with every photo, another replaces i
   const g = (await api('GET', `/api/galleries/${id}`)).gallery;
   expect(g.prompt).toContain('Cool coastal daylight');
   expect(g.prompt).not.toContain('Warm natural daylight');
+
+  // Once made, the prompt is gone: the next New gallery is empty, with nothing offered.
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New gallery' }).first().click();
+  const again = page.getByRole('dialog', { name: 'New gallery' });
+  await expect(again.getByLabel('What photos do you want?')).toHaveValue('');
+  await expect(again.getByRole('region', { name: 'Unfinished prompt' })).toHaveCount(0);
+});
+
+test('an unfinished prompt can be discarded, and typing a new one replaces it', async ({ page }) => {
+  await api('PUT', '/api/drafts/new-gallery-prompt', { data: { text: 'Two photos of me and one of water.', name: 'Old', count: 1, engineId: '', style: null } });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New gallery' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'New gallery' });
+  const offer = dialog.getByRole('region', { name: 'Unfinished prompt' });
+  await expect(offer).toContainText('Two photos of me and one of water.');
+  await expect(dialog.getByLabel('Name')).toHaveValue('');
+  await offer.getByRole('button', { name: 'Discard' }).click();
+  await expect(offer).toHaveCount(0);
+  await expect.poll(async () => (await api('GET', '/api/drafts/new-gallery-prompt')).data).toBeNull();
+
+  await api('PUT', '/api/drafts/new-gallery-prompt', { data: { text: 'Two photos of me and one of water.', name: 'Old', count: 1, engineId: '', style: null } });
+  await page.reload();
+  await page.getByRole('button', { name: 'New gallery' }).first().click();
+  await dialog.getByLabel('What photos do you want?').fill('Me on a mountain at sunrise.');
+  await expect(offer).toHaveCount(0);
+  await dialog.getByRole('button', { name: /^Create and make/ }).click();
+  await expect(page).toHaveURL(/\/galleries\//);
+  const id = new URL(page.url()).pathname.split('/')[2];
+  const g = (await api('GET', `/api/galleries/${id}`)).gallery;
+  expect(g.source_prompt).toBe('Me on a mountain at sunrise.');
 });
 
 test('16d: say what is wrong with a photo; it fixes that one and becomes a lesson for later ones', async ({ page }) => {

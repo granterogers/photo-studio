@@ -5,6 +5,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **A new gallery no longer picks up an old prompt.** New gallery used to reopen the last prompt you
+  hadn't finished, filled in as if you'd just written it, so a gallery could be made from old text. It
+  now always opens empty. If you left one unfinished, it's shown above the box with **Carry on with it**
+  or **Discard**, and typing something new replaces it.
+
 ### Added
 - **Learning saves itself whenever Photo Studio closes or updates.** Quit, restart or update at any time
   while your virtual model is building: learning saves exactly where it got to, then stops, and carries on
