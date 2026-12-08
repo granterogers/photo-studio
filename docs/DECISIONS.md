@@ -421,3 +421,9 @@ earlier decision was reversed, the entry says so.
     old prompt the owner hadn't meant to use. The dialog now always opens empty; a saved draft with text
     is shown above the box (with how long ago) and is used only on **Carry on with it**. **Discard**
     deletes it, typing new text replaces it, and creating a gallery clears it as before.
+78. **The time left while learning is the trainer's own estimate.** AI Toolkit's progress bar works it out
+    from its current speed and Photo Studio already turns that into "Step N of M (x%) · about T left"
+    (`describeBar`). The card used to also average time per step since `started_at`, which counts stops,
+    restarts and model loading, so after a resume it disagreed by hours. The card now shows one line, the
+    step and the trainer's estimate, and no second detail line for steps. Once steps are counting the stage
+    is set to Learning, since "Caching latents" ("Reading your photos") runs again on every resume.

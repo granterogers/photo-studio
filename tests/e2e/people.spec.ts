@@ -77,6 +77,27 @@ test('a build that did not finish shows one clear choice: resume or start over',
   expect((await api('GET', '/api/people')).people[0].models.map((m: any) => m.status)).toEqual(['ready']);
 });
 
+test("a build in progress shows one time left: the trainer's own, not an average since it first started", async ({ page }) => {
+  test.setTimeout(120_000);
+  await resetData();
+  await seedPhotos(10, { approve: 10, active: 4 });
+  await api('POST', '/api/local-ai/install');
+  await until(async () => (await api('GET', '/api/local-ai')).status === 'ready');
+  // Started 3 days ago and stopped in between: an average would say hours; the trainer says 27 minutes.
+  await sql(
+    `insert into studio.person_models (person_id, base_model, trigger_word, photo_ids, steps, progress_step, status, stage, detail, started_at)
+     select id, 'Tongyi-MAI/Z-Image-Turbo', trigger_word, (select array_agg(id) from studio.photos where status = 'approved'), 2500, 2326, 'training',
+            'Learning (this takes a few hours; you can keep using Photo Studio)', 'Step 2325 of 2500 (93%) · about 27 min left', now() - interval '3 days'
+     from studio.people where id = $1`,
+    [ME],
+  );
+  await page.goto('/settings/local');
+  const card = page.getByRole('region', { name: 'Virtual model' });
+  await expect(card.getByText('Step 2326 of 2500 · 93% · about 27 min left')).toBeVisible();
+  await expect(card.getByText(/min left/)).toHaveCount(1);
+  await sql(`delete from studio.person_models`);
+});
+
 test('remove the free AI from this PC to get the space back; the virtual model is kept unless asked', async ({ page }) => {
   test.setTimeout(120_000);
   await resetData();

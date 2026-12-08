@@ -266,7 +266,8 @@ export class RealRuntime implements LocalRuntime {
     }
 
     // 2. Learn. AI Toolkit resumes from its last checkpoint if this was interrupted before.
-    onProgress({ stage: 'Learning (this takes a few hours; you can keep using Photo Studio)' });
+    const learning = 'Learning (this takes a few hours; you can keep using Photo Studio)';
+    onProgress({ stage: learning });
     const jobFile = join(base, 'train.json');
     // The model's tokenizer, text encoder, VAE and the training adapter from their downloaded folders, so
     // nothing has to be looked up online.
@@ -288,7 +289,8 @@ export class RealRuntime implements LocalRuntime {
         log,
         onChunk: (c) => {
           const step = parseProgress(c, input.steps);
-          if (step !== null) onProgress({ step });
+          // Steps counting means it's learning, whatever was printed before (e.g. "Caching latents").
+          if (step !== null) onProgress({ step, stage: learning });
         },
         onLine: (l) => {
           if (TRIED_INTERNET.test(l)) triedInternet = true;

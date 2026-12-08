@@ -1,7 +1,7 @@
 // What the browser sees of the free on-this-PC image AI, and the requests it can make. The work itself
 // (downloading, learning, making images) happens in the worker.
 import { existsSync } from 'node:fs';
-import { lstat, readdir } from 'node:fs/promises';
+import { lstat, readdir, realpath, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { config } from '../config';
 import { db, many, maybe, one } from '../db/pool';
@@ -146,21 +146,39 @@ export async function requestRemove(removeModels: boolean) {
 
 /** How much disk the free image AI takes, and how much of that is the virtual models. */
 export async function diskUsage() {
-  const root = config().LOCAL_AI_DIR;
+  // On Windows the folder is a junction to where it really is, kept short (shortPath.ts): measure that.
+  const root = await realpath(config().LOCAL_AI_DIR).catch(() => config().LOCAL_AI_DIR);
   const [total, models] = await Promise.all([folderBytes(root), folderBytes(dirs(root).models)]);
   return { bytes: total, modelsBytes: models };
 }
 
-async function folderBytes(dir: string): Promise<number> {
+/** Everything in a folder, following links and junctions but counting each real file and folder once. */
+export async function folderBytes(dir: string): Promise<number> {
   let sum = 0;
+  const seen = new Set<string>();
   const walk = async (d: string) => {
-    const entries = await readdir(d, { withFileTypes: true }).catch(() => []);
+    const real = await realpath(d).catch(() => null);
+    if (!real || seen.has(real)) return;
+    seen.add(real);
+    const entries = await readdir(real, { withFileTypes: true }).catch(() => []);
     await Promise.all(
       entries.map(async (e) => {
-        const p = join(d, e.name);
-        if (e.isSymbolicLink()) return;
+        const p = join(real, e.name);
         if (e.isDirectory()) return walk(p);
-        sum += (await lstat(p).catch(() => null))?.size ?? 0;
+        if (e.isFile()) {
+          if (seen.has(p)) return;
+          seen.add(p);
+          return void (sum += (await lstat(p).catch(() => null))?.size ?? 0);
+        }
+        // A link, a junction, or a type the system didn't say: look at what it points to.
+        const target = await realpath(p).catch(() => null);
+        const st = target ? await stat(target).catch(() => null) : null;
+        if (!target || !st) return;
+        if (st.isDirectory()) return walk(target);
+        if (st.isFile() && !seen.has(target)) {
+          seen.add(target);
+          sum += st.size;
+        }
       }),
     );
   };
