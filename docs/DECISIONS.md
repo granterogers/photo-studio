@@ -131,8 +131,8 @@ earlier decision was reversed, the entry says so.
     the old one (keeping the old one until the new one is in) and starts it. No auto-updater framework.
     (Until 1.4.36 the app was a folder and `apply-update.ps1` swapped the folder; see 44.)
 41. **Updates install only when the user says so** (Update and restart, or Quit), never in the middle of
-    making images, learning or setting up the local AI. Data lives outside the app folder, so an update
-    can't touch it.
+    making images or setting up the local AI (learning no longer holds it back; see 75). Data lives outside
+    the app folder, so an update can't touch it.
 42. **Settings is a pop-up over the current page** rather than a page of its own, so it's quick to dip into
     and close. The page behind keeps its route; Settings has its own URL (`/settings/<tab>`) so links to it
     still work.
@@ -400,3 +400,10 @@ earlier decision was reversed, the entry says so.
     state to not installed; with `models: true` it also deletes the learned models and their rows. It is
     refused while a model is building or a local job is running, and `GET /api/local-ai/disk` shows the
     size first. The learned model is small and costs hours to rebuild, so it's kept by default.
+75. **An update can be installed while a virtual model is building; learning carries on afterwards.** The
+    owner was blocked from updating for the 7+ hours a model takes. Learning already survives a restart:
+    on quit the worker stops it (status `interrupted`), and at the next start `recoverLocal` queues it
+    again and AI Toolkit resumes from its last checkpoint. So `installUpdate` no longer refuses while
+    learning; it still waits for images being made (they can't be collected after a restart), setup and
+    removal. Checkpoints are now saved every 100 steps instead of 250, so a restart loses at most about
+    15 minutes of learning.
