@@ -6,6 +6,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **One time left while your virtual model builds, and the right one.** The card showed two estimates. The
+  top one averaged over everything since learning first started, including time it was stopped, so after
+  a resume it said hours instead of minutes. Now there's one line, with the trainer's own estimate from its
+  current speed. The card also says "Learning" once the steps are counting, not "Reading your photos".
+- **Remove from this PC shows the real size.** On Windows the free AI's folder is reached through a
+  shortcut (a junction) to where it really is, and only the shortcut was measured (a few hundred KB). It
+  now measures the real folder, counting each file once.
 - **A new gallery no longer picks up an old prompt.** New gallery used to reopen the last prompt you
   hadn't finished, filled in as if you'd just written it, so a gallery could be made from old text. It
   now always opens empty. If you left one unfinished, it's shown above the box with **Carry on with it**

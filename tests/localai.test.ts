@@ -187,3 +187,24 @@ describe('learning uses the downloaded model folders', () => {
     expect(model).toMatchObject({ name_or_path: BASE_MODEL, extras_name_or_path: '/snap', assistant_lora_path: '/snap2/a.safetensors' });
   });
 });
+
+describe('disk space used by the free AI', () => {
+  it('measures the real folder behind a link (a junction on Windows), counting each file once', async () => {
+    const { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { folderBytes } = await import('../server/localai/service');
+    const base = mkdtempSync(join(tmpdir(), 'ps-disk-'));
+    const real = join(base, 'PSAI-abc123');
+    mkdirSync(join(real, 'hf-cache', 'blobs'), { recursive: true });
+    mkdirSync(join(real, 'hf-cache', 'snapshots'), { recursive: true });
+    writeFileSync(join(real, 'hf-cache', 'blobs', 'big'), Buffer.alloc(5000));
+    writeFileSync(join(real, 'small'), Buffer.alloc(100));
+    // A snapshot links to its blob: not counted twice.
+    symlinkSync(join(real, 'hf-cache', 'blobs', 'big'), join(real, 'hf-cache', 'snapshots', 'big'));
+    // Where Photo Studio looks is a link to the real folder.
+    symlinkSync(real, join(base, 'local-ai'), 'junction');
+    expect(await folderBytes(join(base, 'local-ai'))).toBe(5100);
+    expect(await folderBytes(join(base, 'missing'))).toBe(0);
+  });
+});
