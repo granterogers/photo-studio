@@ -276,9 +276,10 @@ export async function startBackend(o: BackendOptions): Promise<Backend> {
     async stop() {
       stopping = true;
       const exited = (c: ChildProcess) => (c.exitCode !== null ? Promise.resolve() : new Promise<void>((r) => c.once('exit', () => r())));
-      // Ask politely (Windows has no SIGTERM); the worker finishes in-flight jobs for up to 25 s.
+      // Ask politely (Windows has no SIGTERM); the worker finishes in-flight jobs for up to 25 s, and a
+      // virtual model being built saves its progress first (up to 90 s), so it carries on from that step.
       for (const c of [worker, server]) if (c.connected) c.send('shutdown');
-      await Promise.race([Promise.all([exited(worker), exited(server)]), new Promise((r) => setTimeout(r, 30_000))]);
+      await Promise.race([Promise.all([exited(worker), exited(server)]), new Promise((r) => setTimeout(r, 120_000))]);
       for (const c of [worker, server]) if (c.exitCode === null) c.kill();
       await pgServer.stop().catch(() => {});
       dbLog.end();

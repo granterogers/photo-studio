@@ -52,18 +52,53 @@ const OFFLINE_KEYS = ['HF_HUB_OFFLINE', 'TRANSFORMERS_OFFLINE', 'HF_DATASETS_OFF
  * itself, before anything is imported, so learning can never start a download, whatever the environment
  * it was started with. (A learning run once tried to fetch the 12.3 GB model again and failed on the
  * connection.) Run from AI Toolkit's folder, like run.py.
+ *
+ * With `stopFile`, learning can be stopped without losing anything: after each step it looks for that
+ * file and, once it's there, saves the model and its optimizer state at that step and stops (run.py
+ * treats the interrupt as "Job stopped"). The next run carries on from that exact step. Photo Studio
+ * writes the file when it closes, updates or is told to stop learning.
  */
-export function offlineRunArgs(jobFile: string): string[] {
+export function offlineRunArgs(jobFile: string, stopFile?: string): string[] {
   return [
     '-c',
     [
       'import os, runpy, sys',
       `for k in ${JSON.stringify(OFFLINE_KEYS)}: os.environ[k] = "1"`,
       `sys.argv = ["run.py", ${JSON.stringify(jobFile)}]`,
+      ...(stopFile
+        ? [
+            `STOP = ${JSON.stringify(stopFile)}`,
+            'sys.path.insert(0, os.getcwd())',
+            'import toolkit.job as _tj',
+            '_get_job = _tj.get_job',
+            'def _save_and_stop(p, hook):',
+            '    def end_step_hook():',
+            '        hook()',
+            '        if os.path.exists(STOP):',
+            '            bar = getattr(p, "progress_bar", None)',
+            '            if bar is not None: bar.pause()',
+            '            print("\\nSaving at step %d before stopping" % p.step_num, flush=True)',
+            '            opt = getattr(p, "optimizer", None)',
+            '            if opt is not None: opt.zero_grad()',
+            '            p.save(p.step_num)',
+            '            print("Saved at step %d; stopping" % p.step_num, flush=True)',
+            '            raise KeyboardInterrupt',
+            '    return end_step_hook',
+            'def _job(*a, **k):',
+            '    job = _get_job(*a, **k)',
+            '    for p in getattr(job, "process", []):',
+            '        if hasattr(p, "end_step_hook"): p.end_step_hook = _save_and_stop(p, p.end_step_hook)',
+            '    return job',
+            '_tj.get_job = _job',
+          ]
+        : []),
       'runpy.run_path("run.py", run_name="__main__")',
     ].join('\n'),
   ];
 }
+
+/** How long learning gets to finish its step and save before it is stopped anyway. */
+export const SAVE_AND_STOP_MS = 90_000;
 
 /** Output that means AI Toolkit tried the internet while learning (it should never need to). */
 export const TRIED_INTERNET = /xethub|CAS Client Error|OfflineModeIsEnabled|LocalEntryNotFoundError|Downloading \S+ from \S+ into/;

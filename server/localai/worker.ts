@@ -8,7 +8,7 @@ import { reportError } from '../reports/service';
 import { scrub } from '../lib/log';
 import { blobs } from '../storage';
 import { localRuntime, type Progress } from './runtime';
-import { describeBar, dirs, mergeTags, parseTags } from './toolkit';
+import { describeBar, dirs, mergeTags, parseTags, SAVE_AND_STOP_MS } from './toolkit';
 
 type Log = { info: (o: any, m?: string) => void; warn: (o: any, m?: string) => void; error: (o: any, m?: string) => void };
 
@@ -144,7 +144,8 @@ export async function stopLocal() {
   for (const c of [current, fetching]) {
     if (!c) continue;
     c.abort.abort();
-    await Promise.race([c.done, new Promise((r) => setTimeout(r, 10_000))]);
+    // Learning saves its progress before it stops (up to SAVE_AND_STOP_MS); everything else stops at once.
+    await Promise.race([c.done, new Promise((r) => setTimeout(r, SAVE_AND_STOP_MS + 10_000))]);
   }
   const rt = await localRuntime();
   await rt?.stopEngine().catch(() => {});

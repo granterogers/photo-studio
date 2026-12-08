@@ -116,6 +116,64 @@ describe('learning never downloads', () => {
   });
 });
 
+describe('learning saves before it stops', () => {
+  it('saves the model at the step it reached, then stops, when the stop file appears', async () => {
+    const { spawnSync } = await import('node:child_process');
+    const { existsSync, mkdirSync, mkdtempSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { offlineRunArgs } = await import('../server/localai/toolkit');
+    if (spawnSync('python3', ['--version']).status !== 0) return; // no Python here
+    const dir = mkdtempSync(join(tmpdir(), 'ps-stop-'));
+    const stop = join(dir, 'save-and-stop');
+    // A stand-in for AI Toolkit: run.py, toolkit.job.get_job and a trainer that calls end_step_hook each step.
+    mkdirSync(join(dir, 'toolkit'));
+    writeFileSync(join(dir, 'toolkit', '__init__.py'), '');
+    writeFileSync(
+      join(dir, 'toolkit', 'job.py'),
+      [
+        'import os, sys',
+        'class P:',
+        '    step_num = 0',
+        '    optimizer = None',
+        '    def end_step_hook(self): print("hook", self.step_num)',
+        '    def save(self, step=None): print("save", step)',
+        '    def run(self):',
+        '        for step in range(10):',
+        '            self.step_num = step + 1',
+        '            if step == 3: open(os.environ["STOP_AT_4"], "w").close()',
+        '            self.end_step_hook()',
+        'class J:',
+        '    def __init__(self): self.process = [P()]',
+        '    def run(self): self.process[0].run()',
+        'def get_job(config, name=None): return J()',
+      ].join('\n'),
+    );
+    writeFileSync(
+      join(dir, 'run.py'),
+      [
+        'import sys, os',
+        'sys.path.insert(0, os.getcwd())',
+        'from toolkit.job import get_job',
+        'try:',
+        '    get_job(sys.argv[1]).run()',
+        'except KeyboardInterrupt:',
+        '    print("Job stopped")',
+        '    sys.exit(0)',
+      ].join('\n'),
+    );
+    const r = spawnSync('python3', offlineRunArgs('job.json', stop), { cwd: dir, env: { PATH: process.env.PATH, STOP_AT_4: stop }, encoding: 'utf8' });
+    expect(r.stderr).toBe('');
+    const out = r.stdout.trim().split('\n').filter(Boolean);
+    expect(out).toEqual(['hook 1', 'hook 2', 'hook 3', 'hook 4', '', 'Saving at step 4 before stopping', 'save 4', 'Saved at step 4; stopping', 'Job stopped'].filter(Boolean));
+    expect(existsSync(stop)).toBe(true);
+    // Without a stop file it runs to the end and never saves early.
+    const all = spawnSync('python3', offlineRunArgs('job.json', join(dir, 'other')), { cwd: dir, env: { PATH: process.env.PATH, STOP_AT_4: join(dir, 'unused') }, encoding: 'utf8' });
+    expect(all.stdout).toContain('hook 10');
+    expect(all.stdout).not.toContain('save');
+  });
+});
+
 describe('learning uses the downloaded model folders', () => {
   it('points the tokenizer, text encoder, VAE and adapter at their local copies', async () => {
     const { hfSnapshot, trainingJob, BASE_MODEL } = await import('../server/localai/toolkit');
