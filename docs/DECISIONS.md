@@ -416,3 +416,8 @@ earlier decision was reversed, the entry says so.
     and gives it 90 s to finish the step and save before the process is killed; the worker and the desktop
     app wait that long when closing. A leftover file is deleted before each run. The scheduled saves stay,
     for power cuts and crashes.
+77. **An unfinished New gallery prompt is offered, never filled in.** The draft is kept on the server so
+    it follows you to another browser (acceptance 3), but filling it in silently made a gallery from an
+    old prompt the owner hadn't meant to use. The dialog now always opens empty; a saved draft with text
+    is shown above the box (with how long ago) and is used only on **Carry on with it**. **Discard**
+    deletes it, typing new text replaces it, and creating a gallery clears it as before.
