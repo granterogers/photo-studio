@@ -168,7 +168,7 @@ function UpdateButton() {
         className={`update-btn ${u.status === 'ready' && !restarting ? 'ready' : ''}`}
         onClick={() => void update()}
         disabled={busy || !!restarting || u.status === 'installing'}
-        title={u.status === 'ready' ? `Install ${u.latest} now. Photo Studio restarts on the new version.` : u.status === 'downloading' || u.status === 'preparing' ? 'Getting it ready in the background; you can keep working.' : undefined}
+        title={u.status === 'ready' ? `Install ${u.latest} now. Photo Studio restarts on the new version; a virtual model being built carries on from its last save.` : u.status === 'downloading' || u.status === 'preparing' ? 'Getting it ready in the background; you can keep working.' : undefined}
       >
         <Icon name="download" />
         <span>{label}</span>

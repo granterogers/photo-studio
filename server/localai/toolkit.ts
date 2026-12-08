@@ -183,7 +183,7 @@ export function trainingJob(s: TrainingSpec) {
           trigger_word: s.triggerWord,
           performance_log_every: 50,
           network: { type: 'lora', linear: 32, linear_alpha: 32 },
-          save: { dtype: 'bf16', save_every: 250, max_step_saves_to_keep: 2, save_format: 'diffusers', push_to_hub: false },
+          save: { dtype: 'bf16', save_every: 100, max_step_saves_to_keep: 2, save_format: 'diffusers', push_to_hub: false },
           datasets: [
             {
               folder_path: s.datasetDir,

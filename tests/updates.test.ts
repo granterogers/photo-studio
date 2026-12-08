@@ -6,7 +6,8 @@ import { APP_VERSION } from '../shared/constants';
 import { loadConfig } from '../server/config';
 import { db } from '../server/db/pool';
 import { checkForUpdates, installUpdate, isNewer, parseVersion, resetUpdates, updateStatus, whatsNew } from '../server/updates';
-import { api, reset, setup } from './helpers';
+import { SELF_PERSON_ID } from '../shared/people';
+import { api, approvedActivePhotos, reset, setup } from './helpers';
 
 const FEED = 'https://api.github.test/releases/latest';
 const LIST = 'https://api.github.test/releases?per_page=30';
@@ -155,6 +156,12 @@ describe('updates', () => {
     expect(busy.json.message).toMatch(/still being made/);
     await db().query(`delete from studio.jobs`);
 
+    // A virtual model learning doesn't hold it back: learning carries on from its last save after the restart.
+    await db().query(
+      `insert into studio.person_models (person_id, base_model, trigger_word, photo_ids, steps, status, progress_step)
+       select id, 'm', trigger_word, $2::uuid[], 2500, 'training', 13 from studio.people where id = $1`,
+      [SELF_PERSON_ID, await approvedActivePhotos(1)],
+    );
     const ok = await api('POST', '/api/updates/install');
     expect(ok.status).toBe(200);
     expect(ok.json.status).toBe('installing');

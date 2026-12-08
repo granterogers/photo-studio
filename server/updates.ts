@@ -297,15 +297,17 @@ export async function installUpdate() {
   const st = s();
   if (!st.canInstall) throw conflict('UPDATE_UNAVAILABLE', 'Updates install themselves only in the Windows app (Photo Studio.exe). Here, pull the latest code instead.');
   if (st.status !== 'ready' || !readyTag) throw conflict('UPDATE_NOT_READY', 'There is no downloaded update to install. Check for updates first.');
-  const busy = await one<{ jobs: number; learning: number; setup: number }>(
+  // Learning doesn't hold an update back: it stops with Photo Studio and carries on from its last save when
+  // the new version starts (recoverLocal). Images being made, setup and removal do.
+  const busy = await one<{ jobs: number; setup: number; removing: number }>(
     db(),
     `select (select count(*)::int from studio.jobs where status in ('queued','sending','generating')) as jobs,
-            (select count(*)::int from studio.person_models where status in ('queued','training')) as learning,
-            (select count(*)::int from studio.local_ai where status in ('queued','installing')) as setup`,
+            (select count(*)::int from studio.local_ai where status in ('queued','installing')) as setup,
+            (select count(*)::int from studio.local_ai where status = 'removing') as removing`,
   );
   if (busy.jobs) throw conflict('BUSY', `${busy.jobs} image${busy.jobs === 1 ? ' is' : 's are'} still being made. Update once ${busy.jobs === 1 ? "it's" : "they're"} done.`);
-  if (busy.learning) throw conflict('BUSY', 'Photo Studio is learning a face and body. Update once that has finished.');
   if (busy.setup) throw conflict('BUSY', 'The free image AI is still being set up. Update once that has finished.');
+  if (busy.removing) throw conflict('BUSY', 'The free image AI is being removed. Update once that has finished.');
   st.status = 'installing';
   process.send!({ type: 'install-update', file: fileFor(readyTag), tag: readyTag });
   return updateStatus();
