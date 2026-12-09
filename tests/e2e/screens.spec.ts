@@ -282,6 +282,15 @@ test('a gallery from one prompt', async ({ page }) => {
     await p.getByRole('dialog', { name: 'New gallery' }).getByRole('button', { name: /Past prompts/ }).click();
   }, [1440]);
   await shoot(page, '29-prompt-gallery', `/galleries/${gallery.id}`);
+  await shoot(page, '29b-update-gallery', `/galleries/${gallery.id}`, async (p) => {
+    await p.getByRole('button', { name: 'Update gallery' }).click();
+  }, [1440, 390]);
+  await shoot(page, '29c-update-gallery-photos', `/galleries/${gallery.id}`, async (p) => {
+    await p.getByRole('button', { name: 'Update gallery' }).click();
+    const d = p.getByRole('dialog', { name: 'Update gallery' });
+    await d.getByRole('button', { name: /^Reference photos/ }).click();
+    await d.getByRole('group', { name: 'Reference photos for this gallery' }).getByRole('checkbox').first().uncheck();
+  }, [1440, 390]);
   await shoot(page, '30-photo-viewer', `/galleries/${gallery.id}/photos/${shots[0].candidates[0].id}`);
   await shoot(page, '30b-photo-viewer-wide', `/galleries/${gallery.id}/photos/${shots[2].candidates[0].id}`, undefined, [1440]);
 });

@@ -16,6 +16,7 @@ import * as reports from '../reports/service';
 import * as jobs from '../generation/jobs';
 import { badRequest, notFound } from '../lib/errors';
 import * as galleries from '../library/galleries';
+import * as galleryUpdate from '../library/galleryUpdate';
 import * as people from '../library/people';
 import * as library from '../library/service';
 import * as localAi from '../localai/service';
@@ -164,6 +165,15 @@ export async function apiRoutes(app: FastifyInstance) {
   app.delete('/api/galleries/:id', async (req) => galleries.removeGallery(params(req).id, query(req).deleteFinished === '1'));
   app.get('/api/prompt-history', async () => galleries.promptHistory());
   app.delete('/api/prompt-history/:id', async (req) => galleries.forgetPrompt(params(req).id));
+  app.post('/api/galleries/:id/reprompt', async (req) => galleryUpdate.reprompt(params(req).id, { text: body(req).text }));
+  app.get('/api/galleries/:id/references', async (req) => galleryUpdate.galleryReferences(params(req).id));
+  app.put('/api/galleries/:id/references', async (req) => galleryUpdate.setExcludedPhotos(params(req).id, body(req).excluded));
+  app.get('/api/galleries/:id/remake', async (req) => galleryUpdate.planRemake(params(req).id));
+  app.post('/api/galleries/:id/remake', async (req) => {
+    const b = body(req);
+    if (b.confirm !== true) throw badRequest('CONFIRM_REQUIRED', 'Confirm the estimated cost first.');
+    return galleryUpdate.enqueueRemake(params(req).id, b.clientKey);
+  });
   app.post('/api/galleries/:id/shots', async (req) => ({ shot: await galleries.createShot(params(req).id, body(req)) }));
   app.post('/api/galleries/:id/reorder', async (req) => {
     await galleries.reorderShots(params(req).id, body(req).ids ?? []);

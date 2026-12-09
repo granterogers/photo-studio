@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { api, generate, resetData, seedGallery, seedPhotos, waitForJobs } from './seed';
+import { api, clientKey, generate, resetData, seedGallery, seedPhotos, waitForJobs } from './seed';
 
 test.beforeEach(async () => {
   await resetData();
@@ -248,4 +248,41 @@ test('the reference photos fold away so the galleries get the whole width, and s
   await expect(page.getByRole('heading', { name: 'Reference photos' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Show reference photos' }).click();
   await expect(page.getByRole('heading', { name: 'Reference photos' })).toBeVisible();
+});
+
+test('update a gallery: change its prompt, untick a reference photo, and remake every photo', async ({ page }) => {
+  await seedPhotos(4);
+  const { gallery } = await api('POST', '/api/galleries/from-prompt', { text: 'Short brown hair.\n1. At a desk, head and shoulders\n2. Walking in a park, full body', engineId: 'stub' });
+  await api('POST', `/api/galleries/${gallery.id}/generate-missing`, { clientKey: clientKey(), confirm: true });
+  await waitForJobs();
+  const before = await api('GET', `/api/galleries/${gallery.id}`);
+  const old = before.shots.map((s: any) => s.candidates[0].id);
+
+  await page.goto(`/galleries/${gallery.id}`);
+  await page.getByRole('button', { name: 'Update gallery' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Update gallery' });
+  const prompt = dialog.getByLabel('Your prompt for this gallery');
+  await expect(prompt).toHaveValue(/Short brown hair/);
+  await prompt.fill('Long curly red hair.\n1. At a desk, head and shoulders\n2. Walking in a park, full body');
+
+  await dialog.getByRole('button', { name: /^Reference photos/ }).click();
+  const ticks = dialog.getByRole('group', { name: 'Reference photos for this gallery' }).getByRole('checkbox');
+  expect(await ticks.count()).toBeGreaterThan(0);
+  await ticks.first().uncheck();
+  await expect(ticks.first()).not.toBeChecked();
+
+  await dialog.getByRole('button', { name: 'Save and remake all photos' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Remake every photo' });
+  await expect(confirm.getByRole('row')).toHaveCount(3);
+  await confirm.getByRole('button', { name: 'Remake 2 photos' }).click();
+  await expect(confirm).toHaveCount(0);
+  await waitForJobs();
+
+  const after = await api('GET', `/api/galleries/${gallery.id}`);
+  expect(after.gallery.source_prompt).toContain('Long curly red hair');
+  expect(after.gallery.excluded_photo_ids).toHaveLength(1);
+  const live = after.shots.flatMap((s: any) => s.candidates.filter((c: any) => !c.deleted_at).map((c: any) => c.id));
+  expect(live).toHaveLength(2);
+  expect(live.some((id: string) => old.includes(id))).toBe(false);
+  for (const s of after.shots) expect([s.primary_photo_id, ...s.supporting_photo_ids]).not.toContain(after.gallery.excluded_photo_ids[0]);
 });

@@ -22,6 +22,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
   or **Discard**, and typing something new replaces it.
 
 ### Added
+- **Update a whole gallery.** A gallery now has **Update gallery**. Change its prompt (say, a different
+  haircut) and press **Save and remake all photos**: after the estimate, every photo is made again from the
+  new prompt, and each new image takes the old one's place when it's ready (the old ones go to the trash).
+  For a gallery made from a prompt, the numbered items are its photos: each keeps its place, new items are
+  added and removed ones taken out, and the style you chose is kept.
+- **Choose a gallery's reference photos.** The **Reference photos** tab in Update gallery shows every photo
+  of you the gallery is made from, ticked, with how many of its photos use each. Untick one and it's never
+  sent for that gallery again; its photos that used it get another of your approved photos instead. Other
+  galleries still use it.
 - **Past prompts in New gallery.** Every prompt a gallery was made from is kept (newest first, once each,
   with its style). **Past prompts** above the box lists them; pick one to use it again, or remove it with
   ×. The prompts of galleries you've already made are there from the start.

@@ -439,3 +439,15 @@ earlier decision was reversed, the entry says so.
 81. **Folding the reference photos is remembered per computer (localStorage).** It's a view preference,
     not data. Folded, the left column becomes a 44 px strip with the count; on a narrow window it's a bar
     above the galleries. Large dialogs now scroll only their body, so Cancel and Create stay in view.
+82. **Updating a gallery re-plans it in place and remakes with Replace.** A new prompt for a gallery made
+    from a prompt goes through the same `planFromPrompt` as New gallery; its items are matched to the
+    existing photos by position, so each keeps its history, extras are added and surplus ones removed
+    (trash). Photos whose text changed choose their reference photos again. Remake is one Replace per
+    photo (`replaces` = its newest live image), so nothing is lost until the new image is ready; photos
+    already being made are skipped, it shows the estimate first and the spend cap applies, and one click
+    key covers the batch (`<key>:r<i>`).
+83. **Unticked reference photos are stored per gallery and checked when a request is built.**
+    `galleries.excluded_photo_ids` (migration 026) is applied in `pickReferences` for that gallery, and
+    `planRequest` re-picks a shot's photos if any of them is excluded, so an unticked photo can never be
+    sent even if a shot was set to it by hand. Ticking it again doesn't switch photos back; it just makes
+    it eligible again.
