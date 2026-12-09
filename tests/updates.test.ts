@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { APP_VERSION } from '../shared/constants';
 import { loadConfig } from '../server/config';
 import { db } from '../server/db/pool';
-import { checkForUpdates, installUpdate, isNewer, parseVersion, resetUpdates, updateStatus, whatsNew } from '../server/updates';
+import { autoInstall, checkForUpdates, installUpdate, isNewer, parseVersion, resetUpdates, updateStatus, whatsNew } from '../server/updates';
 import { SELF_PERSON_ID } from '../shared/people';
 import { api, approvedActivePhotos, reset, setup } from './helpers';
 
@@ -126,24 +126,14 @@ describe('updates', () => {
     expect(install.json.message).toMatch(/only in the Windows app/);
   });
 
-  it('in the Windows app, downloads in the background, then installs only when asked and nothing is running', async () => {
+  it('in the Windows app, downloads in the background, then installs itself once no images are being made', async () => {
     configure(true);
     const zip = await appZip();
     mockGitHub(release('v99.0.0', zip), zip);
     // Not downloaded yet.
     expect((await api('POST', '/api/updates/install')).json.code).toBe('UPDATE_NOT_READY');
-    await checkForUpdates();
-    await settle();
-    expect(updateStatus()).toMatchObject({ status: 'ready', latest: 'v99.0.0', downloadedBytes: zip.length, totalBytes: zip.length });
-    expect(process.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'update-ready', tag: 'v99.0.0' }));
-    // The header's "Update available" button shows it; no notifications pile up.
-    expect((await db().query(`select 1 from studio.notifications where kind = 'update'`)).rowCount).toBe(0);
-    // Checking again doesn't download it twice.
-    await checkForUpdates();
-    await settle();
-    expect(updateStatus().status).toBe('ready');
 
-    // An image being made: wait.
+    // An image being made: the update downloads, then waits for it.
     const { gallery } = (await api('POST', '/api/galleries', { name: 'Busy', template: 'empty' })).json;
     const shot = (await api('POST', `/api/galleries/${gallery.id}/shots`, { name: 'S', prompt: 'p', engine_id: 'stub' })).json.shot;
     await db().query(
@@ -151,9 +141,23 @@ describe('updates', () => {
        values ($1, 'stub', 'stub-1', 'k', 'h', '{}', 'generating')`,
       [shot.id],
     );
+    await checkForUpdates();
+    await settle();
+    await vi.waitFor(() => expect(updateStatus().waitingFor).toMatch(/still being made/));
+    expect(updateStatus()).toMatchObject({ status: 'ready', latest: 'v99.0.0', downloadedBytes: zip.length, totalBytes: zip.length });
+    expect(process.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'update-ready', tag: 'v99.0.0' }));
+    expect(process.send).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'install-update' }));
+    // The header's "Update available" button shows it; no notifications pile up.
+    expect((await db().query(`select 1 from studio.notifications where kind = 'update'`)).rowCount).toBe(0);
+    // Checking again doesn't download it twice.
+    await checkForUpdates();
+    await settle();
+    expect(updateStatus().status).toBe('ready');
+    // Asking now explains why not.
     const busy = await api('POST', '/api/updates/install');
     expect(busy.status).toBe(409);
     expect(busy.json.message).toMatch(/still being made/);
+    expect(await autoInstall()).toBe(false);
     await db().query(`delete from studio.jobs`);
 
     // A virtual model learning doesn't hold it back: learning carries on from its last save after the restart.
@@ -162,10 +166,20 @@ describe('updates', () => {
        select id, 'm', trigger_word, $2::uuid[], 2500, 'training', 13 from studio.people where id = $1`,
       [SELF_PERSON_ID, await approvedActivePhotos(1)],
     );
-    const ok = await api('POST', '/api/updates/install');
-    expect(ok.status).toBe(200);
-    expect(ok.json.status).toBe('installing');
+    // The next look (every minute) finds nothing being made, and installs it.
+    expect(await autoInstall()).toBe(true);
+    expect(updateStatus()).toMatchObject({ status: 'installing', waitingFor: null });
     expect(process.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'install-update', tag: 'v99.0.0', file: expect.stringMatching(/Photo-Studio-v99\.0\.0\.exe$/) }));
+  });
+
+  it('with nothing being made, a downloaded update installs itself straight away', async () => {
+    configure(true);
+    const zip = await appZip();
+    mockGitHub(release('v99.0.1', zip), zip);
+    await checkForUpdates();
+    await settle();
+    await vi.waitFor(() => expect(updateStatus().status).toBe('installing'));
+    expect(process.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'install-update', tag: 'v99.0.1' }));
   });
 
   it('rejects a download that is not Photo Studio', async () => {

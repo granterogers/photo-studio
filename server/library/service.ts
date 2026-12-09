@@ -143,10 +143,15 @@ export async function ingestPhoto(bytes: Buffer, filename: string, source: strin
   ).catch((e) => {
     throw fromDbError(e) ?? e;
   });
+  // Every photo you add is used: there's no separate checking step. You delete the ones you don't want.
+  const used =
+    photo.status === 'uploaded'
+      ? await one(db(), `update studio.photos set status = 'approved', approved_at = now() where id = $1 returning *`, [photo.id])
+      : photo;
   const warnings = low
     ? [`${filename} is ${derived.width}×${derived.height}. Photos with a short edge under ${MIN_RECOMMENDED_EDGE} px give engines less facial detail.`]
     : [];
-  return { photo, duplicate: false, warnings };
+  return { photo: used, duplicate: false, warnings };
 }
 
 export async function listPhotos() {

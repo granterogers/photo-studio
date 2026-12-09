@@ -746,6 +746,7 @@ function Updates() {
             </div>
           )}
           {u.status === 'failed' && u.error && <ErrorText>{u.error}</ErrorText>}
+          {u.status === 'ready' && u.waitingFor && <p className="small muted" style={{ margin: 0 }}>Installs by itself as soon as it can: {u.waitingFor}</p>}
           <div className="btn-row">
             {u.status === 'ready' && u.canInstall && (
               <Button variant="primary" icon="check" busy={busy === 'install'} onClick={install}>Update and restart</Button>
@@ -759,7 +760,8 @@ function Updates() {
       )}
       <p className="xs muted">
         {u.checkedAt ? `Last checked ${ago(u.checkedAt)}. ` : ''}Photo Studio checks for a new version every hour and downloads it in the background.
-        Nothing changes until you press <strong>Update and restart</strong>, or quit Photo Studio from the tray icon (it installs then).
+        Once it's ready, Photo Studio updates and restarts by itself, waiting until no images are being made (a virtual model being built
+        carries on from its last save after the restart).
         Your photos, galleries and settings are kept separately and are never touched.
       </p>
     </section>

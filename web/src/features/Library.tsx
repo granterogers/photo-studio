@@ -1,17 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { MAX_ACTIVE_PHOTOS, PHOTO_TAGS } from '../../../shared/constants';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { PHOTO_TAGS } from '../../../shared/constants';
 import { SELF_PERSON_ID } from '../../../shared/people';
-import { Button, Confirm, ErrorText, Icon, IconButton, ImgBox, Segmented, Status, Toggle, errMsg, useToast } from '../components/ui';
+import { Button, Confirm, ErrorText, Icon, IconButton, ImgBox, Status, errMsg, useToast } from '../components/ui';
 import { ZoomFrame } from '../components/ZoomFrame';
 import { bytes, del, get, openUrl, patch } from '../lib/api';
 import { useBootstrap, useInvalidate, usePhotos, type Photo } from '../lib/queries';
 import { isAcceptable, uploadFile, type UploadItem } from '../lib/upload';
 import { NextStep } from './NextStep';
-import { PhotoCheck } from './PhotoCheck';
-
-type Filter = 'all' | 'uploaded' | 'approved' | 'active';
 
 /** Reference photos: the real photos every image is made from. Shown as the left half of the main screen. */
 export function LibraryPage({ onNewGallery, embedded }: { onNewGallery: () => void; embedded?: boolean }) {
@@ -19,7 +16,6 @@ export function LibraryPage({ onNewGallery, embedded }: { onNewGallery: () => vo
   const nav = useNavigate();
   const photos = usePhotos();
   const boot = useBootstrap();
-  const [filter, setFilter] = useState<Filter>('all');
   const [uploads, setUploads] = useState<UploadItem[]>([]);
   const [dragging, setDragging] = useState(false);
   const inv = useInvalidate();
@@ -32,35 +28,17 @@ export function LibraryPage({ onNewGallery, embedded }: { onNewGallery: () => vo
   personRef.current = personId;
   const many = people.length > 1;
   const q = many ? `?person=${personId}` : '';
-  const checking = search.get('check') === '1';
-  const setChecking = (on: boolean) =>
-    setSearch((s) => {
-      const n = new URLSearchParams(s);
-      if (on) n.set('check', '1');
-      else n.delete('check');
-      return n;
-    });
   /** Opens the file picker (the same one as the Upload photos button). */
   const pickFiles = () => {
-    setChecking(false);
     setTimeout(() => document.querySelector<HTMLInputElement>('input[data-upload="files"]')?.click(), 0);
   };
 
   const all = (photos.data ?? []).filter((p) => !many || (p.person_id ?? SELF_PERSON_ID) === personId);
-  const list = useMemo(
-    () =>
-      all.filter((p) =>
-        filter === 'all' ? p.status !== 'rejected' || true : filter === 'uploaded' ? p.status === 'uploaded' : filter === 'approved' ? p.status === 'approved' : p.active,
-      ),
-    [all, filter],
-  );
+  // Every photo you add is used; you delete the ones you don't want. (Photos turned down before this
+  // change stay at the end, marked Not used.)
+  const list = useMemo(() => [...all.filter((p) => p.status !== 'rejected'), ...all.filter((p) => p.status === 'rejected')], [all]);
   const selected = all.find((p) => p.id === photoId) ?? null;
-  const counts = {
-    all: all.length,
-    uploaded: all.filter((p) => p.status === 'uploaded').length,
-    approved: all.filter((p) => p.status === 'approved').length,
-    active: all.filter((p) => p.active).length,
-  };
+  const notUsed = all.filter((p) => p.status === 'rejected').length;
 
   // ---------------------------------------------------------------------------------- uploads
   const running = useRef(0);
@@ -81,7 +59,7 @@ export function LibraryPage({ onNewGallery, embedded }: { onNewGallery: () => vo
           pump();
           if (!running.current && !queue.current.length) {
             inv(['bootstrap'], ['photos']);
-            toast({ message: 'Photos added. Next, check them: say which ones to use.', action: { label: 'Check now', run: () => setChecking(true) } });
+            toast({ message: "Photos added. They're used for your next images; delete any you don't want." });
           }
         });
     }
@@ -148,15 +126,16 @@ export function LibraryPage({ onNewGallery, embedded }: { onNewGallery: () => vo
           <div>
             <h1 className="page-title">Reference photos{many && personId !== SELF_PERSON_ID ? ` of ${people.find((x) => x.id === personId)?.name}` : ''}</h1>
             <p className="page-sub num">
-              {counts.approved} approved{counts.uploaded ? ` · ${counts.uploaded} to check` : ''} · {counts.active} used for making images
+              {all.length - notUsed} photo{all.length - notUsed === 1 ? '' : 's'}{notUsed ? ` · ${notUsed} not used` : ''}
             </p>
           </div>
           {(all.length > 0 || uploads.length > 0) && <UploadButtons onFiles={addFiles} />}
         </div>
 
-        <NextStep onCheck={() => setChecking(true)} onAdd={pickFiles} onNewGallery={onNewGallery} />
+        <NextStep onAdd={pickFiles} onNewGallery={onNewGallery} />
         {!boot.data?.settings.guidance_dismissed && <Guidance />}
 
+        {(many || finishedUploads.length > 0) && (
         <div className="toolbar">
           {many && (
             <label className="small" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -168,17 +147,6 @@ export function LibraryPage({ onNewGallery, embedded }: { onNewGallery: () => vo
               </select>
             </label>
           )}
-          <Segmented
-            label="Show"
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { id: 'all', label: 'All', count: counts.all },
-              { id: 'uploaded', label: 'To check', count: counts.uploaded },
-              { id: 'approved', label: 'Approved', count: counts.approved },
-              { id: 'active', label: 'In use', count: counts.active },
-            ]}
-          />
           {finishedUploads.length > 0 && !activeUploads.length && (
             <span className="small muted num">
               {finishedUploads.filter((u) => u.state === 'done').length} added
@@ -186,6 +154,7 @@ export function LibraryPage({ onNewGallery, embedded }: { onNewGallery: () => vo
             </span>
           )}
         </div>
+        )}
         {warnings.length > 0 && (
           <div className="hint" style={{ marginBottom: 16 }}>
             {warnings.slice(0, 3).map((w) => (
@@ -221,21 +190,9 @@ export function LibraryPage({ onNewGallery, embedded }: { onNewGallery: () => vo
             <PhotoTile key={p.id} p={p} selected={p.id === photoId} onSelect={() => nav(p.id === photoId ? `/library${q}` : `/library/${p.id}${q}`)} />
           ))}
         </div>
-        {photos.isSuccess && all.length > 0 && list.length === 0 && (
-          <p className="muted" style={{ marginTop: 8 }}>
-            Nothing here yet. {filter === 'uploaded' ? 'Every photo has been reviewed.' : 'Approve photos to use them as references.'}
-          </p>
-        )}
       </div>
-      {selected && <PhotoPanel p={selected} onClose={() => nav(`/library${q}`)} activeCount={counts.active} people={people} />}
+      {selected && <PhotoPanel p={selected} onClose={() => nav(`/library${q}`)} people={people} />}
       {dragging && <div className="drop-overlay">Drop photos to add them</div>}
-      {checking && photos.data && (
-        <PhotoCheck
-          photos={all}
-          onClose={() => setChecking(false)}
-          next={<NextStep onCheck={() => setChecking(true)} onAdd={pickFiles} onNewGallery={() => { setChecking(false); onNewGallery(); }} />}
-        />
-      )}
     </div>
   );
 }
@@ -304,10 +261,10 @@ function Guidance() {
         </button>
       </div>
       <ul className="small">
-        <li>10–20 approved photos from the last 12 months, showing your current hair and beard.</li>
+        <li>10–20 photos from the last 12 months, showing your current hair and beard.</li>
         <li>A mix of front, three-quarter and profile views; neutral and smiling; indoor and outdoor light.</li>
         <li>No filters, beauty mode, sunglasses or hats.</li>
-        <li>Photo Studio picks which of your approved photos to use for each image; you don't have to.</li>
+        <li>Photo Studio picks which of your photos to use for each image; you don't have to.</li>
       </ul>
     </section>
   );
@@ -350,28 +307,27 @@ function UploadTile({ u, onRetry }: { u: UploadItem; onRetry: () => void }) {
 function PhotoTile({ p, selected, onSelect }: { p: Photo; selected: boolean; onSelect: () => void }) {
   return (
     <div className="tile">
-      <button className={`tile-img ${selected ? 'selected' : ''}`} onClick={onSelect} aria-pressed={selected} aria-label={`${p.original_filename}, ${p.status}${p.active ? ', active' : ''}`}>
+      <button className={`tile-img ${selected ? 'selected' : ''}`} onClick={onSelect} aria-pressed={selected} aria-label={`${p.original_filename}${p.status === 'rejected' ? ', not used' : ''}`}>
         <ImgBox src={p.thumb_url} alt="" ratio={4 / 5} />
       </button>
-      <div className="tile-meta">
-        <Status kind={p.status === 'uploaded' ? 'uploaded' : p.status}>{p.status === 'rejected' ? 'Not used' : undefined}</Status>
-        {p.active && <Status kind="active" />}
-      </div>
+      {p.status === 'rejected' && (
+        <div className="tile-meta">
+          <Status kind="rejected">Not used</Status>
+        </div>
+      )}
     </div>
   );
 }
 
-function PhotoPanel({ p, onClose, activeCount, people }: { p: Photo; onClose: () => void; activeCount: number; people: { id: string; name: string }[] }) {
+function PhotoPanel({ p, onClose, people }: { p: Photo; onClose: () => void; people: { id: string; name: string }[] }) {
   const inv = useInvalidate();
   const qc = useQueryClient();
   const toast = useToast();
   const [error, setError] = useState<string | null>(null);
-  const [activeError, setActiveError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const nav = useNavigate();
   useEffect(() => {
     setError(null);
-    setActiveError(null);
   }, [p.id]);
 
   const save = async (body: Record<string, unknown>, onErr = setError) => {
@@ -400,48 +356,16 @@ function PhotoPanel({ p, onClose, activeCount, people }: { p: Photo; onClose: ()
           </dd>
           <dt>Added</dt>
           <dd>{new Date(p.created_at).toLocaleString()}</dd>
-          <dt>Status</dt>
-          <dd>
-            <Status kind={p.status} />
-          </dd>
         </dl>
         {p.low_resolution && <p className="hint">This photo's short edge is under 1024 px, so engines get less facial detail from it.</p>}
 
-        <div className="btn-row">
-          {p.status !== 'approved' && (
-            <Button variant="primary" icon="check" onClick={() => save({ status: 'approved' })}>
-              Yes, use this photo
-            </Button>
-          )}
-          {p.status !== 'rejected' && (
-            <Button onClick={() => save({ status: 'rejected' })}>{p.status === 'approved' ? "Don't use it any more" : "No, don't use it"}</Button>
-          )}
-          {p.status === 'rejected' && <Button onClick={() => save({ status: 'uploaded' })}>Review again</Button>}
-        </div>
-        {error && <ErrorText>{error}</ErrorText>}
-
-        <div style={{ display: 'grid', gap: 8 }}>
-          <Toggle
-            checked={p.active}
-            disabled={p.status !== 'approved'}
-            onChange={(v) => save({ active: v }, setActiveError)}
-            label={<span>Use for making images <span className="muted num">· {activeCount}/{MAX_ACTIVE_PHOTOS}</span></span>}
-            describedBy="active-help"
-          />
-          <div id="active-help" className="hint">
-            {p.status !== 'approved' ? 'Approve this photo first. Only approved real photos are used.' : 'Photo Studio picks from these when it makes an image of you.'}
+        {p.status === 'rejected' && (
+          <div className="hint" style={{ display: 'grid', gap: 8, justifyItems: 'start' }}>
+            <span>You chose not to use this photo. Delete it, or use it again.</span>
+            <Button variant="primary" icon="check" onClick={() => save({ status: 'approved' })}>Use it again</Button>
           </div>
-          {activeError && (
-            <ErrorText>
-              <span>
-                {activeError}{' '}
-                <Link to="/library" onClick={() => setTimeout(() => document.querySelector<HTMLButtonElement>('[aria-label="Show"] button:last-child')?.click(), 0)}>
-                  See active photos
-                </Link>
-              </span>
-            </ErrorText>
-          )}
-        </div>
+        )}
+        {error && <ErrorText>{error}</ErrorText>}
 
         {people.length > 1 && (
           <label className="field">

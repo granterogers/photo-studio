@@ -129,8 +129,6 @@ export async function planRequest(
       shot = await one(q, `update studio.shots set primary_photo_id = null, supporting_photo_ids = '{}', updated_at = now() where id = $1 returning *`, [shotId]);
     }
     if (refs.primary) {
-      // Picked from approved photos that weren't switched on (none were): switch these on.
-      await q.query(`update studio.photos set active = true where id = any($1) and not active`, [[refs.primary, ...refs.supporting]]);
       shot = await one(
         q,
         `update studio.shots set primary_photo_id = $2, supporting_photo_ids = $3, updated_at = now() where id = $1 returning *`,
@@ -194,10 +192,6 @@ export async function planRequest(
     }
     if (p.status !== 'approved') {
       errors.push({ code: 'NOT_APPROVED', message: `${p.original_filename} isn't an approved real photo.` });
-      continue;
-    }
-    if (!p.active && o.role !== 'edit-source') {
-      errors.push({ code: 'NOT_ACTIVE', message: `${p.original_filename} isn't active. Activate it in Reference photos or choose another.` });
       continue;
     }
     // HEIC originals are sent as their JPEG working copy (engines don't accept HEIC).

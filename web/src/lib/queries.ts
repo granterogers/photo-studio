@@ -219,6 +219,8 @@ export interface UpdateState {
   checkedAt: string | null;
   error: string | null;
   canInstall: boolean;
+  /** Ready, and waiting to install itself until this is done (images being made, say). */
+  waitingFor?: string | null;
 }
 
 /** Is there a newer Photo Studio? Checked by the server hourly; this only reads what it found. */

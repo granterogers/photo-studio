@@ -29,8 +29,7 @@ A card at the top of Reference photos always says what to do next, from the firs
 
 | | |
 | --- | --- |
-| <a href="screenshots/03-library-empty-1440.png"><img src="screenshots/03-library-empty-1440.png" alt="An empty studio"></a><br><b>An empty studio</b><br>One clear first step: add photos of yourself. | <a href="screenshots/03c-next-step-check-1440.png"><img src="screenshots/03c-next-step-check-1440.png" alt="What to do next"></a><br><b>What to do next</b><br>The four steps, and where you are. |
-| <a href="screenshots/03d-photo-check-1440.png"><img src="screenshots/03d-photo-check-1440.png" alt="Check your photos"></a><br><b>Check your photos</b><br>One photo at a time: is this a good, recent photo of you? | <a href="screenshots/03e-photo-check-done-1440.png"><img src="screenshots/03e-photo-check-done-1440.png" alt="All checked"></a><br><b>All checked</b><br>Only the photos you said yes to are ever used. |
+| <a href="screenshots/03-library-empty-1440.png"><img src="screenshots/03-library-empty-1440.png" alt="An empty studio"></a><br><b>An empty studio</b><br>One clear first step: add photos of yourself. | <a href="screenshots/03c-next-step-1440.png"><img src="screenshots/03c-next-step-1440.png" alt="What to do next"></a><br><b>What to do next</b><br>The three steps, and where you are. Photos are used as soon as you add them; delete any you don't want. |
 | <a href="screenshots/01b-update-available-1440.png"><img src="screenshots/01b-update-available-1440.png" alt="A new version"></a><br><b>A new version</b><br>One coloured button installs it, with what's new beside it. |  |
 
 ## Reference photos
@@ -40,7 +39,7 @@ Your real photos are the only evidence of what you look like. They are kept byte
 | | |
 | --- | --- |
 | <a href="screenshots/05-library-1440.png"><img src="screenshots/05-library-1440.png" alt="Reference photos"></a><br><b>Reference photos</b><br>Approved, to check, and in use, with guidance on good references. | <a href="screenshots/06-photo-panel-1440.png"><img src="screenshots/06-photo-panel-1440.png" alt="One photo"></a><br><b>One photo</b><br>Framing, angle, expression and light, set automatically or by you. |
-| <a href="screenshots/06b-photo-low-res-1440.png"><img src="screenshots/06b-photo-low-res-1440.png" alt="A low-resolution photo"></a><br><b>A low-resolution photo</b><br>Flagged, so it doesn't weaken the likeness. | <a href="screenshots/17-active-limit-1440.png"><img src="screenshots/17-active-limit-1440.png" alt="The 16-photo limit"></a><br><b>The 16-photo limit</b><br>Says what to do instead of silently dropping one. |
+| <a href="screenshots/06b-photo-low-res-1440.png"><img src="screenshots/06b-photo-low-res-1440.png" alt="A low-resolution photo"></a><br><b>A low-resolution photo</b><br>Flagged, so it doesn't weaken the likeness. |  |
 
 ## Virtual model (optional, in Settings)
 

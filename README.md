@@ -35,7 +35,7 @@
   is sent with the photos you pick. Every image it makes is kept; open one, zoom in to 100%, and
   **Replace** or **Delete** any you don't like.
 - **It learns your face and body, free.** On a PC with a 16 GB NVIDIA graphics card, Photo Studio learns
-  a virtual model of you from your approved photos and makes images on your own PC: no charge per image, and
+  a virtual model of you from your photos and makes images on your own PC: no charge per image, and
   no photos leave the PC.
 - **The best engine for each shot.** OpenAI GPT Image, Google's Nano Banana, FLUX and Seedream, all in one
   place. Send the same shot to several at once and compare them side by side.
@@ -57,7 +57,7 @@
 | | |
 | --- | --- |
 | **Reference photos** | Upload real photos (JPEG, PNG, HEIC), tag angle, expression and light, approve the ones that look like you, and choose up to 16 to use as references. |
-| **Your virtual model** | Your likeness comes from your approved photos alone: no written description of you is sent. **Build my virtual model** turns those photos into a personal model on this PC (free, a few hours). Add other people, each with their own photos and model. |
+| **Your virtual model** | Your likeness comes from your photos alone: no written description of you is sent. **Build my virtual model** turns those photos into a personal model on this PC (free, a few hours). Add other people, each with their own photos and model. |
 | **Gallery from a prompt** | Paste one prompt and get a gallery, optionally with a style suggestion. A numbered list makes one photo per item (name, tall/wide/square and "no people" are read from each); otherwise choose how many. The photos are made straight away (free engine) or after you see the cost (paid), and you browse them one at a time. |
 | **Galleries and shots** | A gallery is a shoot: one overall prompt (light, wardrobe, mood) and a list of shots, each with its own scene, framing, engine, quality and aspect ratio. Add or edit shots inside any gallery. |
 | **Three kinds of shot** | *New scene* (you, somewhere new), *Edit a real photo* (change part of a real photo; the rest is copied back pixel for pixel and verified) and *No person* (backgrounds, details). |
@@ -109,9 +109,8 @@ You need Windows 10 or 11 (64-bit). Nothing is registered with Windows.
 3. Prefer doing it by hand? Download **Photo-Studio.exe** from
    [Releases](https://github.com/granterogers/photo-studio/releases/latest), put it in a folder of its own
    (for example `C:\Photo Studio`) and double-click it.
-4. **Upload 15–30 real photos** under **Reference photos**, then **Check them now**: one photo at a time, say
-   yes to the ones that look like you (optionally tag head-and-shoulders, waist-up or full-body). The card
-   at the top of Reference photos always says what to do next.
+4. **Upload 15–30 real photos** under **Reference photos**. Every photo you add is used; delete any you
+   don't want. The card at the top of Reference photos says what to do next.
 5. **Choose how images are made** (or both):
    - **Free, on this PC**: **Settings → Virtual model → Set it up**, then **Build my virtual model** on the same page. See
      [Your virtual model](#your-virtual-model).
@@ -175,7 +174,7 @@ flowchart LR
   E -- "the image, exactly as made" --> W
 ```
 
-1. **You choose the evidence.** The real photos you say yes to are your likeness. For each shot Photo
+1. **You choose the evidence.** The real photos you add are your likeness (delete any you don't want). For each shot Photo
    Studio picks the best of them (closest in framing, covering different angles); you can choose them
    yourself instead.
 2. **Photo Studio writes the request.** It combines the reference labels, your *likeness instruction*

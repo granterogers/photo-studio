@@ -53,7 +53,7 @@ function usePersonTabs() {
   return { person, tabs };
 }
 
-/** Settings → Virtual model: build one from the approved photos (once the free AI is set up). */
+/** Settings → Virtual model: build one from your photos (once the free AI is set up). */
 export function VirtualModelSection() {
   const { person, tabs } = usePersonTabs();
   return (
@@ -232,7 +232,7 @@ function LearnCard({ person }: { person: Person }) {
         }[state]}
       </div>
       <p className="small muted">
-        Photo Studio builds a virtual model of {you} from {person.is_self ? 'your' : 'their'} approved photos, on this PC and free. Images made with it look like {you}: face,
+        Photo Studio builds a virtual model of {you} from {person.is_self ? 'your' : 'their'} photos, on this PC and free. Images made with it look like {you}: face,
         build and proportions. No photos are sent anywhere.
       </p>
 
@@ -279,7 +279,7 @@ function LearnCard({ person }: { person: Person }) {
       {(state === 'none' || (plan && !plan.canStart && state !== 'building')) && plan && (
         <>
           <ul className="checklist">
-            <li><span aria-hidden="true">{plan.photos >= plan.recommended ? '✓' : plan.photos >= plan.minimum ? '•' : '✕'}</span><span><strong className="num">{plan.photos}</strong> approved photos (at least {plan.minimum}; {plan.recommended}–30 is best)</span></li>
+            <li><span aria-hidden="true">{plan.photos >= plan.recommended ? '✓' : plan.photos >= plan.minimum ? '•' : '✕'}</span><span><strong className="num">{plan.photos}</strong> photos (at least {plan.minimum}; {plan.recommended}–30 is best)</span></li>
             <li><span aria-hidden="true">{plan.closeUps >= 4 ? '✓' : '•'}</span><span><strong className="num">{plan.closeUps}</strong> head-and-shoulders</span></li>
             <li><span aria-hidden="true">{plan.body >= 4 ? '✓' : '•'}</span><span><strong className="num">{plan.body}</strong> waist-up or full-body (for {person.is_self ? 'your' : 'their'} build)</span></li>
           </ul>

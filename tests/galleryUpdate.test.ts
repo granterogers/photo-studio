@@ -33,6 +33,11 @@ describe('updating a whole gallery', () => {
     expect((await detail(g.id)).shots).toHaveLength(4);
     expect((await api('GET', '/api/prompt-history')).json.prompts[0].text).toContain('Cooking in a kitchen');
     expect((await api('POST', `/api/galleries/${g.id}/reprompt`, { text: '  ' })).status).toBe(400);
+    // A different style, or none.
+    await api('POST', `/api/galleries/${g.id}/reprompt`, { text: 'Long curly red hair.\n1. At a desk', style: 'coastal' });
+    expect(currentStyle((await detail(g.id)).gallery.prompt)).toBe('coastal');
+    await api('POST', `/api/galleries/${g.id}/reprompt`, { text: 'Long curly red hair.\n1. At a desk', style: null });
+    expect(currentStyle((await detail(g.id)).gallery.prompt)).toBeNull();
   });
 
   it('remakes every photo, each replacing the current image once it is ready', async () => {

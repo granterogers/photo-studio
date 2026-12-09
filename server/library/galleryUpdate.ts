@@ -28,7 +28,7 @@ const liveShots = (galleryId: string) =>
  * history), extra items are added and photos no longer in the list are taken out. The style chosen for
  * it is kept. Any other gallery just gets the new gallery prompt. Nothing is made until Remake.
  */
-export async function reprompt(galleryId: string, input: { text: string }) {
+export async function reprompt(galleryId: string, input: { text: string; style?: string | null }) {
   const g = await liveGallery(galleryId);
   const text = String(input.text ?? '');
   if (!text.trim()) throw badRequest('PROMPT_REQUIRED', 'Write the prompt first.');
@@ -41,7 +41,8 @@ export async function reprompt(galleryId: string, input: { text: string }) {
   const shots = await liveShots(galleryId);
   const plan = planFromPrompt(text, Math.max(1, shots.length));
   if (!plan.shots.some((s) => s.prompt.trim()) && !plan.galleryPrompt) throw badRequest('PROMPT_REQUIRED', 'The prompt only had instructions, nothing to picture.');
-  const styleId = currentStyle(g.prompt);
+  // The style is kept unless a new one (or none) is chosen.
+  const styleId = input.style === undefined ? currentStyle(g.prompt) : input.style;
   const style = STYLE_SUGGESTIONS.find((s) => s.id === styleId);
   const prompt = style ? applyStyle(plan.galleryPrompt, style.text) : plan.galleryPrompt;
   await db().query('update studio.galleries set prompt = $2, source_prompt = $3, updated_at = now() where id = $1', [galleryId, prompt, text]);
@@ -72,7 +73,7 @@ export async function reprompt(galleryId: string, input: { text: string }) {
   }
   const extra = shots.slice(plan.shots.length);
   for (const s of extra) await removeShot(s.id);
-  await rememberPrompt(text, styleId, g.name);
+  await rememberPrompt(text, style?.id ?? null, g.name);
   return { added, removed: extra.length, changed };
 }
 

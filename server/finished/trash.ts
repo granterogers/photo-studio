@@ -31,10 +31,19 @@ export async function trashItem(k: string, id: string) {
   if (k === 'photo') {
     const used = await maybe(
       db(),
-      `select name from studio.shots where deleted_at is null and (primary_photo_id = $1 or edit_source_photo_id = $1 or $1 = any(supporting_photo_ids)) limit 1`,
+      `select name from studio.shots where deleted_at is null and edit_source_photo_id = $1 limit 1`,
       [id],
     );
-    if (used) throw conflict('PHOTO_IN_USE', `This photo is a reference in the shot “${used.name}”. Choose another reference there first.`);
+    if (used) throw conflict('PHOTO_IN_USE', `“${used.name}” is an edit of this photo. Choose another photo to edit there first.`);
+    // Deleting is how you stop using a photo: shots that used it pick others when they're next made.
+    await db().query(
+      `update studio.shots set
+         primary_photo_id = case when primary_photo_id = $1 then null else primary_photo_id end,
+         supporting_photo_ids = array_remove(supporting_photo_ids, $1),
+         updated_at = now()
+       where primary_photo_id = $1 or $1 = any(supporting_photo_ids)`,
+      [id],
+    );
     await db().query('update studio.photos set active = false where id = $1', [id]);
   }
   if (k === 'finished') {

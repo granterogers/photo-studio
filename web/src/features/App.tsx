@@ -160,7 +160,7 @@ function UpdateButton() {
         : u.status === 'failed'
           ? 'Update available · try again'
           : u.status === 'ready'
-            ? `Update available · ${u.latest}`
+            ? `Update ${u.latest} · installs when images are done`
             : 'Update available · getting it';
   return (
     <div ref={ref} className="update-wrap">
@@ -168,7 +168,7 @@ function UpdateButton() {
         className={`update-btn ${u.status === 'ready' && !restarting ? 'ready' : ''}`}
         onClick={() => void update()}
         disabled={busy || !!restarting || u.status === 'installing'}
-        title={u.status === 'ready' ? `Install ${u.latest} now. Photo Studio restarts on the new version; a virtual model being built carries on from its last save.` : u.status === 'downloading' || u.status === 'preparing' ? 'Getting it ready in the background; you can keep working.' : undefined}
+        title={u.status === 'ready' ? `${u.waitingFor ?? ''} Photo Studio updates and restarts by itself as soon as no images are being made, or press to try now. A virtual model being built carries on from its last save.`.trim() : u.status === 'downloading' || u.status === 'preparing' ? 'Getting it ready in the background; you can keep working. It installs and restarts by itself once ready.' : undefined}
       >
         <Icon name="download" />
         <span>{label}</span>
@@ -185,7 +185,7 @@ function UpdateButton() {
           {u.status === 'ready' ? (
             <Button variant="primary" icon="check" onClick={() => void update()}>Update now</Button>
           ) : u.status === 'downloading' || u.status === 'preparing' ? (
-            <span className="small muted">Getting it ready in the background{u.status === 'downloading' ? ` (${pct}%)` : ''}. The button turns green when it's ready; then updating is just a quick restart.</span>
+            <span className="small muted">Getting it ready in the background{u.status === 'downloading' ? ` (${pct}%)` : ''}. When it's ready, Photo Studio updates and restarts by itself, waiting for any images being made.</span>
           ) : null}
         </div>
       )}

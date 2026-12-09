@@ -276,11 +276,29 @@ describe('generation with the stub engine', () => {
     const [p1, p2] = await approvedActivePhotos(2);
     const { shot } = await galleryWithShot();
     await api('PATCH', `/api/shots/${shot.id}`, { primary_photo_id: p1, supporting_photo_ids: [p2] });
-    await api('PATCH', `/api/photos/${p2}`, { active: false });
+    // Gone without the shot being told (deleting through the app takes it out of the shot first).
+    await db().query('update studio.photos set deleted_at = now() where id = $1', [p2]);
     const r = await api('POST', `/api/shots/${shot.id}/generate`, { engineIds: ['stub'], clientKey: key() });
     expect(r.status).toBe(400);
-    expect(r.json.code).toBe('NOT_ACTIVE');
+    expect(r.json.code).toBe('MISSING_SOURCE');
     expect(stubCalls).toHaveLength(0);
+  });
+
+  it('a photo you delete is taken out of the shots that used it; they pick others when next made', async () => {
+    const [p1, p2, p3] = await approvedActivePhotos(3);
+    const { shot } = await galleryWithShot({ prompt: 'Head and shoulders, smiling.' });
+    await api('PATCH', `/api/shots/${shot.id}`, { primary_photo_id: p1, supporting_photo_ids: [p2] });
+    const d = await api('DELETE', `/api/items/photo/${p1}`);
+    expect(d.status).toBe(200);
+    const s = (await db().query('select * from studio.shots where id = $1', [shot.id])).rows[0];
+    expect(s.primary_photo_id).toBeNull();
+    expect(s.supporting_photo_ids).toEqual([p2]);
+    const r = await api('POST', `/api/shots/${shot.id}/generate`, { engineIds: ['stub'], clientKey: key() });
+    expect(r.status).toBe(200);
+    await drain();
+    const sent = (await db().query('select request_snapshot from studio.jobs')).rows[0].request_snapshot;
+    expect(JSON.stringify(sent)).not.toContain(p1);
+    expect(JSON.stringify(sent)).toMatch(new RegExp(`${p2}|${p3}`));
   });
 
   it('respects per-engine concurrency', async () => {

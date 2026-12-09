@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { STYLE_SUGGESTIONS, applyStyle, currentStyle } from '../../../shared/constants';
 import { Button, Confirm, ErrorText, Icon, IconButton, ImgBox, Status, errMsg, useToast } from '../components/ui';
 import { clientKey, del, downloadTicket, get, money, patch, post } from '../lib/api';
 import { useEngines, useGallery, useInvalidate, type Shot } from '../lib/queries';
@@ -22,7 +21,6 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
   const [missing, setMissing] = useState<any | null>(null);
   const [removing, setRemoving] = useState(false);
   const [deleteFinished, setDeleteFinished] = useState(true);
-  const [editingPrompt, setEditingPrompt] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [remake, setRemake] = useState<any | null>(null);
@@ -119,10 +117,7 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
           </div>
         </div>
 
-        <GalleryPrompt prompt={gallery.prompt} editing={editingPrompt} setEditing={setEditingPrompt} onSave={async (prompt) => {
-          await patch(`/api/galleries/${gallery.id}`, { prompt });
-          await inv(['gallery', gallery.id]);
-        }} />
+        <GalleryPrompt prompt={gallery.prompt} onEdit={() => setUpdating(true)} />
         {gallery.source_prompt && (
           <details className="original-prompt small">
             <summary className="muted">Your original prompt, as you wrote it</summary>
@@ -273,39 +268,13 @@ function RenameForm({ name, onDone }: { name: string; onDone: (n: string) => voi
   );
 }
 
-function GalleryPrompt({ prompt, editing, setEditing, onSave }: { prompt: string; editing: boolean; setEditing: (v: boolean) => void; onSave: (p: string) => Promise<void> }) {
-  const [v, setV] = useState(prompt);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => setV(prompt), [prompt]);
-  const style = currentStyle(v);
-  if (!editing)
-    return (
-      <div style={{ display: 'flex', gap: 12, alignItems: 'baseline', marginBottom: 24, maxWidth: 1100 }}>
-        <span className="small muted" style={{ flex: 'none' }}>Gallery prompt</span>
-        <span className="small" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{prompt || <span className="muted">Empty</span>}</span>
-        <button className="link-btn small" style={{ flex: 'none' }} onClick={() => setEditing(true)} aria-label="Edit gallery prompt">Edit</button>
-      </div>
-    );
+/** The gallery prompt, on one line. Edit opens Update gallery, where saving can remake every photo from it. */
+function GalleryPrompt({ prompt, onEdit }: { prompt: string; onEdit: () => void }) {
   return (
-    <div className="card" style={{ marginBottom: 24, maxWidth: 1100 }}>
-      <label htmlFor="gp" className="label">Gallery prompt</label>
-      <textarea id="gp" className="textarea" rows={5} value={v} onChange={(e) => setV(e.target.value)} />
-      <div className="chips">
-        {STYLE_SUGGESTIONS.map((s) => (
-          <button key={s.id} className="chip" aria-pressed={style === s.id} title={`Adds: ${s.text}`} onClick={() => setV(applyStyle(v, style === s.id ? null : s.text))}>{s.label}</button>
-        ))}
-      </div>
-      <p className="hint">Changing the prompt affects new versions only. Existing versions keep the prompt they were made with.</p>
-      {error && <ErrorText>{error}</ErrorText>}
-      <div className="btn-row">
-        <Button variant="primary" busy={busy} onClick={async () => {
-          setBusy(true);
-          try { await onSave(v); setEditing(false); } catch (e) { setError(errMsg(e)); }
-          setBusy(false);
-        }}>Save prompt</Button>
-        <Button onClick={() => { setV(prompt); setEditing(false); }}>Cancel</Button>
-      </div>
+    <div style={{ display: 'flex', gap: 12, alignItems: 'baseline', marginBottom: 24, maxWidth: 1100 }}>
+      <span className="small muted" style={{ flex: 'none' }}>Gallery prompt</span>
+      <span className="small" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{prompt || <span className="muted">Empty</span>}</span>
+      <button className="link-btn small" style={{ flex: 'none' }} onClick={onEdit} aria-label="Edit gallery prompt">Edit</button>
     </div>
   );
 }

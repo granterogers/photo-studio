@@ -451,3 +451,21 @@ earlier decision was reversed, the entry says so.
     `planRequest` re-picks a shot's photos if any of them is excluded, so an unticked photo can never be
     sent even if a shot was set to it by hand. Ticking it again doesn't switch photos back; it just makes
     it eligible again.
+84. **A photo is used as soon as it's added; deleting is how you stop using it.** The owner found
+    Approved / In use / To check irrelevant. Uploads are stored as `approved` (migration 027 approves any
+    still waiting), the check-them step and the filter tabs are gone, and `pickReferences` / `planRequest`
+    no longer look at `active`, so the 16-in-use cap no longer limits which photos are chosen (the column,
+    trigger and API stay for now, unused by the app). `status` stays as the gate for what may be sent:
+    photos rejected earlier remain unused and are shown as Not used with Use it again. Deleting a photo
+    removes it from shots' main and supporting photos (they re-pick when next made); it's still refused
+    when a shot is an edit of that photo.
+85. **Editing a prompt leads to a remake, never to "new versions only".** The gallery prompt's Edit opens
+    Update gallery (one place to change a gallery's prompt, style and reference photos, with Remake all).
+    In the shot editor, a photo that has an image is made again as a Replace (`replaces` = its current
+    image), so the gallery holds one image per photo. Website hand-offs still add a version, because the
+    image only arrives when the owner brings it back.
+86. **A ready update installs itself when no images are being made.** `autoInstall` runs when a download
+    becomes ready and then every minute while `installUpdate` answers BUSY (images queued, sending or
+    generating; the free AI being set up or removed). It uses the same install path as the button, so the
+    desktop app swaps and restarts the same way. Learning isn't a reason to wait (it saves and resumes).
+    Website hand-offs waiting for the owner aren't "being made" and don't hold it back.
