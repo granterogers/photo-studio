@@ -192,7 +192,7 @@ test('populated workspace', async ({ page }) => {
 });
 
 test('people and the free image AI on this PC', async ({ page }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   await resetData();
   const photos = await seedPhotos(12, { approve: 12, active: 6 });
   for (const [i, id] of photos.entries()) await api('PATCH', `/api/photos/${id}`, { tags: [i < 5 ? 'close-up' : i < 9 ? 'half-body' : 'full-body'] });
@@ -247,6 +247,14 @@ test('people and the free image AI on this PC', async ({ page }) => {
   await generate(shots[2].id, ['stub-b']);
   await waitForJobs();
   await shoot(page, '02-home', '/', undefined, [390, 1440, 2560]);
+  // The reference photos folded away: the galleries take the whole width.
+  await shoot(page, '02b-home-photos-hidden', '/', async (p) => {
+    // Remembered after the first size, so only the first one needs the click.
+    const hide = p.getByRole('button', { name: 'Hide reference photos' });
+    if (await hide.isVisible()) await hide.click();
+    await expect(p.getByRole('button', { name: 'Show reference photos' })).toBeVisible();
+  }, [390, 1440]);
+  await page.evaluate(() => localStorage.removeItem('ps-reference-photos-collapsed'));
 });
 
 test('a gallery from one prompt', async ({ page }) => {
@@ -268,6 +276,11 @@ test('a gallery from one prompt', async ({ page }) => {
   await waitForJobs();
   await until(async () => (await api('GET', `/api/galleries/${gallery.id}`)).shots.every((s: any) => s.candidates.length > 0));
   const { shots } = await api('GET', `/api/galleries/${gallery.id}`);
+  await api('POST', '/api/galleries/from-prompt', { text: 'Me at my desk on a video call, laptop open, warm lamp light.', engineId: 'stub', name: 'Work calls' });
+  await shoot(page, '04b-past-prompts', '/', async (p) => {
+    await p.getByRole('button', { name: 'New gallery' }).first().click();
+    await p.getByRole('dialog', { name: 'New gallery' }).getByRole('button', { name: /Past prompts/ }).click();
+  }, [1440]);
   await shoot(page, '29-prompt-gallery', `/galleries/${gallery.id}`);
   await shoot(page, '30-photo-viewer', `/galleries/${gallery.id}/photos/${shots[0].candidates[0].id}`);
   await shoot(page, '30b-photo-viewer-wide', `/galleries/${gallery.id}/photos/${shots[2].candidates[0].id}`, undefined, [1440]);

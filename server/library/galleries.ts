@@ -156,7 +156,34 @@ export async function createFromPrompt(input: { text: string; count?: number; na
   // A style suggestion goes into the gallery prompt (so every photo gets it), marked so it can be swapped later.
   const style = STYLE_SUGGESTIONS.find((s) => s.id === input.style);
   const prompt = style ? applyStyle(plan.galleryPrompt, style.text) : plan.galleryPrompt;
-  return createGallery({ name: name.slice(0, 120), prompt, template: 'empty', defaultEngine: input.engineId, shots: plan.shots, sourcePrompt: text });
+  const gallery = await createGallery({ name: name.slice(0, 120), prompt, template: 'empty', defaultEngine: input.engineId, shots: plan.shots, sourcePrompt: text });
+  await rememberPrompt(text, style?.id ?? null, gallery.name);
+  return gallery;
+}
+
+/** Keeps the prompt for New gallery's "Past prompts": the same text is one entry, moved to the top. */
+async function rememberPrompt(text: string, style: string | null, galleryName: string) {
+  await db().query(
+    `insert into studio.prompt_history (text, style, gallery_name) values ($1, $2, $3)
+     on conflict (text_hash) do update set style = excluded.style, gallery_name = excluded.gallery_name,
+       used_count = studio.prompt_history.used_count + 1, last_used_at = now()`,
+    [text, style, galleryName],
+  );
+}
+
+export async function promptHistory() {
+  return {
+    prompts: await many(
+      db(),
+      'select id, text, style, gallery_name, used_count, last_used_at from studio.prompt_history order by last_used_at desc limit 50',
+    ),
+  };
+}
+
+export async function forgetPrompt(id: string) {
+  const r = await db().query('delete from studio.prompt_history where id = $1', [id]);
+  if (!r.rowCount) throw notFound('That prompt is no longer in the history.');
+  return { ok: true };
 }
 
 async function defaultQuality(q: Queryable, engineId: string) {

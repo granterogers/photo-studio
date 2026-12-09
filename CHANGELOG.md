@@ -6,6 +6,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **Gallery covers show the photos you kept.** Taking a photo out of a gallery left it on the gallery's
+  cover on the main screen. The cover is now the gallery as it is: each photo still in it (its newest
+  version), in the gallery's order.
 - **One time left while your virtual model builds, and the right one.** The card showed two estimates. The
   top one averaged over everything since learning first started, including time it was stopped, so after
   a resume it said hours instead of minutes. Now there's one line, with the trainer's own estimate from its
@@ -19,6 +22,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
   or **Discard**, and typing something new replaces it.
 
 ### Added
+- **Past prompts in New gallery.** Every prompt a gallery was made from is kept (newest first, once each,
+  with its style). **Past prompts** above the box lists them; pick one to use it again, or remove it with
+  ×. The prompts of galleries you've already made are there from the start.
+- **Fold the reference photos away.** The arrow on the line between reference photos and galleries hides
+  the reference photos into a thin strip so the galleries get the whole width; click the strip to bring
+  them back. Photo Studio remembers which you chose.
 - **Learning saves itself whenever Photo Studio closes or updates.** Quit, restart or update at any time
   while your virtual model is building: learning saves exactly where it got to, then stops, and carries on
   from that step when Photo Studio starts again. Nothing is redone. **Stop learning** saves first too.

@@ -57,3 +57,28 @@ describe('gallery prompt persistence (acceptance 3, server side)', () => {
     expect(new Set([...a.json.shots, ...b.json.shots].map((s: any) => s.id)).size).toBe(16);
   });
 });
+
+describe('past prompts', () => {
+  beforeAll(setup);
+  beforeEach(reset);
+
+  it('keeps every prompt a gallery was made from, newest first, once each, even after the gallery goes', async () => {
+    const make = async (text: string, style?: string) => (await api('POST', '/api/galleries/from-prompt', { text, engineId: 'stub', style })).json.gallery;
+    const first = await make('Me walking on a beach at sunrise.', 'coastal');
+    await make('Me at my desk on a video call.');
+    await make('Me walking on a beach at sunrise.', 'coastal');
+    let h = (await api('GET', '/api/prompt-history')).json.prompts;
+    expect(h.map((p: any) => [p.text, p.used_count])).toEqual([
+      ['Me walking on a beach at sunrise.', 2],
+      ['Me at my desk on a video call.', 1],
+    ]);
+    expect(h[0]).toMatchObject({ style: 'coastal', gallery_name: expect.any(String) });
+    await api('DELETE', `/api/galleries/${first.id}`);
+    expect((await api('GET', '/api/prompt-history')).json.prompts).toHaveLength(2);
+    expect((await api('DELETE', `/api/prompt-history/${h[1].id}`)).status).toBe(200);
+    expect((await api('DELETE', `/api/prompt-history/${h[1].id}`)).status).toBe(404);
+    expect((await api('DELETE', '/api/prompt-history/not-an-id')).status).toBe(404);
+    h = (await api('GET', '/api/prompt-history')).json.prompts;
+    expect(h.map((p: any) => p.text)).toEqual(['Me walking on a beach at sunrise.']);
+  });
+});
