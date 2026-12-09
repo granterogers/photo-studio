@@ -721,3 +721,17 @@ h1, h2, h3, p { margin: 0; }
 .past-prompt:hover, .past-prompt:focus-visible { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .past-prompt-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .past-prompt-remove { margin-top: 4px; width: 30px; flex: none; }
+
+/* Update gallery: the reference photos it's made from, each with a tick. */
+.ref-ticks { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; margin: 12px 0; }
+.ref-tick { position: relative; display: block; border-radius: var(--r-control); overflow: hidden; border: 2px solid var(--approved); cursor: pointer; aspect-ratio: 3/4; background: var(--panel); }
+.ref-tick img, .ref-tick-empty { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ref-tick input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.ref-tick:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ref-tick.off { border-color: var(--hairline); }
+.ref-tick.off img { opacity: 0.35; filter: grayscale(1); }
+.ref-tick-mark { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--approved); color: #fff; }
+.ref-tick.off .ref-tick-mark { background: var(--raised); color: var(--text-2); }
+.ref-tick-uses { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 8px; background: rgba(0, 0, 0, 0.55); color: #fff; }
+.update-gallery { display: grid; gap: 16px; align-content: start; }
+.update-gallery .textarea { min-height: 40vh; }

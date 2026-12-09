@@ -120,8 +120,14 @@ export async function planRequest(
   const engine = getEngine(engineId);
   // No reference photos chosen yet (e.g. photos were approved after the gallery was made): choose them now,
   // the same way a new shot does. The user never has to pick a primary photo.
-  if (shot.kind === 'portrait' && !shot.primary_photo_id && !shot.edit_source_photo_id && !engine.usesPersonalModel) {
+  // A photo switched off for this gallery is never sent: the shot chooses again without it.
+  const excluded: string[] = (await maybe(q, 'select excluded_photo_ids from studio.galleries where id = $1', [shot.gallery_id]))?.excluded_photo_ids ?? [];
+  const usesExcluded = [shot.primary_photo_id, ...(shot.supporting_photo_ids as string[])].some((id) => id && excluded.includes(id));
+  if (shot.kind === 'portrait' && (!shot.primary_photo_id || usesExcluded) && !shot.edit_source_photo_id && !engine.usesPersonalModel) {
     const refs = await pickReferences(q, shot.person_id, engineId, shot.prompt, shot.framing, { galleryId: shot.gallery_id, shotId: shot.id });
+    if (!refs.primary && usesExcluded) {
+      shot = await one(q, `update studio.shots set primary_photo_id = null, supporting_photo_ids = '{}', updated_at = now() where id = $1 returning *`, [shotId]);
+    }
     if (refs.primary) {
       // Picked from approved photos that weren't switched on (none were): switch these on.
       await q.query(`update studio.photos set active = true where id = any($1) and not active`, [[refs.primary, ...refs.supporting]]);

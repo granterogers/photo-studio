@@ -7,6 +7,7 @@ import { useEngines, useGallery, useInvalidate, type Shot } from '../lib/queries
 import { websiteFor } from '../../../shared/websites';
 import { ShotEditor } from './ShotEditor';
 import { GalleryViewer, viewerPhotos } from './GalleryViewer';
+import { UpdateGallery } from './UpdateGallery';
 
 export const ratioOf = (aspect: string) => (aspect === 'portrait' ? 2 / 3 : aspect === 'landscape' ? 3 / 2 : 1);
 
@@ -23,6 +24,8 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
   const [deleteFinished, setDeleteFinished] = useState(true);
   const [editingPrompt, setEditingPrompt] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [remake, setRemake] = useState<any | null>(null);
 
   // Just made from a prompt: start making the photos. Free engines start straight away; anything paid
   // shows the estimate first (the same confirmation as "Generate all missing").
@@ -104,6 +107,7 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
                 View photos
               </Button>
             )}
+            {shots.length > 0 && <Button icon="pencil" onClick={() => setUpdating(true)}>Update gallery</Button>}
             <MoreMenu
               items={[
                 { label: 'Add a photo to this gallery', onClick: addShot },
@@ -185,6 +189,51 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
             </table>
           )}
           <p className="small muted">Estimates are worst-case; you're charged what each engine reports. Nothing is retried without asking you.</p>
+        </Confirm>
+      )}
+
+      {updating && (
+        <UpdateGallery
+          gallery={gallery}
+          photoCount={shots.length}
+          onClose={() => setUpdating(false)}
+          onRemake={async () => setRemake(await get(`/api/galleries/${gallery.id}/remake`))}
+        />
+      )}
+
+      {remake && (
+        <Confirm
+          title="Remake every photo"
+          confirmLabel={`Remake ${remake.shots.filter((s: any) => !s.errors.length).length} photo${remake.shots.filter((s: any) => !s.errors.length).length === 1 ? '' : 's'}`}
+          cost={remake.totalUsd}
+          onClose={() => setRemake(null)}
+          onConfirm={async () => {
+            if (!remake.shots.some((s: any) => !s.errors.length)) throw new Error('Nothing can be made yet. Fix the photos listed above first.');
+            await post(`/api/galleries/${gallery.id}/remake`, { clientKey: clientKey(), confirm: true });
+            await inv(['gallery', gallery.id], ['bootstrap']);
+            toast({ message: "Remaking them now. Each new one takes the old one's place when it's ready; you can keep working." });
+          }}
+        >
+          {remake.shots.length === 0 ? (
+            <p className="muted">Every photo is already being made.</p>
+          ) : (
+            <table className="table">
+              <thead>
+                <tr><th>Photo</th><th>Made with</th><th style={{ textAlign: 'right' }}>Estimate</th></tr>
+              </thead>
+              <tbody>
+                {remake.shots.map((m: any) => (
+                  <tr key={m.shotId}>
+                    <td>{shots.find((s) => s.id === m.shotId)?.name}</td>
+                    <td>{m.errors.length ? <span style={{ color: 'var(--rejected)' }}>{m.errors[0].message}</span> : m.engineLabel}</td>
+                    <td style={{ textAlign: 'right' }}>{m.errors.length ? 'Skipped' : money(m.estimateUsd)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {remake.busy > 0 && <p className="small muted">{remake.busy} already being made {remake.busy === 1 ? 'is' : 'are'} left as {remake.busy === 1 ? 'it is' : 'they are'}.</p>}
+          <p className="small muted">Each current image stays until its new one is ready, then goes to the trash (Settings → Trash, for 30 days). Estimates are worst-case.</p>
         </Confirm>
       )}
 

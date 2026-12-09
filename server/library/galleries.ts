@@ -27,7 +27,12 @@ export async function pickReferences(
      where status = 'approved' and deleted_at is null and person_id = $1 order by created_at desc`,
     [personId],
   );
-  const photos = approved.some((p: any) => p.active) ? approved.filter((p: any) => p.active) : approved;
+  // Photos switched off for this gallery are never chosen for it.
+  const excluded = new Set<string>(
+    where.galleryId ? ((await maybe(q, 'select excluded_photo_ids from studio.galleries where id = $1', [where.galleryId]))?.excluded_photo_ids ?? []) : [],
+  );
+  const allowed = approved.filter((p: any) => !excluded.has(p.id));
+  const photos = allowed.some((p: any) => p.active) ? allowed.filter((p: any) => p.active) : allowed;
   let max = MAX_AUTO_REFERENCES;
   try {
     const e = getEngine(engineId);
@@ -49,7 +54,7 @@ export async function pickReferences(
 }
 
 /** The looks of the gallery's other shots. */
-async function otherLooks(q: Queryable, galleryId: string, shotId: string | null): Promise<Look[]> {
+export async function otherLooks(q: Queryable, galleryId: string, shotId: string | null): Promise<Look[]> {
   const rows = await many(q, `select look from studio.shots where gallery_id = $1 and deleted_at is null and look is not null and id is distinct from $2`, [galleryId, shotId]);
   return rows.map((r) => r.look as Look);
 }
@@ -91,7 +96,7 @@ async function uniqueGallerySlug(q: Queryable, name: string) {
   for (let i = 2; ; i++) if (!taken.has(`${base}-${i}`)) return `${base}-${i}`;
 }
 
-async function uniqueShotSlug(q: Queryable, galleryId: string, name: string) {
+export async function uniqueShotSlug(q: Queryable, galleryId: string, name: string) {
   const base = slugify(name);
   const taken = new Set((await many(q, `select slug from studio.shots where gallery_id = $1`, [galleryId])).map((r) => r.slug));
   if (!taken.has(base)) return base;
@@ -162,7 +167,7 @@ export async function createFromPrompt(input: { text: string; count?: number; na
 }
 
 /** Keeps the prompt for New gallery's "Past prompts": the same text is one entry, moved to the top. */
-async function rememberPrompt(text: string, style: string | null, galleryName: string) {
+export async function rememberPrompt(text: string, style: string | null, galleryName: string) {
   await db().query(
     `insert into studio.prompt_history (text, style, gallery_name) values ($1, $2, $3)
      on conflict (text_hash) do update set style = excluded.style, gallery_name = excluded.gallery_name,
