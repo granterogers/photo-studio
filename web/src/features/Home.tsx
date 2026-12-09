@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon, Status } from '../components/ui';
 import { LibraryPage } from './Library';
 import { ago, get } from '../lib/api';
+import { usePhotos } from '../lib/queries';
 
 interface Overview {
   galleries: {
@@ -17,13 +19,48 @@ interface Overview {
   }[];
 }
 
-/** The main screen: reference photos on the left, galleries on the right. */
+const COLLAPSED_KEY = 'ps-reference-photos-collapsed';
+const readCollapsed = () => {
+  try {
+    return localStorage.getItem(COLLAPSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * The main screen: reference photos on the left, galleries on the right. The arrow folds the reference
+ * photos away into a thin strip so the galleries get the whole width (remembered on this computer).
+ */
 export function HomePage({ onNewGallery }: { onNewGallery: () => void }) {
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const photos = usePhotos();
+  const approved = (photos.data ?? []).filter((p) => p.status === 'approved').length;
+  const toggle = (v: boolean) => {
+    setCollapsed(v);
+    try {
+      localStorage.setItem(COLLAPSED_KEY, v ? '1' : '0');
+    } catch {
+      /* not remembered: fine */
+    }
+  };
   return (
-    <div className="home-two">
-      <div className="home-photos">
-        <LibraryPage onNewGallery={onNewGallery} embedded />
-      </div>
+    <div className={`home-two ${collapsed ? 'collapsed' : ''}`}>
+      {collapsed ? (
+        <button type="button" className="home-photos-strip" aria-label="Show reference photos" aria-expanded={false} onClick={() => toggle(false)}>
+          <Icon name="right" size={16} />
+          <span className="home-photos-strip-label">
+            Reference photos{photos.data ? <span className="num"> · {approved}</span> : null}
+          </span>
+        </button>
+      ) : (
+        <div className="home-photos">
+          <button type="button" className="home-collapse" aria-label="Hide reference photos" aria-expanded={true} title="Hide reference photos" onClick={() => toggle(true)}>
+            <Icon name="left" size={16} />
+          </button>
+          <LibraryPage onNewGallery={onNewGallery} embedded />
+        </div>
+      )}
       <Galleries onNewGallery={onNewGallery} />
     </div>
   );

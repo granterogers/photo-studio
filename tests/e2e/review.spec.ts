@@ -216,3 +216,36 @@ test('16d: say what is wrong with a photo; it fixes that one and becomes a lesso
   await card.locator('.toggle').click();
   await expect(card.getByText('1 in use')).toBeVisible();
 });
+
+test('past prompts: every prompt a gallery was made from is offered in New gallery, and can be removed', async ({ page }) => {
+  await api('POST', '/api/galleries/from-prompt', { text: 'Me on a mountain at sunrise.', engineId: 'stub', style: 'coastal' });
+  await api('POST', '/api/galleries/from-prompt', { text: 'Me at my desk on a video call.', engineId: 'stub' });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New gallery' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'New gallery' });
+  await dialog.getByRole('button', { name: /Past prompts/ }).click();
+  const menu = dialog.getByRole('list', { name: 'Past prompts' });
+  await expect(menu.getByRole('listitem')).toHaveCount(2);
+  await expect(menu.getByRole('listitem').first()).toContainText('video call');
+  await menu.getByRole('button', { name: /mountain at sunrise/ }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(dialog.getByLabel('What photos do you want?')).toHaveValue('Me on a mountain at sunrise.');
+  await expect(dialog.getByRole('button', { name: /^Cool coastal daylight/ })).toHaveAttribute('aria-pressed', 'true');
+
+  await dialog.getByRole('button', { name: /Past prompts/ }).click();
+  await menu.getByRole('listitem').first().getByRole('button', { name: 'Remove from past prompts' }).click();
+  await expect(menu.getByRole('listitem')).toHaveCount(1);
+  expect((await api('GET', '/api/prompt-history')).prompts.map((p: any) => p.text)).toEqual(['Me on a mountain at sunrise.']);
+});
+
+test('the reference photos fold away so the galleries get the whole width, and stay folded', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Reference photos' })).toBeVisible();
+  await page.getByRole('button', { name: 'Hide reference photos' }).click();
+  await expect(page.getByRole('heading', { name: 'Reference photos' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Galleries' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Reference photos' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show reference photos' }).click();
+  await expect(page.getByRole('heading', { name: 'Reference photos' })).toBeVisible();
+});

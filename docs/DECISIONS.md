@@ -427,3 +427,15 @@ earlier decision was reversed, the entry says so.
     restarts and model loading, so after a resume it disagreed by hours. The card now shows one line, the
     step and the trainer's estimate, and no second detail line for steps. Once steps are counting the stage
     is set to Learning, since "Caching latents" ("Reading your photos") runs again on every resume.
+79. **A gallery's cover is its current photos, in gallery order.** It used to take any image in the gallery
+    that wasn't deleted or rejected, so photos whose shot had been taken out of the gallery stayed on the
+    cover. It now takes, for each shot still in the gallery, its newest live image, in shot order, up to
+    four; to-review and being-made counts also ignore removed shots.
+80. **Past prompts live in their own table, not only on galleries.** `studio.prompt_history` (migration
+    025, with the same owner-only row-level security as every table) keeps each prompt once (unique on its
+    md5), with the style, the last gallery's name, a use count and when it was last used, so it survives
+    the gallery being deleted and can be removed on its own. It is filled when a gallery is made from a
+    prompt and back-filled from existing galleries' `source_prompt`.
+81. **Folding the reference photos is remembered per computer (localStorage).** It's a view preference,
+    not data. Folded, the left column becomes a 44 px strip with the count; on a narrow window it's a bar
+    above the galleries. Large dialogs now scroll only their body, so Cancel and Create stay in view.

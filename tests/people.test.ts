@@ -395,6 +395,27 @@ describe('home overview', () => {
     expect(o.galleries[0].covers).toHaveLength(1);
   });
 
+  it('shows on the cover only the photos still in the gallery', async () => {
+    const photos = await approvedActivePhotos(2);
+    const { gallery, shot } = await galleryWithShot();
+    const shot2 = (await api('POST', `/api/galleries/${gallery.id}/shots`, { name: 'Two', prompt: 'p', engine_id: 'stub' })).json.shot;
+    const shot3 = (await api('POST', `/api/galleries/${gallery.id}/shots`, { name: 'Three', prompt: 'p', engine_id: 'stub' })).json.shot;
+    for (const s of [shot, shot2, shot3]) {
+      await api('PATCH', `/api/shots/${s.id}`, { primary_photo_id: photos[0] });
+      await api('POST', `/api/shots/${s.id}/generate`, { engineIds: ['stub'], clientKey: key() });
+    }
+    await drain();
+    const cover = async () => (await api('GET', '/api/overview')).json.galleries[0].covers.map((c: any) => c.id);
+    const current = async (id: string) => (await api('GET', `/api/galleries/${gallery.id}`)).json.shots.find((s: any) => s.id === id).candidates[0].id;
+    const [a, b, c] = [await current(shot.id), await current(shot2.id), await current(shot3.id)];
+    expect(await cover()).toEqual([a, b, c]);
+    // A photo taken out of the gallery (its shot removed) and a deleted image both leave the cover.
+    await api('DELETE', `/api/shots/${shot2.id}`);
+    await api('DELETE', `/api/candidates/${c}`);
+    expect(await cover()).toEqual([a]);
+    expect((await api('GET', '/api/overview')).json.galleries[0]).toMatchObject({ shot_count: 2, made_count: 1 });
+  });
+
   it('removes the free AI from this PC, keeping the virtual model unless asked', async () => {
     await api('POST', '/api/local-ai/install');
     await drainLocal();

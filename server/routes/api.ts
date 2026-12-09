@@ -162,6 +162,8 @@ export async function apiRoutes(app: FastifyInstance) {
   app.get('/api/galleries/:id', async (req) => galleries.getGallery(params(req).id));
   app.patch('/api/galleries/:id', async (req) => ({ gallery: await galleries.updateGallery(params(req).id, body(req)) }));
   app.delete('/api/galleries/:id', async (req) => galleries.removeGallery(params(req).id, query(req).deleteFinished === '1'));
+  app.get('/api/prompt-history', async () => galleries.promptHistory());
+  app.delete('/api/prompt-history/:id', async (req) => galleries.forgetPrompt(params(req).id));
   app.post('/api/galleries/:id/shots', async (req) => ({ shot: await galleries.createShot(params(req).id, body(req)) }));
   app.post('/api/galleries/:id/reorder', async (req) => {
     await galleries.reorderShots(params(req).id, body(req).ids ?? []);

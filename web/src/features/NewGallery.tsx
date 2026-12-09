@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { STYLE_SUGGESTIONS } from '../../../shared/constants';
 import { MAX_PHOTOS, planFromPrompt } from '../../../shared/promptPlan';
-import { Button, Dialog, ErrorText, Field, errMsg } from '../components/ui';
-import { ago, get, post, put } from '../lib/api';
+import { Button, Dialog, ErrorText, Field, Icon, errMsg } from '../components/ui';
+import { ago, del, get, post, put } from '../lib/api';
 import { useBootstrap, useEngines, useInvalidate, useLocalAi, usePeople } from '../lib/queries';
 
 /**
@@ -86,7 +87,7 @@ function PromptGalleryDialog({ onClose }: { onClose: () => void }) {
       clearTimeout(timer.current);
       const r = await post('/api/galleries/from-prompt', { text: d!.text, name: d!.name, count: d!.count, engineId, style: d!.style });
       await put('/api/drafts/new-gallery-prompt', { data: null }).catch(() => {});
-      await inv(['galleries'], ['bootstrap'], ['overview']);
+      await inv(['galleries'], ['bootstrap'], ['overview'], ['prompt-history']);
       onClose();
       nav(`/galleries/${r.gallery.id}?make=1`);
     } catch (e) {
@@ -129,6 +130,13 @@ function PromptGalleryDialog({ onClose }: { onClose: () => void }) {
                 </div>
               </section>
             )}
+            <div className="prompt-field">
+            <PastPrompts
+              onPick={(p) => {
+                setSaved(null);
+                change({ text: p.text, style: p.style && STYLE_SUGGESTIONS.some((x) => x.id === p.style) ? p.style : null });
+              }}
+            />
             <Field label="What photos do you want?" htmlFor="g-text" hint="Describe them in your own words. A numbered list makes one photo per item; a name, shape (tall, wide, square) and “no people” are read from each item.">
               <textarea
                 id="g-text"
@@ -139,6 +147,7 @@ function PromptGalleryDialog({ onClose }: { onClose: () => void }) {
                 onChange={(e) => change({ text: e.target.value })}
               />
             </Field>
+            </div>
             {plan && plan.fromList && (
               <section aria-label="Photos in this gallery" className="field">
                 <span className="label">{n} photos, in this order</span>
@@ -196,3 +205,79 @@ function PromptGalleryDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
+interface PastPrompt {
+  id: string;
+  text: string;
+  style: string | null;
+  gallery_name: string;
+  used_count: number;
+  last_used_at: string;
+}
+
+/** "Past prompts": every prompt a gallery was made from, newest first. Picking one puts it in the box. */
+function PastPrompts({ onPick }: { onPick: (p: PastPrompt) => void }) {
+  const q = useQuery({ queryKey: ['prompt-history'], queryFn: () => get<{ prompts: PastPrompt[] }>('/api/prompt-history') });
+  const inv = useInvalidate();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      setOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', esc, true);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', esc, true);
+    };
+  }, [open]);
+  const list = q.data?.prompts ?? [];
+  if (!list.length) return null;
+  return (
+    <div className="past-prompts" ref={ref}>
+      <button type="button" className="past-prompts-btn small" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)}>
+        Past prompts <span className="num muted">({list.length})</span>
+        <Icon name="chevron" size={14} />
+      </button>
+      {open && (
+        <ul className="past-prompts-menu" aria-label="Past prompts">
+          {list.map((p) => (
+            <li key={p.id}>
+              <button
+                type="button"
+                className="past-prompt"
+                onClick={() => {
+                  onPick(p);
+                  setOpen(false);
+                }}
+              >
+                <span className="past-prompt-text small">{p.text.trim().replace(/\s+/g, ' ').slice(0, 220)}</span>
+                <span className="xs muted">
+                  {p.gallery_name ? `${p.gallery_name} · ` : ''}
+                  {ago(p.last_used_at)}
+                  {p.used_count > 1 ? ` · used ${p.used_count} times` : ''}
+                </span>
+              </button>
+              <button
+                type="button"
+                className="btn quiet icon-btn small past-prompt-remove"
+                aria-label="Remove from past prompts"
+                title="Remove from past prompts"
+                onClick={async () => {
+                  await del(`/api/prompt-history/${p.id}`).catch(() => {});
+                  await inv(['prompt-history']);
+                }}
+              >
+                <Icon name="close" size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

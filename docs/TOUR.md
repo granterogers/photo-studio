@@ -21,6 +21,7 @@ Photo Studio opens here: your reference photos on the left, your galleries on th
 | | |
 | --- | --- |
 | <a href="screenshots/02-home-1440.png"><img src="screenshots/02-home-1440.png" alt="The main screen"></a><br><b>The main screen</b><br>Reference photos and every gallery, with what needs you. | <a href="screenshots/02-home-390.png"><img src="screenshots/02-home-390.png" alt="On a phone" width="200"></a><br><b>On a narrow window</b><br>Photos first, galleries below. |
+| <a href="screenshots/02b-home-photos-hidden-1440.png"><img src="screenshots/02b-home-photos-hidden-1440.png" alt="Reference photos folded away"></a><br><b>Reference photos folded away</b><br>The arrow gives the galleries the whole width. |  |
 
 ## Getting started
 
@@ -59,6 +60,7 @@ A gallery is a photo shoot: one overall prompt and a shot per photo you need.
 | | |
 | --- | --- |
 | <a href="screenshots/04-new-gallery-1440.png"><img src="screenshots/04-new-gallery-1440.png" alt="New gallery"></a><br><b>New gallery</b><br>Say what photos you want, pick what makes them and, if you like, a style. Each numbered line becomes a photo. | <a href="screenshots/04-new-gallery-390.png"><img src="screenshots/04-new-gallery-390.png" alt="New gallery on a phone" width="200"></a><br><b>On a narrow window</b><br>Full screen. |
+| <a href="screenshots/04b-past-prompts-1440.png"><img src="screenshots/04b-past-prompts-1440.png" alt="Past prompts"></a><br><b>Past prompts</b><br>Every prompt you've made a gallery from, to use again. |  |
 | <a href="screenshots/29-prompt-gallery-1440.png"><img src="screenshots/29-prompt-gallery-1440.png" alt="The finished gallery"></a><br><b>The finished gallery</b><br>Every image is kept the moment it's made. | <a href="screenshots/07-gallery-1440.png"><img src="screenshots/07-gallery-1440.png" alt="A gallery in progress"></a><br><b>A gallery in progress</b><br>Made, being made, and not made yet. |
 | <a href="screenshots/10-generate-missing-1440.png"><img src="screenshots/10-generate-missing-1440.png" alt="Make the missing photos"></a><br><b>Make the missing photos</b><br>The estimate first, always. | <a href="screenshots/30-photo-viewer-1440.png"><img src="screenshots/30-photo-viewer-1440.png" alt="Browse one at a time"></a><br><b>Browse one at a time</b><br>Replace or Delete right there. |
 | <a href="screenshots/30b-photo-viewer-wide-1440.png"><img src="screenshots/30b-photo-viewer-wide-1440.png" alt="Wide photos"></a><br><b>Wide photos</b><br>Shown whole, never cropped. |  |

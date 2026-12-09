@@ -31,7 +31,7 @@ export async function sql(text: string, params: unknown[] = []) {
 }
 
 export async function resetData() {
-  await sql(`truncate studio.notifications, studio.spend_ledger, studio.finished_images, studio.candidates, studio.jobs,
+  await sql(`truncate studio.prompt_history, studio.notifications, studio.spend_ledger, studio.finished_images, studio.candidates, studio.jobs,
     studio.shots, studio.drafts, studio.galleries, studio.photos, studio.api_keys restart identity cascade`);
   await sql(`update studio.app_settings set monthly_cap_usd = null, default_engine = 'stub', ui_state = '{}', guidance_dismissed = false`);
   await sql(`delete from studio.likeness_instructions where version > 1`);
