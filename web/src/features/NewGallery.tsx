@@ -24,7 +24,8 @@ function PromptGalleryDialog({ onClose }: { onClose: () => void }) {
   const engines = useEngines();
   const local = useLocalAi();
   const people = usePeople();
-  type Draft = { text: string; name: string; count: number; engineId: string; style: string | null };
+  // count: how many photos you chose; null means as many as the prompt asks for ("6 photos of me…"), or 1.
+  type Draft = { text: string; name: string; count: number | null; engineId: string; style: string | null };
   const [d, setD] = useState<Draft | null>(null);
   // A prompt left unfinished last time is offered, never filled in by itself: a new gallery starts empty.
   const [saved, setSaved] = useState<{ draft: Draft; at: string } | null>(null);
@@ -50,9 +51,10 @@ function PromptGalleryDialog({ onClose }: { onClose: () => void }) {
     get('/api/drafts/new-gallery-prompt')
       .catch(() => ({ data: null, updated_at: null }))
       .then((r) => {
-        const blank: Draft = { text: '', name: '', count: 1, engineId: '', style: null };
+        const blank: Draft = { text: '', name: '', count: null, engineId: '', style: null };
         setD(blank);
-        if (r.data?.text?.trim()) setSaved({ draft: { ...blank, ...r.data }, at: r.updated_at });
+        // Drafts from before the count was read from the prompt saved 1 when nothing was chosen.
+        if (r.data?.text?.trim()) setSaved({ draft: { ...blank, ...r.data, count: r.data.count > 1 ? r.data.count : null }, at: r.updated_at });
       });
   }, []);
   const carryOn = () => {
@@ -85,7 +87,7 @@ function PromptGalleryDialog({ onClose }: { onClose: () => void }) {
     setError(null);
     try {
       clearTimeout(timer.current);
-      const r = await post('/api/galleries/from-prompt', { text: d!.text, name: d!.name, count: d!.count, engineId, style: d!.style });
+      const r = await post('/api/galleries/from-prompt', { text: d!.text, name: d!.name, count: d!.count ?? undefined, engineId, style: d!.style });
       await put('/api/drafts/new-gallery-prompt', { data: null }).catch(() => {});
       await inv(['galleries'], ['bootstrap'], ['overview'], ['prompt-history']);
       onClose();
@@ -107,7 +109,7 @@ function PromptGalleryDialog({ onClose }: { onClose: () => void }) {
           <div className="btn-row">
             <Button onClick={onClose}>Cancel</Button>
             <Button variant="primary" busy={busy} disabled={!n || !engine} onClick={create}>
-              {n ? `Create and make ${n} photo${n === 1 ? '' : 's'}` : 'Create'}
+              Make images
             </Button>
           </div>
         </>
@@ -180,8 +182,21 @@ function PromptGalleryDialog({ onClose }: { onClose: () => void }) {
               </select>
             </Field>
             {plan && !plan.fromList && (
-              <Field label="How many photos" htmlFor="g-count" hint="Each one is a fresh take on what you wrote.">
-                <input id="g-count" className="input num" type="number" min={1} max={MAX_PHOTOS} value={d.count} style={{ maxWidth: 120 }} onChange={(e) => change({ count: Math.max(1, Math.min(MAX_PHOTOS, Number(e.target.value) || 1)) })} />
+              <Field
+                label="How many photos"
+                htmlFor="g-count"
+                hint={d.count === null && plan.asked ? 'As your prompt says. Each one is a fresh take on what you wrote.' : 'Each one is a fresh take on what you wrote.'}
+              >
+                <input
+                  id="g-count"
+                  className="input num"
+                  type="number"
+                  min={1}
+                  max={MAX_PHOTOS}
+                  value={d.count ?? plan.shots.length}
+                  style={{ maxWidth: 120 }}
+                  onChange={(e) => change({ count: e.target.value === '' ? null : Math.max(1, Math.min(MAX_PHOTOS, Number(e.target.value) || 1)) })}
+                />
               </Field>
             )}
             <div className="field">

@@ -156,7 +156,7 @@ export async function createFromPrompt(input: { text: string; count?: number; na
   if (!text.trim()) throw badRequest('PROMPT_REQUIRED', 'Paste or write a prompt first.');
   if (text.length > 20_000) throw badRequest('PROMPT_TOO_LONG', 'Keep the prompt under 20,000 characters.');
   if (!allEngines().some((e) => e.id === input.engineId)) throw badRequest('ENGINE', 'Choose an engine that is available.');
-  const plan = planFromPrompt(text, Number(input.count) || 1);
+  const plan = planFromPrompt(text, Number(input.count) || null);
   if (!plan.shots.some((s) => s.prompt.trim()) && !plan.galleryPrompt) throw badRequest('PROMPT_REQUIRED', 'The prompt only had instructions, nothing to picture.');
   const name = (input.name ?? '').trim() || plan.name;
   // A style suggestion goes into the gallery prompt (so every photo gets it), marked so it can be swapped later.

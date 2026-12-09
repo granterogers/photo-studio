@@ -141,7 +141,7 @@ test('acceptance 3: a style suggestion goes with every photo, another replaces i
   await expect(d2.getByRole('button', { name: /^Cool coastal daylight/ })).toHaveAttribute('aria-pressed', 'true');
   await other.close();
 
-  await dialog.getByRole('button', { name: /^Create and make/ }).click();
+  await dialog.getByRole('button', { name: 'Make images' }).click();
   await expect(page).toHaveURL(/\/galleries\//);
   const id = new URL(page.url()).pathname.split('/')[2];
   const g = (await api('GET', `/api/galleries/${id}`)).gallery;
@@ -173,7 +173,7 @@ test('an unfinished prompt can be discarded, and typing a new one replaces it', 
   await page.getByRole('button', { name: 'New gallery' }).first().click();
   await dialog.getByLabel('What photos do you want?').fill('Me on a mountain at sunrise.');
   await expect(offer).toHaveCount(0);
-  await dialog.getByRole('button', { name: /^Create and make/ }).click();
+  await dialog.getByRole('button', { name: 'Make images' }).click();
   await expect(page).toHaveURL(/\/galleries\//);
   const id = new URL(page.url()).pathname.split('/')[2];
   const g = (await api('GET', `/api/galleries/${id}`)).gallery;
@@ -348,4 +348,20 @@ test('free engine: photos are made, replaced and remade straight away, with no c
   expect(after.shots[0].candidates[0].id).not.toBe(old);
   // And no "≈ $0.00" on buttons.
   await expect(page.getByText('≈ $0.00')).toHaveCount(0);
+});
+
+test('"6 photos of me…" makes 6 photos, and the button just says Make images', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New gallery' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'New gallery' });
+  await dialog.getByLabel('What photos do you want?').fill('6 photos of me in different yoga poses, each one wearing different clothes\n\nKeep the clothing and settings natural.');
+  await expect(dialog.getByLabel('How many photos')).toHaveValue('6');
+  await expect(dialog.getByText('As your prompt says.', { exact: false })).toBeVisible();
+  await expect(dialog.getByText(/^6 photos ·/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Make images' }).click();
+  await expect(page).toHaveURL(/\/galleries\//);
+  const id = page.url().match(/galleries\/([0-9a-f-]{36})/)![1];
+  const g = await api('GET', `/api/galleries/${id}`);
+  expect(g.shots).toHaveLength(6);
+  expect(g.shots[0].prompt).not.toMatch(/6 photos/);
 });

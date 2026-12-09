@@ -21,7 +21,7 @@ test('paste a prompt, get a gallery of photos, and browse them', async ({ page }
   await expect(list).toContainText('Wide · no people');
   await expect(d).toContainText('Left out');
   await d.getByLabel('Made with').selectOption('stub');
-  await d.getByRole('button', { name: 'Create and make 8 photos' }).click();
+  await d.getByRole('button', { name: 'Make images' }).click();
 
   // A priced engine (the test engine pretends $0.01 an image): the estimate is shown before anything is sent.
   await expect(page.getByRole('heading', { name: 'Coaching website' })).toBeVisible();
