@@ -1,53 +1,36 @@
-// The first minutes: add photos, see what to do next, check them one at a time, and be told the next step.
+// The first minutes: add photos, see what to do next. Photos are used as soon as they're added; you delete
+// the ones you don't want.
 import { expect, test } from '@playwright/test';
 import { api, resetData, seedPhotos, sql } from './seed';
 
-test('a new user is always told what to do next', async ({ page }) => {
+test('a new user is always told what to do next, and photos are used as soon as they are added', async ({ page }) => {
   await resetData();
   await sql(`delete from studio.api_keys`);
   await page.goto('/library');
   // Nothing yet: step 1 is adding photos.
-  await expect(page.getByRole('heading', { name: 'Step 1 of 4: Add 10–20 photos of yourself' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Step 1 of 3: Add 10–20 photos of yourself' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Upload photos' })).toBeVisible();
 
-  // Photos added but not checked: the card says so, in plain words, with one button.
+  // Photos added: no checking step, they're used straight away, and the next step is how images are made.
   await seedPhotos(4, { approve: 0, active: 0 });
   await page.reload();
-  const card = page.getByRole('region', { name: /Check your 4 new photos/ });
+  const card = page.getByRole('region', { name: /Step 2 of 3: Choose how images are made/ });
   await expect(card).toBeVisible();
   await expect(card.getByRole('list', { name: 'Getting started' })).toContainText('Add photos of yourself');
-  await expect(page.getByText('To check').first()).toBeVisible();
-  await card.getByRole('button', { name: 'Check them now' }).click();
+  await expect(card.getByRole('link', { name: 'Set up Free on this PC' })).toBeVisible();
+  await expect(page.getByText('4 photos', { exact: true })).toBeVisible();
+  const grid = page.getByLabel('Photos', { exact: true });
+  await expect(grid.getByRole('button')).toHaveCount(4);
+  // Nothing to say about each photo: no Approved, In use or To check.
+  for (const word of ['Approved', 'In use', 'To check']) await expect(page.getByText(word, { exact: true })).toHaveCount(0);
+  expect((await api('GET', '/api/photos')).photos.every((p: any) => p.status === 'approved')).toBe(true);
 
-  // One at a time: yes, no, and the framing chips (by mouse and by keyboard).
-  const check = page.getByRole('dialog', { name: 'Check your photos' });
-  await expect(check.getByText('1 of 4')).toBeVisible();
-  await expect(check.getByText('Is this a good, recent photo of you?')).toBeVisible();
-  await check.getByRole('button', { name: 'Waist up' }).click();
-  await expect(check.getByRole('button', { name: 'Waist up' })).toHaveAttribute('aria-pressed', 'true');
-  await check.getByRole('button', { name: /Yes, use it/ }).click();
-  await expect(check.getByText('2 of 4')).toBeVisible();
-  await check.getByRole('button', { name: /No, skip it/ }).click();
-  await expect(check.getByText('3 of 4')).toBeVisible();
-  await page.keyboard.press('1');
-  await expect(check.getByRole('button', { name: 'Head and shoulders' })).toHaveAttribute('aria-pressed', 'true');
-  await page.keyboard.press('y');
-  await expect(check.getByText('4 of 4')).toBeVisible();
-  await page.keyboard.press('y');
-
-  // Done: a summary and the next step (choose how images are made).
-  await expect(check.getByRole('heading', { name: 'All checked' })).toBeVisible();
-  await expect(check.getByText('3 photos will be used; 1 set aside', { exact: false })).toBeVisible();
-  await expect(check.getByRole('heading', { name: /Choose how images are made/ })).toBeVisible();
-  await expect(check.getByRole('link', { name: 'Set up Free on this PC' })).toBeVisible();
-
-  // Yes means approved and used for making images; the framing was saved.
-  const { photos } = await api('GET', '/api/photos');
-  expect(photos.filter((p: any) => p.status === 'approved' && p.active)).toHaveLength(3);
-  expect(photos.filter((p: any) => p.status === 'rejected')).toHaveLength(1);
-  expect(photos.some((p: any) => p.tags.includes('half-body'))).toBe(true);
-
-  await check.getByRole('button', { name: 'Back to my photos' }).click();
-  await expect(check).toBeHidden();
-  await expect(page.getByRole('region', { name: /Choose how images are made/ })).toBeVisible();
+  // Don't want one? Delete it.
+  await grid.getByRole('button').first().click();
+  const panel = page.getByRole('complementary', { name: 'Photo details' });
+  await expect(panel.getByRole('button', { name: /use this photo|use it/i })).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('dialog', { name: 'Delete this photo?' }).getByRole('button', { name: 'Move to trash' }).click();
+  await expect(page.getByText('3 photos', { exact: true })).toBeVisible();
+  await expect(grid.getByRole('button')).toHaveCount(3);
 });

@@ -48,21 +48,11 @@ test('empty workspace', async ({ page }) => {
   await shoot(page, '03-library-empty', '/');
 });
 
-test('getting started: check new photos', async ({ page }) => {
+test('getting started: what to do next', async ({ page }) => {
   await resetData();
   await sql(`delete from studio.api_keys`);
   await seedPhotos(6, { approve: 0, active: 0 });
-  await shoot(page, '03c-next-step-check', '/library', undefined, [390, 1440]);
-  await shoot(page, '03d-photo-check', '/library?check=1', async (p) => {
-    await p.getByRole('button', { name: 'Waist up' }).click();
-  }, [390, 1440]);
-  await shoot(page, '03e-photo-check-done', '/library?check=1', async (p) => {
-    for (let i = 0; i < 6; i++) {
-      await expect(p.getByText(`${i + 1} of 6`)).toBeVisible();
-      await p.keyboard.press(i === 2 ? 'n' : 'y');
-    }
-    await expect(p.getByRole('heading', { name: 'All checked' })).toBeVisible();
-  }, [1440]);
+  await shoot(page, '03c-next-step', '/library', undefined, [390, 1440]);
 });
 
 test('populated workspace', async ({ page }) => {
@@ -148,14 +138,6 @@ test('populated workspace', async ({ page }) => {
     await expect(p.getByRole('dialog', { name: /Compare engines/ })).toBeVisible();
     await p.getByLabel(/Stub engine B/).check();
     await expect(p.getByText(/can't take this selection/)).toBeVisible();
-  });
-  // Limit reached: 16 active and an attempt at a 17th
-  const more = await seedPhotos(11, { approve: 11, active: 0, offset: 20 });
-  for (const id of [...photos.slice(6, 9), ...more.slice(0, 7)]) await api('PATCH', `/api/photos/${id}`, { active: true });
-  await shoot(page, '17-active-limit', `/library/${more[8]}`, async (p) => {
-    await p.locator('label.toggle', { hasText: 'Use for making images' }).click();
-    await expect(p.getByText(/16 of 16 photos are in use/)).toBeVisible();
-    await p.getByText(/16 of 16 photos are in use/).scrollIntoViewIfNeeded();
   });
   // Spending cap reached
   await api('PATCH', '/api/settings', { monthly_cap_usd: 0.05 });

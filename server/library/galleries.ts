@@ -32,7 +32,8 @@ export async function pickReferences(
     where.galleryId ? ((await maybe(q, 'select excluded_photo_ids from studio.galleries where id = $1', [where.galleryId]))?.excluded_photo_ids ?? []) : [],
   );
   const allowed = approved.filter((p: any) => !excluded.has(p.id));
-  const photos = allowed.some((p: any) => p.active) ? allowed.filter((p: any) => p.active) : allowed;
+  // Every photo you've added is used (you delete the ones you don't want), so all of them are candidates.
+  const photos = allowed;
   let max = MAX_AUTO_REFERENCES;
   try {
     const e = getEngine(engineId);

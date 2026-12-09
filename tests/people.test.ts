@@ -282,6 +282,7 @@ describe('free image AI on this PC (simulated)', () => {
     await install();
     // An unapproved photo is never learned from.
     const extra = await upload(await testPhoto(999), 'unapproved.jpg');
+    await api('PATCH', `/api/photos/${extra.json.photo.id}`, { status: 'rejected' });
     const plan = await api('GET', `/api/people/${SELF_PERSON_ID}/learn`);
     expect(plan.json).toMatchObject({ photos: 9, canStart: true });
     const started = await api('POST', `/api/people/${SELF_PERSON_ID}/learn`, { steps: 800 });

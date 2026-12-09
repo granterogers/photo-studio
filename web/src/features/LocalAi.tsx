@@ -38,7 +38,7 @@ export function LocalAiSettings() {
           {s.status === 'ready' ? <Status kind="approved">Ready</Status> : running ? <Status kind="generating">Setting up</Status> : s.status === 'failed' ? <Status kind="failed">Setup failed</Status> : <Status kind="missing">Not set up</Status>}
         </div>
         <p className="small">
-          Optional. Builds a virtual model of you from your approved photos and makes images with it on this PC's graphics card. <strong>Nothing is charged, per image or
+          Optional. Builds a virtual model of you from your photos and makes images with it on this PC's graphics card. <strong>Nothing is charged, per image or
           otherwise</strong>, and your photos never leave this PC. It uses AI Toolkit (open source) with the Z-Image Turbo model (Apache 2.0).
         </p>
         {s.simulated && <p className="xs muted">Simulated for testing: nothing is downloaded and no graphics card is used.</p>}
@@ -131,7 +131,7 @@ export function LocalAiSettings() {
       <section className="card">
         <div className="card-head"><h3>How it works</h3></div>
         <ol className="small" style={{ display: 'grid', gap: 6, paddingLeft: 18, margin: 0 }}>
-          <li>Approve 15–30 real photos of yourself in <Link to="/">Reference photos</Link>: close-ups and some waist-up or full-body ones. Photo Studio sorts them by itself.</li>
+          <li>Add 15–30 real photos of yourself in <Link to="/">Reference photos</Link>: close-ups and some waist-up or full-body ones. Photo Studio sorts them by itself.</li>
           <li>
             Here, two steps: <strong>Download</strong> what building needs (12.3 GB, once) while the internet is good, and then{' '}
             <strong>Build my virtual model</strong>: a few hours on a 16 GB card with no internet needed. Leave Photo Studio running.

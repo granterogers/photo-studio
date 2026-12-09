@@ -126,7 +126,7 @@ export function UpdateGallery({
           <div>
             <p className="muted small" style={{ marginTop: 0 }}>
               The photos of you this gallery is made from. Untick any you don't want used: they're never sent for this gallery, and its photos that used one get another
-              of your approved photos instead.
+              of your photos instead.
             </p>
             {refs.isError && <ErrorText>{errMsg(refs.error)}</ErrorText>}
             {refs.data && photos.length === 0 && <p className="muted">This gallery isn't made from any of your photos.</p>}
@@ -147,7 +147,7 @@ export function UpdateGallery({
             </div>
             {photos.length > 0 && ticked === 0 && (
               <p className="small" style={{ color: 'var(--waiting)' }}>
-                Every photo here is unticked, so other approved photos of you are chosen instead.
+                Every photo here is unticked, so other photos of you are chosen instead.
               </p>
             )}
           </div>

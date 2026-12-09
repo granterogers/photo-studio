@@ -87,7 +87,7 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
   const people = boot.data?.people ?? [];
   const personName = s.person_id === SELF_PERSON_ID ? 'me' : people.find((x) => x.id === s.person_id)?.name ?? 'this person';
   const mine = (photos.data ?? []).filter((p) => (p.person_id ?? SELF_PERSON_ID) === s.person_id);
-  const active = mine.filter((p) => p.active);
+  const active = mine.filter((p) => p.status === 'approved');
   const approved = mine.filter((p) => p.status === 'approved');
   const personal = engine?.provider === 'local';
   const [reasons, setReasons] = useState<string[] | null>(null);
@@ -296,7 +296,7 @@ export function ShotEditor({ shot, gallery, onClose }: { shot: Shot; gallery: Ga
           </Field>
         {s.kind === 'portrait' && s.mode === 'new_scene' && personal && (
           <p className="hint">
-            {engine?.label} uses the virtual model built from {personName === 'me' ? 'your' : `${personName}'s`} approved photos on this PC. No photos are sent anywhere, and it's free.{' '}
+            {engine?.label} uses the virtual model built from {personName === 'me' ? 'your' : `${personName}'s`} photos on this PC. No photos are sent anywhere, and it's free.{' '}
             <Link to={`/people/${s.person_id}`}>Likeness</Link>
           </p>
         )}
@@ -384,7 +384,7 @@ function ReferencePickers({ s, active, update, engine, who }: { s: Shot; active:
   if (!active.length)
     return (
       <div className="inline-confirm">
-        <span>No photos {who === 'me' ? 'of you' : `of ${who}`} to use yet. Add some in Reference photos and say yes to the good ones.</span>
+        <span>No photos {who === 'me' ? 'of you' : `of ${who}`} to use yet. Add some in Reference photos.</span>
         <Link to="/">Go to Reference photos</Link>
       </div>
     );
@@ -401,10 +401,10 @@ function ReferencePickers({ s, active, update, engine, who }: { s: Shot; active:
             <div className="auto-refs">
               {chosen.map((p) => <img key={p.id} src={p.thumb_url} alt={p.original_filename} title={p.original_filename} loading="lazy" />)}
             </div>
-            <p className="hint">Picked automatically from your approved photos to suit this shot. Nothing to do here.</p>
+            <p className="hint">Picked automatically from your photos to suit this shot. Nothing to do here.</p>
           </>
         ) : (
-          <p className="hint">Picked automatically from your {active.length} approved photo{active.length === 1 ? '' : 's'} when this shot is made. Nothing to do here.</p>
+          <p className="hint">Picked automatically from your {active.length} photo{active.length === 1 ? '' : 's'} when this shot is made. Nothing to do here.</p>
         )}
       </div>
     );

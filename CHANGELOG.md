@@ -5,6 +5,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **Photos are used as soon as you add them.** No more checking each one, and no Approved, In use or To
+  check labels on your photos: every photo you add is used for making images, and you delete the ones you
+  don't want. Deleting a photo that a gallery used now just works (those photos pick others next time),
+  instead of asking you to change the gallery first. Getting started is three steps instead of four.
+  Photos you turned down before stay unused, marked Not used, until you delete them or choose Use it
+  again. There's no longer a limit of 16 photos in use.
+
 ### Fixed
 - **Gallery covers show the photos you kept.** Taking a photo out of a gallery left it on the gallery's
   cover on the main screen. The cover is now the gallery as it is: each photo still in it (its newest

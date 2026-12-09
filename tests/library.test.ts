@@ -18,7 +18,8 @@ describe('core photographs', () => {
     expect(p.original_filename).toBe('IMG_0001.jpg');
     expect(p.source).toBe('folder');
     expect(p.width).toBe(1600);
-    expect(p.status).toBe('uploaded');
+    // Used straight away: there's no checking step.
+    expect(p.status).toBe('approved');
     const stored = await blobs().get('originals', p.original_key);
     expect(stored.equals(bytes)).toBe(true);
   });
@@ -43,7 +44,8 @@ describe('core photographs', () => {
   it('acceptance 1: only approved real photos can be selected for likeness', async () => {
     const ids: string[] = [];
     for (let i = 0; i < 3; i++) ids.push((await upload(await testPhoto(10 + i), `p${i}.jpg`)).json.photo.id);
-    await api('PATCH', `/api/photos/${ids[0]}`, { status: 'approved' });
+    // A photo you chose not to use (from before photos were used as soon as they're added).
+    await api('PATCH', `/api/photos/${ids[1]}`, { status: 'rejected' });
     // Unapproved photos can't be activated…
     const act = await api('PATCH', `/api/photos/${ids[1]}`, { active: true });
     expect(act.status).toBe(400);
