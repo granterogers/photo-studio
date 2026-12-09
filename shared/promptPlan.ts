@@ -22,11 +22,28 @@ export interface PromptPlan {
   fromList: boolean;
   /** Sentences left out because they're instructions to a chat assistant, not part of the picture. */
   dropped: string[];
+  /** How many photos the prompt itself asks for ("6 photos of me…"), when it says. */
+  asked: number | null;
 }
 
 export const MAX_PHOTOS = 50;
 
 const ITEM = /^\s*(\d{1,3})[.)]\s+(.*)$/;
+const WORDS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+  fifteen: 15, twenty: 20, thirty: 30,
+};
+const NUM = `(?:\\d{1,3}|${Object.keys(WORDS).join('|')})`;
+const PHOTOS = '(?:photos|images|pictures|shots|portraits|pics|headshots)';
+const ASKED = new RegExp(`\\b(${NUM})\\s+(?:[\\w-]+\\s+){0,3}?${PHOTOS}\\b`, 'i');
+
+/** How many photos a prompt asks for in words ("6 photos of me…", "six images"); null if it doesn't say. */
+export function countIn(text: string): number | null {
+  const m = text.match(ASKED);
+  if (!m) return null;
+  const n = WORDS[m[1].toLowerCase()] ?? Number(m[1]);
+  return n >= 1 ? Math.min(MAX_PHOTOS, n) : null;
+}
 const NO_PEOPLE = /\b(no (people|person|one|humans?|figures?)|without (any )?(people|a person|anyone)|nobody|empty of people)\b/i;
 // Sentences about the conversation rather than the picture ("make them one at a time, wait for me to say next").
 const META = [
@@ -36,14 +53,20 @@ const META = [
   /\btell me\b/i,
   /\bsay ["“']?next\b/i,
   /\bafter each (one|image|photo)\b/i,
-  /\b(need|want|make|create|generate|give me)\b[^.]*\b\d+\s+(\w+\s+)?(photos|images|pictures|shots)\b/i,
+  new RegExp(`\\b(need|want|make|create|generate|give me)\\b[^.]*\\b${NUM}\\s+(\\w+\\s+)?${PHOTOS}\\b`, 'i'),
+  // "6 photos of me in different yoga poses…": the count starts the sentence, with no verb.
+  new RegExp(`^\\s*${NUM}\\s+(?:[\\w-]+\\s+){0,2}?${PHOTOS}\\b`, 'i'),
 ];
 
-const COUNTED = /^.*?\b\d+\s+(?:[\w-]+\s+){0,2}?(?:photos|images|pictures|shots)\b\s*(of\s+(?:me|myself)\b)?\s*(?:of\b|showing\b|with\b|where\b|in which\b)?[\s,:;-]*/i;
+const COUNTED = new RegExp(
+  `^.*?\\b${NUM}\\s+(?:[\\w-]+\\s+){0,2}?${PHOTOS}\\b\\s*(of\\s+(?:me|myself)\\b)?\\s*(?:of\\b|showing\\b|with\\b|where\\b|in which\\b)?[\\s,:;-]*`,
+  'i',
+);
 
 /** What a "make N photos of…" sentence asks to see, without the count; '' when it's only the count. */
 function pictureIn(sentence: string): string {
-  if (!/\b(need|want|make|create|generate|give me)\b/i.test(sentence) || META.slice(0, -1).some((r) => r.test(sentence))) return '';
+  const leading = META[META.length - 1].test(sentence);
+  if ((!leading && !/\b(need|want|make|create|generate|give me)\b/i.test(sentence)) || META.slice(0, -2).some((r) => r.test(sentence))) return '';
   const m = sentence.match(COUNTED);
   if (!m) return '';
   const rest = sentence.slice(m[0].length).trim();
@@ -96,7 +119,12 @@ function suggestName(text: string) {
   return name.length > 60 ? `${name.slice(0, 57)}…` : name || 'New gallery';
 }
 
-export function planFromPrompt(text: string, count = 1): PromptPlan {
+/**
+ * `count`: how many photos you chose (overrides the prompt). Otherwise the prompt says ("6 photos of me…"),
+ * or `fallback`.
+ */
+export function planFromPrompt(text: string, count?: number | null, fallback = 1): PromptPlan {
+  const asked = countIn(text);
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
   const items: string[] = [];
   const rest: string[] = [];
@@ -141,12 +169,13 @@ export function planFromPrompt(text: string, count = 1): PromptPlan {
       shots: items.slice(0, MAX_PHOTOS).map((t, i) => parseItem(t, i + 1)),
       fromList: true,
       dropped,
+      asked,
     };
   }
 
   // No list: every photo is a fresh take on the whole description.
   const description = paragraphs.map(keep).filter(Boolean).join('\n\n');
-  const n = Math.min(MAX_PHOTOS, Math.max(1, Math.round(count) || 1));
+  const n = Math.min(MAX_PHOTOS, Math.max(1, Math.round(count ?? asked ?? fallback) || 1));
   const aspect = aspectFrom(description) ?? 'portrait';
   const kind = NO_PEOPLE.test(description) && !/\b(me|my|myself|I)\b/.test(description) ? 'no_person' : 'portrait';
   return {
@@ -155,5 +184,6 @@ export function planFromPrompt(text: string, count = 1): PromptPlan {
     shots: Array.from({ length: n }, (_, i) => ({ name: `Photo ${i + 1}`, prompt: description, aspect, kind })),
     fromList: false,
     dropped,
+    asked,
   };
 }

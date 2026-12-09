@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { inferFraming } from '../shared/people';
-import { planFromPrompt } from '../shared/promptPlan';
+import { countIn, planFromPrompt } from '../shared/promptPlan';
 
 describe('a gallery from one prompt', () => {
   it('turns a numbered list into one photo per item, keeping the shared description', () => {
@@ -33,6 +33,24 @@ describe('a gallery from one prompt', () => {
     expect(plan.shots.every((s) => s.aspect === 'landscape' && s.kind === 'portrait')).toBe(true);
     expect(planFromPrompt('A misty forest, no people.', 2).shots[0].kind).toBe('no_person');
     expect(planFromPrompt('x', 999).shots).toHaveLength(50);
+  });
+
+  it('makes as many photos as the prompt asks for, and sends each one the picture without the count', () => {
+    const text = '6 photos of me in different yoga poses, each one wearing different clothes\n\nKeep the clothing and settings natural.';
+    const plan = planFromPrompt(text);
+    expect(plan.asked).toBe(6);
+    expect(plan.shots).toHaveLength(6);
+    expect(plan.shots[0].prompt.startsWith('Me in different yoga poses')).toBe(true);
+    expect(plan.shots[0].prompt).not.toMatch(/6 photos/);
+    expect(plan.shots[0].prompt).toContain('Keep the clothing and settings natural.');
+    // Your own choice wins; with neither, one.
+    expect(planFromPrompt(text, 2).shots).toHaveLength(2);
+    expect(planFromPrompt('Me on a beach at sunrise.').shots).toHaveLength(1);
+    expect(countIn('I need six images of me running')).toBe(6);
+    expect(countIn('Make 12 placeholder photos for my site')).toBe(12);
+    expect(countIn('Me holding 2 cups of coffee')).toBeNull();
+    // A numbered list is still one photo per item, whatever the prompt says.
+    expect(planFromPrompt('I need 8 photos.\n1. At a desk\n2. On a beach').shots).toHaveLength(2);
   });
 
   it('reads the framing of body shots', () => {

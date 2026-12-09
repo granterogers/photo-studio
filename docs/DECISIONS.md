@@ -473,3 +473,8 @@ earlier decision was reversed, the entry says so.
     every photo in the request can be made and the estimate is exactly $0 (the engine on this PC), the
     client sends it straight away (the server still requires `confirm: true`, which the client sets) and
     shows a toast. If any photo can't be made, the window still opens to say why. Buttons hide a $0 cost.
+88. **The number of photos comes from the prompt unless you choose one.** `countIn` reads the first
+    "N [up to three words] photos/images/pictures/shots" (figures or number words). `planFromPrompt(text,
+    count, fallback)` uses your choice, then the prompt's number, then the fallback (1 in New gallery, the
+    current number of photos when a gallery's prompt is changed). A numbered list still wins: one photo per
+    item. A sentence that starts with the count has the count taken out of what's sent with each photo.

@@ -39,7 +39,7 @@ export async function reprompt(galleryId: string, input: { text: string; style?:
   }
 
   const shots = await liveShots(galleryId);
-  const plan = planFromPrompt(text, Math.max(1, shots.length));
+  const plan = planFromPrompt(text, null, Math.max(1, shots.length));
   if (!plan.shots.some((s) => s.prompt.trim()) && !plan.galleryPrompt) throw badRequest('PROMPT_REQUIRED', 'The prompt only had instructions, nothing to picture.');
   // The style is kept unless a new one (or none) is chosen.
   const styleId = input.style === undefined ? currentStyle(g.prompt) : input.style;

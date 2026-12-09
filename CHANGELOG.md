@@ -6,6 +6,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
+- **"6 photos of me…" makes 6 photos.** New gallery reads how many photos your prompt asks for (in
+  figures or words: "6 photos", "six images") and fills in How many photos with it; you can still change
+  it. Each photo is sent the picture without the count ("Me in different yoga poses…"), so an engine
+  doesn't try to fit six into one image. The button just says **Make images**.
 - **No cost windows for free photos.** With the free engine on this PC (or anything else that costs
   nothing), Make missing photos, Replace and Remake all photos just start, with a short note, instead of
   showing an estimate to confirm. Buttons no longer show "≈ $0.00". Anything that costs money still shows
