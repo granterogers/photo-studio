@@ -208,3 +208,15 @@ describe('disk space used by the free AI', () => {
     expect(await folderBytes(join(base, 'missing'))).toBe(0);
   });
 });
+
+describe('when the image AI on this PC fails', () => {
+  it('finds the last error in its log and says it in plain words', async () => {
+    const { lastError, explain } = await import('../server/localai/real');
+    const log = ['Loading model', 'step 3/9', 'Traceback (most recent call last):', '  File "x.py"', 'torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.00 GiB', ''].join('\n');
+    const why = lastError(log)!;
+    expect(why).toMatch(/OutOfMemoryError/);
+    expect(explain(why)).toMatch(/^The graphics card ran out of memory\. .*tries again by itself/);
+    expect(explain('RuntimeError: CUDA driver version is insufficient')).toMatch(/^The NVIDIA driver needs updating/);
+    expect(lastError('all fine\nstep 9/9')).toBeNull();
+  });
+});

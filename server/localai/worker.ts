@@ -80,15 +80,18 @@ export async function localTick(log?: Log) {
     return;
   }
   if (state.status === 'queued' && !fetching) return start('install', null, (signal) => install(signal, log));
-  // New approved photos are tagged first (learning and choosing photos use the tags). Not while this PC
-  // is making an image, and after a failure not again for half an hour.
+  // One graphics card: images asked for on this PC go first. Tagging and learning don't start while any
+  // are waiting or being made (starting either would stop the image AI under them).
+  const imaging = await maybe(db(), `select 1 from studio.jobs where engine_id = 'local' and status in ('queued','sending','generating') limit 1`);
+  if (imaging) return;
+  // New approved photos are tagged first (learning and choosing photos use the tags). After a failure,
+  // not again for half an hour.
   if (state.status === 'ready' && (state.tag_status !== 'failed' || Date.now() - Date.parse(state.tag_failed_at) > TAG_RETRY_MS)) {
     const untagged = await many(
       db(),
       `select id from studio.photos where status = 'approved' and deleted_at is null and auto_tagged_at is null order by created_at limit ${TAG_BATCH}`,
     );
-    const imaging = await maybe(db(), `select 1 from studio.jobs where engine_id = 'local' and status in ('sending','generating') limit 1`);
-    if (untagged.length && !imaging) return start('tag', null, (signal) => tagPhotos(untagged.map((r) => r.id), signal, log));
+    if (untagged.length) return start('tag', null, (signal) => tagPhotos(untagged.map((r) => r.id), signal, log));
   }
   // A run being tried again after a failure waits a minute first (a busy graphics card often frees up).
   const next = await maybe(

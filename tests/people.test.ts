@@ -197,6 +197,15 @@ describe('free image AI on this PC (simulated)', () => {
     plan = await api('GET', `/api/people/${SELF_PERSON_ID}/learn`);
     expect(plan.json.tagging).toMatchObject({ auto: true, waiting: 1 });
     expect(plan.json.tips.join(' ')).not.toMatch(/head-and-shoulders|waist-up/); // counts aren't final yet
+    // One graphics card: while an image is waiting to be made on this PC, tagging waits for it.
+    const { shot } = await galleryWithShot();
+    const waiting = await db().query(
+      `insert into studio.jobs (shot_id, engine_id, model_id, client_key, request_hash, request_snapshot, paid) values ($1, 'local', 'local', $2, 'h', '{}', false) returning id`,
+      [shot.id, key()],
+    );
+    await drainLocal();
+    expect(fakeControl.tagged).toBe(6);
+    await db().query(`update studio.jobs set status = 'cancelled' where id = $1`, [waiting.rows[0].id]);
     await drainLocal();
     expect(fakeControl.tagged).toBe(7);
     expect((await db().query('select tags from studio.photos where id = $1', [extra])).rows[0].tags.length).toBeGreaterThan(0);
@@ -323,6 +332,27 @@ describe('free image AI on this PC (simulated)', () => {
     expect(cand.final_prompt).toContain('Walking on a coastal path.');
     expect(fakeControl.generated[0]).toMatchObject({ loraFile: model.lora_file, width: 832, height: 1216 });
     expect(ids).toHaveLength(9);
+
+    // A passing failure (the image AI stopped) is tried again by itself, twice; it's free.
+    fakeControl.failGenerate = 2;
+    const again = await api('POST', `/api/shots/${shot.id}/generate`, { engineIds: ['local'], clientKey: key() });
+    await drain();
+    await drain();
+    await drain();
+    const job = (await db().query('select * from studio.jobs where id = $1', [again.json.jobs[0].id])).rows[0];
+    expect(job).toMatchObject({ status: 'done', auto_retries: 2, error_message: null });
+    // After that it's shown as failed, with the reason in plain words, and reported.
+    fakeControl.failGenerate = 3;
+    const third = await api('POST', `/api/shots/${shot.id}/generate`, { engineIds: ['local'], clientKey: key() });
+    await drain();
+    await drain();
+    await drain();
+    const failed = (await db().query('select * from studio.jobs where id = $1', [third.json.jobs[0].id])).rows[0];
+    expect(failed.status).toBe('failed');
+    expect(failed.error_message).toMatch(/ran out of memory/);
+    expect(failed.error_message).not.toMatch(/^fetch failed$/);
+    const reports = (await db().query(`select * from studio.error_reports where kind = 'image'`)).rows;
+    expect(reports.some((r) => /ran out of memory/.test(r.body))).toBe(true);
   });
 
   it('refuses the personal-model engine until a model is learned, and never marks it "status unknown"', async () => {

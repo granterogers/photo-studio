@@ -28,6 +28,8 @@ export async function claimJob(): Promise<any | null> {
        where j.status = 'queued'
          -- one graphics card: images made on this PC wait while a personal model is learning
          and not (j.engine_id = 'local' and exists (select 1 from studio.person_models m where m.status = 'training'))
+         -- …or while photos are being tagged or described on it (a few minutes)
+         and not (j.engine_id = 'local' and exists (select 1 from studio.local_ai a where a.id and (a.tag_status = 'running' or a.describe_status = 'running')))
          and (select count(*) from studio.jobs k where k.engine_id = j.engine_id and k.status in ('sending','generating'))
              < coalesce(ec.max_concurrency, 2)
        order by j.created_at
@@ -89,6 +91,9 @@ async function loadReference(id: string, role: ReferenceImage['role']): Promise<
     throw new EngineError('BAD_REQUEST', `The stored file for ${p.original_filename} is missing or damaged. Re-upload it.`);
   }
 }
+
+/** How many times an image made on this PC is tried again by itself before it's shown as failed. */
+export const LOCAL_AUTO_RETRIES = 2;
 
 async function finishJob(id: string, status: string, code: string | null, message: string | null) {
   const j = await maybe(
@@ -173,7 +178,7 @@ export async function storeCandidate(
       `insert into studio.spend_ledger (job_id, engine_id, model_id, cost_usd, is_estimate, usage) values ($1,$2,$3,$4,$5,$6)`,
       [job.id, job.engine_id, snap.modelId, result.costUsd, result.costIsEstimate, JSON.stringify(result.usage)],
     );
-    await c.query(`update studio.jobs set status = 'done', finished_at = now(), updated_at = now() where id = $1`, [job.id]);
+    await c.query(`update studio.jobs set status = 'done', error_code = null, error_message = null, finished_at = now(), updated_at = now() where id = $1`, [job.id]);
   });
   // No review step: it goes straight into the gallery and the finished library. Replace: the old one goes.
   const made = await one(db(), 'select id from studio.candidates where job_id = $1', [job.id]);
@@ -248,6 +253,18 @@ export async function processJob(job: any, log?: Log): Promise<void> {
     const finalBytes = await storeCandidate(job, snap, req.prompt, result, sourcePng, downscaled);
     log?.info({ jobId: job.id, engine: job.engine_id, bytes: finalBytes.length }, 'candidate stored');
   } catch (e: any) {
+    // Free (made on this PC) and a passing failure: try again by itself, after saying why in the report.
+    if (engine.provider === 'local' && e instanceof EngineError && ['PROVIDER_ERROR', 'TIMEOUT'].includes(e.code) && (job.auto_retries ?? 0) < LOCAL_AUTO_RETRIES) {
+      const n = (job.auto_retries ?? 0) + 1;
+      log?.warn({ jobId: job.id, code: e.code, attempt: n }, 'image on this PC failed; trying again');
+      void reportError({ kind: 'image', message: `${e.code}: ${e.message}`, context: { job: job.id, engine: job.engine_id, retry: `${n} of ${LOCAL_AUTO_RETRIES}` } });
+      const again = await db().query(
+        `update studio.jobs set status = 'queued', auto_retries = $2, error_code = $3, error_message = $4, started_at = null, updated_at = now()
+         where id = $1 and status in ('sending','generating')`,
+        [job.id, n, e.code, `Trying again by itself (${n} of ${LOCAL_AUTO_RETRIES}). Last time: ${e.message}`],
+      );
+      if (again.rowCount === 1) return;
+    }
     if (e instanceof EngineError) {
       // Nothing made on this PC is ever charged, so it can't be "status unknown".
       const status = e.outcomeUnknown && engine.provider !== 'local' ? 'unknown' : 'failed';
