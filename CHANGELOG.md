@@ -6,6 +6,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **One photo, with you in it once.** Every new photo of you now also asks for a single photograph (not a
+  collage, grid or series) with you in it exactly once, and for anyone else in it to be a stranger with a
+  clearly different face. Before, a prompt like "me in different yoga poses" could come back as several of
+  you in one image, and the virtual model could put your face on people in the background. Shown in
+  "Prompt used" as "One photo, you in it once". Remake a gallery's photos to get the new version.
 - **Images made on this PC no longer fail with "fetch failed".** Two causes: Photo Studio gave up waiting
   for an image after 5 minutes (loading the model on a busy card can take longer), and photo tagging or
   learning could stop the image AI while it was still making images. Now it waits as long as an image
@@ -15,6 +20,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
   the image AI's log (for example "The graphics card ran out of memory…"), and an error report is saved.
 
 ### Changed
+- **Setting up error reports takes one link.** Settings → Error reports opens GitHub's token page already
+  filled in (name, no expiry, Contents: read and write); you pick the repository, generate, paste and save.
+  Reports saved before then are uploaded too.
 - **"6 photos of me…" makes 6 photos.** New gallery reads how many photos your prompt asks for (in
   figures or words: "6 photos", "six images") and fills in How many photos with it; you can still change
   it. Each photo is sent the picture without the count ("Me in different yoga poses…"), so an engine

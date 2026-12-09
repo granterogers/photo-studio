@@ -41,3 +41,16 @@ test('check for updates', async ({ page }) => {
   // This isn't the Windows app, so it can't install itself (and says so plainly).
   await expect(settings.getByRole('button', { name: 'Update and restart' })).toHaveCount(0);
 });
+
+test('error reports: one link opens GitHub with the token filled in', async ({ page }) => {
+  await resetData();
+  await page.goto('/settings/reports');
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  const link = settings.getByRole('link', { name: 'Make the token on GitHub' });
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute('href', /target_name=granterogers/);
+  const href = new URL((await link.getAttribute('href'))!);
+  expect(href.origin + href.pathname).toBe('https://github.com/settings/personal-access-tokens/new');
+  expect(Object.fromEntries(href.searchParams)).toMatchObject({ target_name: 'granterogers', expires_in: 'none', contents: 'write' });
+  await expect(settings.getByText('Only select repositories')).toBeVisible();
+});

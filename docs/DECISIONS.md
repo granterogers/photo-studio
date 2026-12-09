@@ -488,3 +488,12 @@ earlier decision was reversed, the entry says so.
     itself (n of 2). Last time: …" on the photo. Each failure is reported. A paid job is never resent
     automatically (it could charge twice). Failure messages come from the image AI's log, mapped to plain
     words for known causes (out of graphics memory, old NVIDIA driver), with the original kept.
+91. **Every new photo of a person asks for one photo with them in it once** (`ONE_OF_YOU`, after the
+    feedback lines, before the realism cues; not for edits of a photo). It stops "different poses" becoming
+    several copies in one image, and asks for others in the scene to look different, which a personal model
+    otherwise tends to blur into the person's face.
+92. **No GitHub key ships inside the app.** The repository and its releases are public, so a key built into
+    the installer could be pulled out by anyone and used to write to the repository. Error reports keep
+    using a token the owner makes once; Settings links to GitHub's token page pre-filled (`name`,
+    `target_name`, `expires_in=none`, `contents=write`). GitHub has no parameter for the repository, so that
+    one choice is made by hand. Reports wait on the PC until a token is saved, then all go up.
