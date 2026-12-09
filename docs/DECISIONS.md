@@ -469,3 +469,7 @@ earlier decision was reversed, the entry says so.
     generating; the free AI being set up or removed). It uses the same install path as the button, so the
     desktop app swaps and restarts the same way. Learning isn't a reason to wait (it saves and resumes).
     Website hand-offs waiting for the owner aren't "being made" and don't hold it back.
+87. **A request that costs nothing isn't confirmed.** The cost windows exist to stop surprise charges. When
+    every photo in the request can be made and the estimate is exactly $0 (the engine on this PC), the
+    client sends it straight away (the server still requires `confirm: true`, which the client sets) and
+    shows a toast. If any photo can't be made, the window still opens to say why. Buttons hide a $0 cost.

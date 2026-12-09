@@ -171,7 +171,7 @@ export function UpdateGallery({
         )}
         {error && <ErrorText>{error}</ErrorText>}
         <p className="small muted">
-          Remaking makes all {photoCount} photo{photoCount === 1 ? '' : 's'} again. You see the cost first. Each current image stays until its new one is ready, then goes
+          Remaking makes all {photoCount} photo{photoCount === 1 ? '' : 's'} again. If it costs anything, you see the cost first. Each current image stays until its new one is ready, then goes
           to the trash.
         </p>
       </div>

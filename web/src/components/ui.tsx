@@ -65,7 +65,8 @@ export function Button({ variant = 'default', size, icon, cost, kbd, busy, child
     >
       {icon && <Icon name={icon} />}
       {children}
-      {cost !== undefined && cost !== null && (
+      {/* Free (the engine on this PC, say): nothing to say about cost. */}
+      {cost !== undefined && cost !== null && cost > 0 && (
         <span className="cost" aria-label={`estimated cost ${money(cost)}`}>
           ≈ {money(cost)}
         </span>

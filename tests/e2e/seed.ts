@@ -36,6 +36,7 @@ export async function resetData() {
   await sql(`update studio.app_settings set monthly_cap_usd = null, default_engine = 'stub', ui_state = '{}', guidance_dismissed = false`);
   await sql(`delete from studio.likeness_instructions where version > 1`);
   await sql(`update studio.engine_configs set enabled = (engine_id like 'stub%' or engine_id = 'local')`);
+  await sql(`update studio.engine_configs set pricing = jsonb_set(pricing, '{per_image_usd}', '0.01') where engine_id = 'stub'`);
   await sql(`delete from studio.person_models`);
   await sql(`delete from studio.people where id <> '00000000-0000-4000-8000-000000000001'`);
   await sql(`update studio.people set name = 'Me', profile = '{}', profile_auto = '{}', deleted_at = null`);

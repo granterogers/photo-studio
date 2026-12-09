@@ -114,7 +114,15 @@ export function Loupe() {
     if (!c || busy) return;
     try {
       const r = await post<{ plans: { estimateUsd: number; errors: { message: string }[] }[] }>(`/api/shots/${c.shot_id}/plan`, { engineIds: [c.engine_id], replaces: c.id });
-      setTryAgain({ estimate: r.plans[0].estimateUsd, blocked: r.plans[0].errors[0]?.message });
+      const plan = r.plans[0];
+      // Free: nothing to confirm, just make it.
+      if (plan.estimateUsd === 0 && !plan.errors.length) {
+        await post(`/api/shots/${c.shot_id}/generate`, { engineIds: [c.engine_id], clientKey: clientKey(), replaces: c.id });
+        await refresh();
+        toast({ message: `Making a new one with ${c.engine_label}. It takes this one's place when it's ready.` });
+        return;
+      }
+      setTryAgain({ estimate: plan.estimateUsd, blocked: plan.errors[0]?.message });
     } catch (e) {
       setError(errMsg(e));
     }

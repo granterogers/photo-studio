@@ -6,6 +6,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
+- **No cost windows for free photos.** With the free engine on this PC (or anything else that costs
+  nothing), Make missing photos, Replace and Remake all photos just start, with a short note, instead of
+  showing an estimate to confirm. Buttons no longer show "≈ $0.00". Anything that costs money still shows
+  the estimate first.
 - **Change a prompt, remake the photos.** On a gallery, **Edit** next to the gallery prompt now opens
   **Update gallery**, where saving can remake every photo from the new prompt (the old editor said changes
   only affected new versions). Update gallery also has the style suggestions. For one photo, once it has an
