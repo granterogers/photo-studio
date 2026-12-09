@@ -106,7 +106,15 @@ export function GalleryViewer({ gallery, shots, photoId }: { gallery: Gallery; s
   const openReplace = async () => {
     try {
       const r = await post<{ plans: { estimateUsd: number; errors: { message: string }[] }[] }>(`/api/shots/${p.shot.id}/plan`, { engineIds: [p.engine_id], replaces: p.id });
-      setTryAgain({ estimate: r.plans[0].estimateUsd, blocked: r.plans[0].errors[0]?.message });
+      const plan = r.plans[0];
+      // Free: nothing to confirm, just make it.
+      if (plan.estimateUsd === 0 && !plan.errors.length) {
+        await post(`/api/shots/${p.shot.id}/generate`, { engineIds: [p.engine_id], clientKey: clientKey(), replaces: p.id });
+        await refresh();
+        toast({ message: `Making a new “${p.shot.name}”. It takes this one's place when it's ready.` });
+        return;
+      }
+      setTryAgain({ estimate: plan.estimateUsd, blocked: plan.errors[0]?.message });
     } catch (e) {
       toast({ message: errMsg(e), kind: 'error' });
     }

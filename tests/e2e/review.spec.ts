@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { api, clientKey, generate, resetData, seedGallery, seedPhotos, waitForJobs } from './seed';
+import { api, clientKey, generate, resetData, seedGallery, seedPhotos, sql, waitForJobs } from './seed';
 
 test.beforeEach(async () => {
   await resetData();
@@ -314,4 +314,38 @@ test('change a prompt and remake: one photo from its editor, the whole gallery f
   await page.goto(`/galleries/${gallery.id}`);
   await page.getByRole('button', { name: 'Edit gallery prompt' }).click();
   await expect(page.getByRole('dialog', { name: 'Update gallery' }).getByRole('button', { name: 'Save and remake all photos' })).toBeVisible();
+});
+
+test('free engine: photos are made, replaced and remade straight away, with no cost windows', async ({ page }) => {
+  await sql(`update studio.engine_configs set pricing = jsonb_set(pricing, '{per_image_usd}', '0') where engine_id = 'stub'`);
+  await seedPhotos(4);
+  const { gallery } = await api('POST', '/api/galleries/from-prompt', { text: '1. At a desk, head and shoulders\n2. Walking in a park, full body', engineId: 'stub' });
+  await page.goto(`/galleries/${gallery.id}`);
+  // Make the missing photos: no window, they start.
+  await page.getByRole('button', { name: /^Make 2 missing photos/ }).click();
+  await expect(page.getByText(/Making 2 photos/)).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await waitForJobs();
+
+  // Replace one: no window.
+  const g = await api('GET', `/api/galleries/${gallery.id}`);
+  const old = g.shots[0].candidates[0].id;
+  await page.goto(`/galleries/${gallery.id}/photos/${old}`);
+  await page.getByRole('button', { name: 'Replace' }).click();
+  await expect(page.getByText(/takes this one's place/)).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Replace this photo?' })).toHaveCount(0);
+  await waitForJobs();
+
+  // Remake the whole gallery: straight from Update gallery, no cost window.
+  await page.goto(`/galleries/${gallery.id}`);
+  await page.getByRole('button', { name: 'Update gallery' }).click();
+  await page.getByRole('dialog', { name: 'Update gallery' }).getByRole('button', { name: 'Save and remake all photos' }).click();
+  await expect(page.getByText(/Remaking 2 photos/)).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Remake every photo' })).toHaveCount(0);
+  await waitForJobs();
+  const after = await api('GET', `/api/galleries/${gallery.id}`);
+  expect(after.shots.every((s: any) => s.candidates.length === 1)).toBe(true);
+  expect(after.shots[0].candidates[0].id).not.toBe(old);
+  // And no "≈ $0.00" on buttons.
+  await expect(page.getByText('≈ $0.00')).toHaveCount(0);
 });

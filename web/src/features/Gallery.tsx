@@ -58,7 +58,16 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
   const toMake = shots.filter((s) => (s.status === 'missing' || s.status === 'failed') && !s.jobs.some((j) => ['queued', 'sending', 'generating', 'waiting'].includes(j.status))).length;
   const makeMissing = async () => {
     try {
-      setMissing(await get(`/api/galleries/${gallery.id}/missing`));
+      const m = await get(`/api/galleries/${gallery.id}/missing`);
+      const ok = m.shots.filter((x: any) => !x.errors.length);
+      // Free (the engine on this PC, say) and nothing in the way: just make them.
+      if (ok.length && m.totalUsd === 0 && ok.length === m.shots.length) {
+        await post(`/api/galleries/${gallery.id}/generate-missing`, { clientKey: clientKey(), confirm: true });
+        await inv(['gallery', gallery.id], ['bootstrap']);
+        toast({ message: `Making ${ok.length} photo${ok.length === 1 ? '' : 's'}. They appear here as they're ready.` });
+        return;
+      }
+      setMissing(m);
     } catch (e) {
       toast({ message: errMsg(e), kind: 'error' });
     }
@@ -192,7 +201,16 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
           gallery={gallery}
           photoCount={shots.length}
           onClose={() => setUpdating(false)}
-          onRemake={async () => setRemake(await get(`/api/galleries/${gallery.id}/remake`))}
+          onRemake={async () => {
+            const r = await get(`/api/galleries/${gallery.id}/remake`);
+            const ok = r.shots.filter((x: any) => !x.errors.length);
+            // Free and nothing in the way: just remake them.
+            if (ok.length && r.totalUsd === 0 && ok.length === r.shots.length) {
+              await post(`/api/galleries/${gallery.id}/remake`, { clientKey: clientKey(), confirm: true });
+              await inv(['gallery', gallery.id], ['bootstrap']);
+              toast({ message: `Remaking ${ok.length} photo${ok.length === 1 ? '' : 's'}. Each new one takes the old one's place when it's ready.` });
+            } else setRemake(r);
+          }}
         />
       )}
 
