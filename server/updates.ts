@@ -14,7 +14,7 @@ import { pipeline } from 'node:stream/promises';
 import { APP_VERSION } from '../shared/constants';
 import { config } from './config';
 import { db, one } from './db/pool';
-import { conflict } from './lib/errors';
+import { conflict, type AppError } from './lib/errors';
 
 const HOUR = 60 * 60_000;
 /** The single-file app (releases before it had only a ZIP, which this version can't install). */
@@ -36,6 +36,8 @@ export interface UpdateState {
   error: string | null;
   /** Only the Windows app can replace itself; in development the check still works. */
   canInstall: boolean;
+  /** A ready update that is waiting to install itself: what it's waiting for (images being made, say). */
+  waitingFor?: string | null;
 }
 
 interface Release {
@@ -282,6 +284,7 @@ function download() {
       st.status = 'ready';
       readyTag = r.tag;
       process.send?.({ type: 'update-ready', file, tag: r.tag });
+      void autoInstall();
     } catch (e) {
       st.status = 'failed';
       st.error = `Couldn't download ${r.tag}: ${(e as Error).message}. Photo Studio tries again within the hour.`;
@@ -309,8 +312,35 @@ export async function installUpdate() {
   if (busy.setup) throw conflict('BUSY', 'The free image AI is still being set up. Update once that has finished.');
   if (busy.removing) throw conflict('BUSY', 'The free image AI is being removed. Update once that has finished.');
   st.status = 'installing';
+  st.waitingFor = null;
   process.send!({ type: 'install-update', file: fileFor(readyTag), tag: readyTag });
   return updateStatus();
+}
+
+let autoTimer: NodeJS.Timeout | null = null;
+/** How often a ready update looks again for a moment when no images are being made. */
+export const AUTO_INSTALL_RETRY_MS = 60_000;
+
+/**
+ * A downloaded update installs itself and Photo Studio restarts on it, as soon as no images are being made
+ * (or the free AI being set up or removed). Until then it looks again every minute. Learning doesn't hold
+ * it back: it saves and carries on after the restart.
+ */
+export async function autoInstall(): Promise<boolean> {
+  if (autoTimer) clearTimeout(autoTimer);
+  autoTimer = null;
+  const st = s();
+  if (!st.canInstall || st.status !== 'ready' || !readyTag) return false;
+  try {
+    await installUpdate();
+    return true;
+  } catch (e) {
+    if ((e as AppError).code !== 'BUSY') return false;
+    st.waitingFor = (e as AppError).message;
+    autoTimer = setTimeout(() => void autoInstall(), AUTO_INSTALL_RETRY_MS);
+    autoTimer.unref?.();
+    return false;
+  }
 }
 
 /** Checks a minute after starting, then every hour. */
@@ -323,6 +353,8 @@ export function startUpdateChecks() {
 
 /** Tests only: forget everything (the config is read again on next use). */
 export function resetUpdates() {
+  if (autoTimer) clearTimeout(autoTimer);
+  autoTimer = null;
   state = null;
   release = null;
   readyTag = null;

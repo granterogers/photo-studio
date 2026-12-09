@@ -459,3 +459,13 @@ earlier decision was reversed, the entry says so.
     photos rejected earlier remain unused and are shown as Not used with Use it again. Deleting a photo
     removes it from shots' main and supporting photos (they re-pick when next made); it's still refused
     when a shot is an edit of that photo.
+85. **Editing a prompt leads to a remake, never to "new versions only".** The gallery prompt's Edit opens
+    Update gallery (one place to change a gallery's prompt, style and reference photos, with Remake all).
+    In the shot editor, a photo that has an image is made again as a Replace (`replaces` = its current
+    image), so the gallery holds one image per photo. Website hand-offs still add a version, because the
+    image only arrives when the owner brings it back.
+86. **A ready update installs itself when no images are being made.** `autoInstall` runs when a download
+    becomes ready and then every minute while `installUpdate` answers BUSY (images queued, sending or
+    generating; the free AI being set up or removed). It uses the same install path as the button, so the
+    desktop app swaps and restarts the same way. Learning isn't a reason to wait (it saves and resumes).
+    Website hand-offs waiting for the owner aren't "being made" and don't hold it back.

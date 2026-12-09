@@ -286,3 +286,32 @@ test('update a gallery: change its prompt, untick a reference photo, and remake 
   expect(live.some((id: string) => old.includes(id))).toBe(false);
   for (const s of after.shots) expect([s.primary_photo_id, ...s.supporting_photo_ids]).not.toContain(after.gallery.excluded_photo_ids[0]);
 });
+
+test('change a prompt and remake: one photo from its editor, the whole gallery from Edit', async ({ page }) => {
+  await seedPhotos(4);
+  const { gallery } = await api('POST', '/api/galleries/from-prompt', { text: '1. At a desk, head and shoulders\n2. Walking in a park, full body', engineId: 'stub' });
+  await api('POST', `/api/galleries/${gallery.id}/generate-missing`, { clientKey: clientKey(), confirm: true });
+  await waitForJobs();
+  const before = await api('GET', `/api/galleries/${gallery.id}`);
+  const shot = before.shots[0];
+  const old = shot.candidates[0].id;
+
+  // One photo: change what it shows, then Remake replaces its image.
+  await page.goto(`/galleries/${gallery.id}/shots/${shot.id}`);
+  const editor = page.getByRole('complementary', { name: 'Shot editor' });
+  await editor.getByLabel('Describe this photo').fill('At a desk with short grey hair, head and shoulders');
+  await expect(editor.getByText('Saved')).toBeVisible();
+  await editor.getByRole('button', { name: /^Remake this photo/ }).click();
+  await waitForJobs();
+  await expect.poll(async () => {
+    const g = await api('GET', `/api/galleries/${gallery.id}`);
+    return g.shots[0].candidates.map((c: any) => c.id);
+  }).not.toContain(old);
+  const after = await api('GET', `/api/galleries/${gallery.id}`);
+  expect(after.shots[0].candidates).toHaveLength(1);
+
+  // The whole gallery: Edit on the gallery prompt opens Update gallery.
+  await page.goto(`/galleries/${gallery.id}`);
+  await page.getByRole('button', { name: 'Edit gallery prompt' }).click();
+  await expect(page.getByRole('dialog', { name: 'Update gallery' }).getByRole('button', { name: 'Save and remake all photos' })).toBeVisible();
+});

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { STYLE_SUGGESTIONS, applyStyle, currentStyle } from '../../../shared/constants';
 import { Button, Dialog, ErrorText, Icon, Segmented, errMsg } from '../components/ui';
 import { get, post, put } from '../lib/api';
 import { useInvalidate } from '../lib/queries';
@@ -32,6 +33,15 @@ export function UpdateGallery({
   const fromPrompt = !!gallery.source_prompt;
   const original = gallery.source_prompt || gallery.prompt;
   const [text, setText] = useState(original);
+  // A gallery made from a prompt keeps its style apart from what you wrote; any other has it in the text.
+  const styleBefore = currentStyle(gallery.prompt);
+  const [style, setStyle] = useState<string | null>(styleBefore);
+  const shownStyle = fromPrompt ? style : currentStyle(text);
+  const pickStyle = (id: string) => {
+    const next = shownStyle === id ? null : id;
+    if (fromPrompt) setStyle(next);
+    else setText(applyStyle(text, STYLE_SUGGESTIONS.find((x) => x.id === next)?.text ?? null));
+  };
   const refs = useQuery({
     queryKey: ['gallery-refs', gallery.id],
     queryFn: () => get<{ photos: RefPhoto[]; portraitCount: number }>(`/api/galleries/${gallery.id}/references`),
@@ -46,7 +56,7 @@ export function UpdateGallery({
   const photos = refs.data?.photos ?? [];
   const before = new Set(photos.filter((p) => p.excluded).map((p) => p.id));
   const refsChanged = !!excluded && (excluded.size !== before.size || [...excluded].some((id) => !before.has(id)));
-  const promptChanged = text.trim() !== original.trim();
+  const promptChanged = text.trim() !== original.trim() || (fromPrompt && style !== styleBefore);
   const ticked = photos.filter((p) => !excluded?.has(p.id)).length;
 
   const toggle = (id: string) => {
@@ -60,7 +70,7 @@ export function UpdateGallery({
     setBusy(remake ? 'remake' : 'save');
     setError(null);
     try {
-      if (promptChanged) await post(`/api/galleries/${gallery.id}/reprompt`, { text });
+      if (promptChanged) await post(`/api/galleries/${gallery.id}/reprompt`, { text, style });
       if (refsChanged)
         await put(`/api/galleries/${gallery.id}/references`, {
           excluded: [...excluded!],
@@ -116,9 +126,16 @@ export function UpdateGallery({
               {fromPrompt ? 'Your prompt for this gallery' : 'Gallery prompt'}
             </label>
             <textarea id="update-prompt" className="textarea" rows={14} value={text} onChange={(e) => setText(e.target.value)} />
+            <div className="chips" style={{ marginTop: 8 }}>
+              {STYLE_SUGGESTIONS.map((x) => (
+                <button key={x.id} type="button" className="chip" aria-pressed={shownStyle === x.id} title={`Adds: ${x.text}`} onClick={() => pickStyle(x.id)}>
+                  {x.label}
+                </button>
+              ))}
+            </div>
             <p className="hint">
               {fromPrompt
-                ? 'Change anything, such as the haircut or the setting. Numbered items are the photos: each keeps its place, new items are added and removed items are taken out. The style you chose is kept.'
+                ? 'Change anything, such as the haircut or the setting. Numbered items are the photos: each keeps its place, new items are added and removed items are taken out.'
                 : 'Change anything, such as the haircut or the setting. It applies to every photo in this gallery.'}
             </p>
           </div>

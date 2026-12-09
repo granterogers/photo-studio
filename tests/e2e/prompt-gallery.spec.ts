@@ -77,7 +77,7 @@ test('paste a prompt, get a gallery of photos, and browse them', async ({ page }
 test('a new version: one coloured button installs it, with what\'s new beside it', async ({ page }) => {
   await resetData();
   // As the Windows app sees it once the new version is downloaded (the test server can't install updates).
-  const ready = { current: '1.4.0', latest: 'v1.4.99', available: true, status: 'ready', downloadedBytes: 1, totalBytes: 1, notes: 'Every shot gets its own look.\nThe prompt you wrote is kept with the gallery.', url: null, publishedAt: null, checkedAt: null, error: null, canInstall: true };
+  const ready = { current: '1.4.0', latest: 'v1.4.99', available: true, status: 'ready', downloadedBytes: 1, totalBytes: 1, notes: 'Every shot gets its own look.\nThe prompt you wrote is kept with the gallery.', url: null, publishedAt: null, checkedAt: null, error: null, canInstall: true, waitingFor: '1 image is still being made. Update once it\'s done.' };
   let installed = false;
   await page.route('**/api/updates', (r) => r.fulfill({ json: installed ? { ...ready, status: 'installing' } : ready }));
   await page.route('**/api/updates/install', (r) => {
@@ -85,7 +85,7 @@ test('a new version: one coloured button installs it, with what\'s new beside it
     return r.fulfill({ json: { ...ready, status: 'installing' } });
   });
   await page.goto('/library');
-  const button = page.getByRole('button', { name: 'Update available · v1.4.99' });
+  const button = page.getByRole('button', { name: 'Update v1.4.99 · installs when images are done' });
   await expect(button).toBeVisible();
   await page.getByRole('button', { name: "What's new" }).click();
   await expect(page.getByRole('dialog', { name: "What's new in v1.4.99" })).toContainText('Every shot gets its own look.');

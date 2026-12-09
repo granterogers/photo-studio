@@ -6,6 +6,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
+- **Change a prompt, remake the photos.** On a gallery, **Edit** next to the gallery prompt now opens
+  **Update gallery**, where saving can remake every photo from the new prompt (the old editor said changes
+  only affected new versions). Update gallery also has the style suggestions. For one photo, once it has an
+  image the button is **Remake this photo**: it uses the description as it is now and the new image takes
+  the current one's place when it's ready, instead of adding another version.
+- **Updates install themselves.** Once a new version is downloaded and ready, Photo Studio updates and
+  restarts by itself, as soon as no images are being made (it looks again every minute). A virtual model
+  being built carries on from its last save. The header button says it's waiting for images; you can
+  still press it to try now.
 - **Photos are used as soon as you add them.** No more checking each one, and no Approved, In use or To
   check labels on your photos: every photo you add is used for making images, and you delete the ones you
   don't want. Deleting a photo that a gallery used now just works (those photos pick others next time),
