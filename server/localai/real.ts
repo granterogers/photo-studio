@@ -2,6 +2,7 @@
 // system-wide, nothing needs administrator rights, and removing that folder removes it completely.
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { request as httpRequest } from 'node:http';
 import { createWriteStream, existsSync, readFileSync } from 'node:fs';
 import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -52,8 +53,10 @@ export class RealRuntime implements LocalRuntime {
   kind = 'real' as const;
   private d: ReturnType<typeof dirs>;
   private engine: { proc: ChildProcess; port: number; token: string } | null = null;
-  private engineStarting: Promise<{ port: number; token: string }> | null = null;
+  private engineStarting: Promise<{ proc: ChildProcess; port: number; token: string }> | null = null;
   private idleTimer: NodeJS.Timeout | null = null;
+  /** Images being made right now: the image server is never stopped under them. */
+  private making = 0;
 
   private root: string;
   /** Where things really are, for paths that are saved (a junction's name changes if Photo Studio moves). */
@@ -225,7 +228,7 @@ export class RealRuntime implements LocalRuntime {
 
   async train(input: TrainInput, onProgress: (p: Progress) => void, signal: AbortSignal) {
     if (!(await this.learningFiles()).ready) throw new LocalAiError(NEEDS_DOWNLOAD);
-    await this.stopEngine(); // one graphics card
+    await this.freeCard(); // one graphics card: images being made finish first
     const name = `ps_${input.modelId.replace(/-/g, '').slice(0, 16)}`;
     const base = join(this.d.training, input.modelId);
     const datasetDir = join(base, 'dataset');
@@ -326,7 +329,7 @@ export class RealRuntime implements LocalRuntime {
 
   /** Runs the vision model over photos with one prompt; its answer for each, by photo id. */
   private async look(photos: { id: string; bytes: Buffer; ext: string }[], prompt: string, maxTokens: number, stage: string, onProgress: (p: Progress) => void, signal: AbortSignal) {
-    await this.stopEngine();
+    await this.freeCard();
     const dir = join(this.d.describe, Date.now().toString(36));
     await mkdir(dir, { recursive: true });
     try {
@@ -351,32 +354,63 @@ export class RealRuntime implements LocalRuntime {
   // ---------------------------------------------------------------------------------------------
 
   async generate(input: GenerateInput, signal: AbortSignal) {
-    const { port, token } = await this.ensureEngine(signal);
-    this.touch();
-    let res: Response;
+    this.making++;
     try {
-      res = await fetch(`http://127.0.0.1:${port}/generate`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-engine-token': token },
-        body: JSON.stringify(generateBody({ ...input, lowMemory: await this.lowMemory() })),
-        signal,
-      });
-    } finally {
+      const engine = await this.ensureEngine(signal);
       this.touch();
+      let res: { status: number; text: string };
+      try {
+        // Plain HTTP with no time limit of its own: an image can take longer than fetch's 5-minute wait for an
+        // answer (the first one loads the model; a card short of memory is slower). The engine's own time
+        // limit (the signal) still applies.
+        res = await postJson(engine.port, '/generate', { 'x-engine-token': engine.token }, generateBody({ ...input, lowMemory: await this.lowMemory() }), signal);
+      } catch (e) {
+        if (signal.aborted) throw e;
+        throw new LocalAiError(await this.whyFailed(engine.proc, e));
+      } finally {
+        this.touch();
+      }
+      let info: { status?: string; error?: string; results?: { path: string }[] } | null = null;
+      try {
+        info = JSON.parse(res.text);
+      } catch {}
+      if (res.status !== 200 || info?.status !== 'done' || !info.results?.[0]?.path) {
+        const why = String(info?.error ?? `it answered ${res.status}`);
+        throw new LocalAiError(`The image AI on this PC couldn't make the image: ${explain(why)}`);
+      }
+      return await this.collect(info.results[0].path);
+    } finally {
+      this.making--;
     }
-    const info = (await res.json().catch(() => null)) as { status?: string; error?: string; results?: { path: string }[] } | null;
-    if (!res.ok || info?.status !== 'done' || !info.results?.[0]?.path) {
-      throw new LocalAiError(`The image AI on this PC couldn't make the image: ${scrub(String(info?.error ?? res.status)).slice(0, 300)}`);
-    }
-    const path = info.results[0].path;
+  }
+
+  private async collect(path: string) {
     const bytes = await readFile(path);
     await rm(path, { force: true }).catch(() => {});
     return bytes;
   }
 
+  /** Why a request to the image server failed, in plain words, from whether it stopped and its log. */
+  private async whyFailed(proc: ChildProcess, e: any) {
+    await new Promise((r) => setTimeout(r, 1500));
+    const code = e?.code ?? e?.cause?.code ?? '';
+    const tail = (await readFile(join(this.root, 'logs', 'image-server.log'), 'utf8').catch(() => '')).slice(-6000);
+    if (proc.exitCode !== null || proc.signalCode) {
+      if (this.engine?.proc === proc) this.engine = null;
+      return `The image AI on this PC stopped while making this image${proc.exitCode !== null ? ` (exit code ${proc.exitCode})` : ''}. ${explain(lastError(tail) ?? 'Its log has no reason.')}`;
+    }
+    return `Photo Studio lost the connection to the image AI on this PC (${code || scrub(String(e?.message ?? e)).slice(0, 80)}). ${lastError(tail) ? explain(lastError(tail)!) : 'It is still running.'}`;
+  }
+
+  /** Free the graphics card for learning or tagging: let images being made finish, then stop the image server. */
+  private async freeCard() {
+    for (let i = 0; this.making > 0 && i < 1800; i++) await new Promise((r) => setTimeout(r, 1000));
+    await this.stopEngine();
+  }
+
   private touch() {
     if (this.idleTimer) clearTimeout(this.idleTimer);
-    this.idleTimer = setTimeout(() => void this.stopEngine(), ENGINE_IDLE_MS);
+    this.idleTimer = setTimeout(() => (this.making ? this.touch() : void this.stopEngine()), ENGINE_IDLE_MS);
     this.idleTimer.unref();
   }
 
@@ -540,4 +574,39 @@ async function findTrained(spec: { name: string; outputDir: string }) {
   if (final) return join(dir, final);
   const newest = files.sort().pop();
   return newest ? join(dir, newest) : null;
+}
+
+/** POST JSON to the image server on this PC and read the whole answer, with no time limit but the signal. */
+function postJson(port: number, path: string, headers: Record<string, string>, body: unknown, signal: AbortSignal) {
+  return new Promise<{ status: number; text: string }>((resolve, reject) => {
+    const data = Buffer.from(JSON.stringify(body));
+    const req = httpRequest(
+      { host: '127.0.0.1', port, path, method: 'POST', headers: { ...headers, 'content-type': 'application/json', 'content-length': data.length }, signal },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, text: Buffer.concat(chunks).toString('utf8') }));
+        res.on('error', reject);
+      },
+    );
+    req.setTimeout(0);
+    req.on('error', reject);
+    req.end(data);
+  });
+}
+
+/** The last line of a log that looks like an error. */
+export function lastError(log: string): string | null {
+  const lines = log.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  for (let i = lines.length - 1; i >= 0; i--) if (/error|exception|out of memory|killed|traceback/i.test(lines[i])) return scrub(lines[i]).slice(0, 300);
+  return null;
+}
+
+/** A known reason in plain words, with the original kept for the report. */
+export function explain(why: string): string {
+  const w = scrub(why).slice(0, 300);
+  if (/out of memory|CUDA_ERROR_OUT_OF_MEMORY|OutOfMemoryError/i.test(w))
+    return `The graphics card ran out of memory. Close games or other apps using it; Photo Studio tries again by itself. (${w})`;
+  if (/no kernel image|CUDA driver|driver version/i.test(w)) return `The NVIDIA driver needs updating. (${w})`;
+  return w;
 }

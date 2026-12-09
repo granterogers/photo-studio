@@ -369,6 +369,7 @@ function ShotTile({ s, selected, onSelect, onView }: { s: Shot; selected: boolea
         <IconButton icon="pencil" label={`Edit ${s.name}`} onClick={onSelect} className="btn quiet icon-btn small" />
       </div>
       {failed && s.status === 'failed' && <div className="error-text small">{failed.error_message}</div>}
+      {inflight.some((j) => j.error_message) && <div className="small muted">{inflight.find((j) => j.error_message)!.error_message!.split('. Last time:')[0]}.</div>}
       {unknown && <div className="error-text small">An earlier request timed out and may have been charged.</div>}
       {waiting && (
         <button className="link-btn small" style={{ textAlign: 'left' }} onClick={onSelect}>

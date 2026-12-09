@@ -28,6 +28,8 @@ export const fakeControl = {
     'framing: full-body\nangle: front\nexpression: smiling\nlight: outdoor',
   ],
   failTag: false,
+  /** The next this many images fail, as if the image AI had stopped. */
+  failGenerate: 0,
   tagged: 0,
   generated: [] as GenerateInput[],
   trained: [] as { modelId: string; photos: number; triggerWord: string; steps: number }[],
@@ -136,6 +138,10 @@ export class FakeRuntime implements LocalRuntime {
 
   async generate(input: GenerateInput, signal: AbortSignal) {
     await wait(fakeControl.stepDelayMs, signal);
+    if (fakeControl.failGenerate > 0) {
+      fakeControl.failGenerate--;
+      throw new Error('The image AI on this PC stopped while making this image (exit code 1). The graphics card ran out of memory.');
+    }
     if (input.loraFile) await readFile(input.loraFile); // the personal model must exist
     fakeControl.generated.push(input);
     const h = createHash('sha256').update(input.prompt).update(String(input.seed)).digest();

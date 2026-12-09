@@ -478,3 +478,13 @@ earlier decision was reversed, the entry says so.
     count, fallback)` uses your choice, then the prompt's number, then the fallback (1 in New gallery, the
     current number of photos when a gallery's prompt is changed). A numbered list still wins: one photo per
     item. A sentence that starts with the count has the count taken out of what's sent with each photo.
+89. **One graphics card: images first, and no time limit on the connection.** The image server is called
+    with plain `http.request` and no timeout (fetch's 5-minute header limit cut off slow first images). The
+    engine's own 20-minute limit still applies. Tagging and learning don't start while a local image job
+    is queued or running, local image jobs aren't claimed while tagging or describing runs, and anything
+    that must free the card waits for images in progress (`freeCard`). The idle stop never fires mid-image.
+90. **Free images are retried by themselves; paid ones never are.** A local job that fails with a provider
+    error or a timeout goes back to the queue up to twice (`jobs.auto_retries`), with "Trying again by
+    itself (n of 2). Last time: …" on the photo. Each failure is reported. A paid job is never resent
+    automatically (it could charge twice). Failure messages come from the image AI's log, mapped to plain
+    words for known causes (out of graphics memory, old NVIDIA driver), with the original kept.

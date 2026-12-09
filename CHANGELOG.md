@@ -5,6 +5,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **Images made on this PC no longer fail with "fetch failed".** Two causes: Photo Studio gave up waiting
+  for an image after 5 minutes (loading the model on a busy card can take longer), and photo tagging or
+  learning could stop the image AI while it was still making images. Now it waits as long as an image
+  takes, and tagging and learning wait until no images are waiting or being made on this PC (and images
+  wait while tagging runs). If one still fails, it's tried again by itself twice (it's free); the photo
+  shows "Trying again by itself". If it fails a third time, the photo says why in plain words, taken from
+  the image AI's log (for example "The graphics card ran out of memory…"), and an error report is saved.
+
 ### Changed
 - **"6 photos of me…" makes 6 photos.** New gallery reads how many photos your prompt asks for (in
   figures or words: "6 photos", "six images") and fills in How many photos with it; you can still change
