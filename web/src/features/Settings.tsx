@@ -59,6 +59,23 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
   );
 }
 
+
+/**
+ * GitHub's new fine-grained token page, filled in: a name, no expiry, and only "Contents: read and write"
+ * for the repository's owner. GitHub has no parameter for the repository itself, so that one is picked by hand.
+ */
+function tokenLink(repo?: string): string {
+  const owner = (repo ?? '').split('/')[0];
+  const q = new URLSearchParams({
+    name: 'Photo Studio error reports',
+    description: 'Uploads Photo Studio error reports to the error-reports branch.',
+    ...(owner ? { target_name: owner } : {}), // without it, GitHub uses your own account
+    expires_in: 'none',
+    contents: 'write',
+  });
+  return `https://github.com/settings/personal-access-tokens/new?${q}`;
+}
+
 function SettingsContent({ tab }: { tab: string }) {
   return (
     <>
@@ -396,10 +413,16 @@ function ErrorReports() {
           </div>
           {result && <span className="small" role="status"><Status kind="approved">{result}</Status></span>}
           {error && <ErrorText>{error}</ErrorText>}
-          <span className="xs muted">
-            Make one on GitHub: Settings → Developer settings → Fine-grained tokens → Generate new token. Repository access: only {s?.repo ?? 'this repository'}.
-            Permissions: Contents, Read and write. Nothing else.
-          </span>
+          {!s?.token && (
+            <ol className="small" style={{ margin: 0, paddingLeft: 18 }}>
+              <li>
+                <a href={tokenLink(s?.repo)} target="_blank" rel="noreferrer">Make the token on GitHub</a> (the name, no expiry and the one permission
+                it needs are filled in).
+              </li>
+              <li>Under Repository access, choose <strong>Only select repositories</strong> and pick <strong>{(s?.repo ?? '').split('/')[1] || 'this repository'}</strong>.</li>
+              <li>Press <strong>Generate token</strong>, copy it, paste it here and press Save. Reports saved before then go up too.</li>
+            </ol>
+          )}
         </div>
       </div>
       <h4 className="label" style={{ marginTop: 16 }}>Latest reports</h4>

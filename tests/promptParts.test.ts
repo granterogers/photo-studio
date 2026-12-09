@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { REFERENCE_LABELS } from '../shared/constants';
-import { lookText, openLook, REALISM, type Look } from '../shared/looks';
+import { lookText, ONE_OF_YOU, openLook, REALISM, type Look } from '../shared/looks';
 import { explainPrompt } from '../shared/promptParts';
 import { planFromPrompt } from '../shared/promptPlan';
 import { db } from '../server/db/pool';
@@ -35,6 +35,7 @@ describe('the prompt you wrote, and the prompt used', () => {
     expect(parts.find((p) => p.source === 'shot')?.text).toBe(shot.prompt);
     expect(parts[0]).toMatchObject({ source: 'added', label: 'How to use your photos', text: REFERENCE_LABELS });
     expect(parts.some((p) => p.label === 'Make it look like a real photo' && p.text === REALISM)).toBe(true);
+    expect(parts.some((p) => p.label === 'One photo, you in it once' && p.text === ONE_OF_YOU)).toBe(true);
     expect(parts.some((p) => p.label === "This shot's look")).toBe(true);
     // Nothing lost or invented: the parts are the whole text sent.
     expect(parts.map((p) => p.text).join('\n\n')).toBe(plan.finalPrompt);

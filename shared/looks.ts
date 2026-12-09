@@ -57,6 +57,14 @@ export const CLOTHES = [
   'a washed-out black t-shirt',
 ] as const;
 
+/**
+ * Every new photo of a person: one picture with them in it once. Without it, "me in different yoga poses"
+ * can come back as several of them in one image, and a personal model can put their face on everyone.
+ */
+export const ONE_OF_YOU =
+  'One single photograph, not a collage, grid or series: this person appears in it exactly once. Anyone ' +
+  'else in the photo is a stranger with a clearly different face, hair and build.';
+
 /** What every image is asked for: the real-photo cues AI images usually miss. */
 export const REALISM =
   'Make it look like an unplanned photograph someone actually took, not a polished render: light that is ' +

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { EDIT_LABELS, REFERENCE_LABELS, cleanPrompt } from '../../shared/constants';
 import { fixText, lessonsText, type FeedbackItem } from '../../shared/feedback';
-import { REALISM, lookText, type Look } from '../../shared/looks';
+import { ONE_OF_YOU, REALISM, lookText, type Look } from '../../shared/looks';
 import { db, many, maybe, one, type Queryable } from '../db/pool';
 import { getEngine, engineConfig } from '../engines/registry';
 import { ensureLook, pickReferences } from '../library/galleries';
@@ -85,6 +85,7 @@ export function assemblePrompt(p: {
   if (p.look?.trim()) parts.push(p.look.trim());
   if (p.kind === 'portrait' && p.lessons?.trim()) parts.push(p.lessons.trim());
   if (p.fix?.trim()) parts.push(p.fix.trim());
+  if (p.kind === 'portrait' && p.mode !== 'edit_photo') parts.push(ONE_OF_YOU);
   parts.push(REALISM);
   if (p.kind === 'no_person') parts.push('No people appear in this image.');
   if (p.adapter.trim()) parts.push(p.adapter.trim());
