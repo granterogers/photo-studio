@@ -31,6 +31,12 @@ export interface GenerateInput {
   loraFile: string | null;
 }
 
+export interface PlanInput {
+  system: string;
+  user: string;
+  maxTokens: number;
+}
+
 /**
  * The free on-this-PC image AI. `real` drives AI Toolkit on Windows with an NVIDIA card; `fake` is a
  * fast simulation (no downloads, no graphics card) used by tests and screenshots.
@@ -51,6 +57,10 @@ export interface LocalRuntime {
   /** Tags each photo (TAG_PROMPT's lines: framing, angle, expression, light), as text for parseTags. */
   tag(photos: { id: string; bytes: Buffer; ext: string }[], onProgress: (p: Progress) => void, signal: AbortSignal): Promise<Record<string, string>>;
   generate(input: GenerateInput, signal: AbortSignal): Promise<Buffer>;
+  /** Whether the language model for planning photos is on this PC (the photo-reading model, VISION_MODEL). */
+  canPlan(): Promise<boolean>;
+  /** Asks that model, text only, without the internet; resolves with its answer. */
+  plan(input: PlanInput, onProgress: (p: Progress) => void, signal: AbortSignal): Promise<string>;
   /** Frees the graphics card (stops the image server). */
   stopEngine(): Promise<void>;
   /** Removes everything that was downloaded (personal models are kept). */

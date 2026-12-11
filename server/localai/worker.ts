@@ -7,13 +7,14 @@ import { db, many, maybe, one } from '../db/pool';
 import { reportError } from '../reports/service';
 import { scrub } from '../lib/log';
 import { blobs } from '../storage';
+import { claimPlanning, planGallery } from '../planning/planner';
 import { localRuntime, type Progress } from './runtime';
 import { describeBar, dirs, mergeTags, parseTags, SAVE_AND_STOP_MS } from './toolkit';
 
 type Log = { info: (o: any, m?: string) => void; warn: (o: any, m?: string) => void; error: (o: any, m?: string) => void };
 
 interface Current {
-  kind: 'install' | 'train' | 'describe' | 'download' | 'tag' | 'remove';
+  kind: 'install' | 'train' | 'describe' | 'download' | 'tag' | 'remove' | 'plan';
   id: string | null;
   abort: AbortController;
   done: Promise<void>;
@@ -80,6 +81,11 @@ export async function localTick(log?: Log) {
     return;
   }
   if (state.status === 'queued' && !fetching) return start('install', null, (signal) => install(signal, log));
+  // Planning a gallery's photos comes before its images (they wait for it), so before the check below.
+  if (state.status === 'ready') {
+    const g = await claimPlanning('local');
+    if (g) return start('plan', g.id, (signal) => planGallery(g, signal, log));
+  }
   // One graphics card: images asked for on this PC go first. Tagging and learning don't start while any
   // are waiting or being made (starting either would stop the image AI under them).
   const imaging = await maybe(db(), `select 1 from studio.jobs where engine_id = 'local' and status in ('queued','sending','generating') limit 1`);

@@ -364,4 +364,9 @@ test('"6 photos of me…" makes 6 photos, and the button just says Make images',
   const g = await api('GET', `/api/galleries/${id}`);
   expect(g.shots).toHaveLength(6);
   expect(g.shots[0].prompt).not.toMatch(/6 photos/);
+  // A language model plans each photo first (simulated here), then they're made from its plan.
+  await expect(page.locator('.tile-name').first()).toHaveText('Online pose 1');
+  await expect(page.locator('.gallery-prompt')).toContainText('Each photo planned by Gemini');
+  const planned = await api('GET', `/api/galleries/${id}`);
+  expect(planned.shots[5].prompt).toMatch(/online pose 6/);
 });

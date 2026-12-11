@@ -172,6 +172,36 @@ export function downloadModelsScript(): string {
   ].join('\n');
 }
 
+/**
+ * Planning photos with the photo-reading model (Qwen3-VL, already downloaded for tagging), as a plain
+ * text chat: no image, no internet. Run with the venv's Python in isolated mode on a job file
+ * ({model, system, user, max_new_tokens, out}); writes the answer to `out`. On a card with too little
+ * memory for the whole model (8.9 GB in bf16), accelerate keeps part of it in the PC's memory (slower, still works).
+ */
+export const PLAN_SCRIPT = `import json, os, sys
+for k in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE", "HF_DATASETS_OFFLINE"):
+    os.environ[k] = "1"
+job = json.load(open(sys.argv[1], encoding="utf-8"))
+import torch
+from transformers import AutoModelForImageTextToText, AutoProcessor
+cuda = torch.cuda.is_available()
+print("PLANNER LOADING", flush=True)
+model = AutoModelForImageTextToText.from_pretrained(job["model"], dtype=torch.bfloat16, device_map="auto" if cuda else None)
+proc = AutoProcessor.from_pretrained(job["model"])
+msgs = [
+    {"role": "system", "content": [{"type": "text", "text": job["system"]}]},
+    {"role": "user", "content": [{"type": "text", "text": job["user"]}]},
+]
+inputs = proc.apply_chat_template(msgs, tokenize=True, add_generation_prompt=True, return_dict=True, return_tensors="pt").to(model.device)
+print("PLANNER WRITING", flush=True)
+with torch.inference_mode():
+    out = model.generate(**inputs, max_new_tokens=int(job["max_new_tokens"]), do_sample=True, temperature=0.7, top_p=0.8, top_k=20)
+text = proc.batch_decode(out[:, inputs["input_ids"].shape[1]:], skip_special_tokens=True)[0]
+with open(job["out"], "w", encoding="utf-8") as f:
+    f.write(text)
+print("PLANNER DONE", flush=True)
+`;
+
 export interface TrainingSpec {
   name: string;
   datasetDir: string;

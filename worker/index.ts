@@ -10,6 +10,7 @@ import { loggerOptions } from '../server/lib/log';
 import { cleanupStaleUploads } from '../server/library/service';
 import { localTick, recoverLocal, stopLocal } from '../server/localai/worker';
 import { SAVE_AND_STOP_MS } from '../server/localai/toolkit';
+import { planTick, recoverPlanning } from '../server/planning/planner';
 import { uploadPending } from '../server/reports/service';
 import { blobs } from '../server/storage';
 
@@ -31,6 +32,7 @@ log.info('worker lock acquired');
 
 await recoverInterrupted(log);
 await recoverLocal(log);
+await recoverPlanning();
 // No review step any more: images that were waiting for one go into the finished library.
 await keepAll()
   .then((n) => n && log.info({ images: n }, 'kept images that were waiting for review'))
@@ -57,7 +59,9 @@ async function loop() {
           .then((n) => n && log.info({ reports: n }, 'error reports uploaded'))
           .catch((e) => log.warn({ err: String(e?.message ?? e) }, 'uploading error reports failed'));
       }
-      // Setup, learning and tagging for the free on-this-PC image AI (one at a time).
+      // Photos planned online (the AI on this PC plans in localTick, in turn with its other work).
+      await planTick(log);
+      // Setup, learning, tagging and planning for the free on-this-PC image AI (one at a time).
       await localTick(log);
       const job = running.size < 12 ? await claimJob() : null;
       if (job) {

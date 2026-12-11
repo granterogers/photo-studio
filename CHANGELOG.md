@@ -5,7 +5,19 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **An AI plans each photo before it's made**, the way a chat assistant does: "6 photographs of me, each one
+  in a different yoga posture" becomes six full descriptions, each with a named pose described in plain body
+  terms, the whole body in the frame, a place, light and clothes. Photos made on this PC are planned by the
+  AI on this PC (the photo-reading model that's already downloaded: no download, no internet). Photos made
+  online are planned by Gemini with your Gemini key; only the prompt's text is sent, never a photo. The
+  gallery says "Planning each photo with …" while it plans, and the photos wait for it. If it can't plan
+  (no Gemini key, or it fails), each photo keeps its simple description, the photos are made anyway, the
+  gallery says so, and an error report is written. Galleries made from a numbered list aren't planned.
+
 ### Fixed
+- **"6 photographs of me…" made one photo.** Only "photos", "images", "pictures" and a few more were
+  understood as a number of photos; "photographs", "selfies" and "snaps" are now too.
 - **Grids of you instead of one photo.** Every photo was sent "One single photograph, not a collage, grid or
   set of panels…". The image AI on this PC can't follow "not", so it read that as asking for a collage and a
   grid, and from v1.4.160 (where that line moved to the top) every photo came back as a grid. Prompts now

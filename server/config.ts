@@ -43,6 +43,8 @@ const schema = z.object({
   LOCAL_AI_RUNTIME: z.enum(['auto', 'real', 'fake', 'off']).default('auto'),
   /** Filling in face-and-body profiles from photos with an online engine: 'auto', 'fake' (tests) or 'off'. */
   PROFILE_DESCRIBER: z.enum(['auto', 'fake', 'off']).default('auto'),
+  /** Planning each photo with a language model (decision 102): 'auto', 'fake' (tests: no internet) or 'off'. */
+  PHOTO_PLANNER: z.enum(['auto', 'fake', 'off']).default('auto'),
 
   /** Where to look for new versions: GitHub's latest release, 'fake' (tests) or 'off'. */
   UPDATE_FEED: z.string().default('https://api.github.com/repos/granterogers/photo-studio/releases/latest'),

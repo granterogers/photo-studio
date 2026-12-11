@@ -9,6 +9,7 @@ import { assertUnderCap, enqueue } from '../generation/jobs';
 import { badRequest, notFound } from '../lib/errors';
 import { createShot, pickReferences, rememberPrompt, removeShot, uniqueShotSlug } from './galleries';
 import { withUrls } from './service';
+import { startPlanning } from '../planning/planner';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IN_FLIGHT = ['queued', 'sending', 'generating', 'waiting', 'unknown'];
@@ -73,6 +74,8 @@ export async function reprompt(galleryId: string, input: { text: string; style?:
   }
   const extra = shots.slice(plan.shots.length);
   for (const s of extra) await removeShot(s.id);
+  // Planned again by the language model, like a new gallery (decision 102): the remake's images wait for it.
+  await startPlanning(galleryId, text, shots[0]?.engine_id ?? (await liveShots(galleryId))[0]?.engine_id ?? '');
   await rememberPrompt(text, style?.id ?? null, g.name);
   return { added, removed: extra.length, changed };
 }

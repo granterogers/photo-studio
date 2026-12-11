@@ -36,7 +36,7 @@ const WORDS: Record<string, number> = {
   fifteen: 15, twenty: 20, thirty: 30,
 };
 const NUM = `(?:\\d{1,3}|${Object.keys(WORDS).join('|')})`;
-const PHOTOS = '(?:photos|images|pictures|shots|portraits|pics|headshots)';
+const PHOTOS = '(?:photos|photographs|images|pictures|shots|portraits|pics|headshots|selfies|snaps)';
 const ASKED = new RegExp(`\\b(${NUM})\\s+(?:[\\w-]+\\s+){0,3}?${PHOTOS}\\b`, 'i');
 
 /** How many photos a prompt asks for in words ("6 photos of me…", "six images"); null if it doesn't say. */
