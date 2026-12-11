@@ -742,3 +742,7 @@ h1, h2, h3, p { margin: 0; }
 .only-me input { width: 18px; height: 18px; margin: 2px 0 0; flex: none; accent-color: var(--accent, #2bb3a0); cursor: pointer; }
 .only-me > span { display: grid; gap: 2px; }
 .only-me-label { font-weight: 600; }
+
+/* Man or woman, in Settings → Virtual model */
+.gender-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 4px 0 12px; }
+.gender-choice .xs { flex-basis: 100%; }

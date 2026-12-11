@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { reasonLabel } from '../../../shared/feedback';
-import { Button, Confirm, CopyButton, ErrorText, IconButton, Status, Toggle, errMsg, useToast } from '../components/ui';
+import { Button, Confirm, CopyButton, ErrorText, IconButton, Segmented, Status, Toggle, errMsg, useToast } from '../components/ui';
+import { genderOf } from '../../../shared/people';
 import { ago, del, get, patch, post } from '../lib/api';
 import { useInvalidate, useLocalAi, usePeople, type LocalAiStatus, type Person, type PersonalModel } from '../lib/queries';
 
@@ -172,6 +173,43 @@ interface Plan {
   tagging: { auto: boolean; waiting: number; failed: string | null };
 }
 
+/** Man or woman (decision 105): photos are drawn as one. Read from the photos unless you choose. */
+function GenderChoice({ person }: { person: Person }) {
+  const inv = useInvalidate();
+  const toast = useToast();
+  const chosen = genderOf(person.profile?.gender);
+  const value: 'auto' | 'man' | 'woman' = chosen ?? 'auto';
+  const read = person.detected_gender;
+  const set = async (v: 'auto' | 'man' | 'woman') => {
+    const profile = { ...(person.profile ?? {}) };
+    if (v === 'auto') delete profile.gender;
+    else profile.gender = v;
+    try {
+      await patch(`/api/people/${person.id}`, { profile });
+      await inv(['people']);
+    } catch (x) {
+      toast({ message: errMsg(x), kind: 'error' });
+    }
+  };
+  const fromPhotos = person.gender_check === 'running' ? 'reading…' : read ? (read === 'man' ? 'a man' : 'a woman') : person.gender_check === 'done' ? 'not clear' : 'not read yet';
+  return (
+    <div className="gender-choice">
+      <span className="small">{person.is_self ? 'You are' : `${person.name} is`}</span>
+      <Segmented
+        label={person.is_self ? 'You are' : `${person.name} is`}
+        value={value}
+        onChange={set}
+        options={[
+          { id: 'auto', label: `From the photos: ${fromPhotos}` },
+          { id: 'man', label: 'A man' },
+          { id: 'woman', label: 'A woman' },
+        ]}
+      />
+      <span className="xs muted">Every photo is drawn this way: build, clothes and how they stand and move.</span>
+    </div>
+  );
+}
+
 function LearnCard({ person }: { person: Person }) {
   const local = useLocalAi();
   const inv = useInvalidate();
@@ -235,6 +273,8 @@ function LearnCard({ person }: { person: Person }) {
         Photo Studio builds a virtual model of {you} from {person.is_self ? 'your' : 'their'} photos, on this PC and free. Images made with it look like {you}: face,
         build and proportions. No photos are sent anywhere.
       </p>
+
+      <GenderChoice person={person} />
 
       {/* What's needed first, in order: the free AI, then its download. */}
       {!running && !setUp && (

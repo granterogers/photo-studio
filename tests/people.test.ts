@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { SELF_PERSON_ID, inferFraming } from '../shared/people';
+import { GENDER_LINE } from '../shared/looks';
 import { db } from '../server/db/pool';
 import { fakeControl } from '../server/localai/fake';
 import { drainLocal } from '../server/localai/worker';
@@ -327,7 +328,8 @@ describe('free image AI on this PC (simulated)', () => {
     const cand = (await db().query('select * from studio.candidates')).rows[0];
     expect(cand).toMatchObject({ engine_id: 'local', reference_photo_ids: [] });
     expect(Number(cand.cost_usd)).toBe(0);
-    expect(cand.final_prompt.startsWith(`A real, unretouched photograph of ${model.trigger_word}.`)).toBe(true);
+    // The profile says a man (decision 105), so he's drawn as one.
+    expect(cand.final_prompt.startsWith(`A real, unretouched photograph of ${model.trigger_word}, a man.\n\n${GENDER_LINE.man}`)).toBe(true);
     expect(cand.final_prompt).not.toContain('late 40s');
     expect(cand.final_prompt).toContain('Walking on a coastal path.');
     expect(fakeControl.generated[0]).toMatchObject({ loraFile: model.lora_file, width: 832, height: 1216 });

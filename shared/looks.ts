@@ -71,6 +71,11 @@ export const ONE_OF_YOU_ALONE =
   'A single candid photograph of one moment, with this person alone in it: the only person in the whole picture, in a quiet, deserted spot.';
 /** Said again near the end when you ticked "Only me in the photos" (decision 104): the image AI weighs the start and end most. */
 export const ALONE_AGAIN = 'A quiet, deserted spot, with this one person alone in the frame.';
+/** Said right after who it is (decision 105), so a personal model learned from face photos draws the right body and clothes. */
+export const GENDER_LINE = {
+  man: "He is a man, with a man's build, men's clothes and a man's way of standing and moving.",
+  woman: "She is a woman, with a woman's build, women's clothes and a woman's way of standing and moving.",
+} as const;
 /** Whether "Only me in the photos" starts ticked: yes, unless the prompt brings other people in. */
 export const onlyMeByDefault = (text: string) => !OTHER_PEOPLE.test(text);
 /** Words that bring other people into a picture. */

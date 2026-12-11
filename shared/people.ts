@@ -99,3 +99,24 @@ export function newTriggerWord(random: () => number = Math.random): string {
   for (let i = 0; i < 6; i++) s += letters[Math.floor(random() * letters.length)];
   return s;
 }
+
+// ------------------------------------------------------------------------------------------------
+// Man or woman (decision 105): photos of a person are drawn as one. Set by hand (profile.gender), or read
+// from their photos by the AI on this PC.
+// ------------------------------------------------------------------------------------------------
+
+export type Gender = 'man' | 'woman';
+
+/** "male", "a man in his 40s", "Woman" → man / woman; anything else → null. */
+export function genderOf(text?: string | null): Gender | null {
+  const t = String(text ?? '').toLowerCase();
+  if (/\b(woman|women|female|girl|lady|she|her)\b/.test(t)) return 'woman';
+  if (/\b(man|men|male|boy|guy|gentleman|he|him)\b/.test(t)) return 'man';
+  return null;
+}
+
+/** The person's gender: as set by hand, else as read from their photos. */
+export function personGender(p: { profile?: Record<string, string> | null; detected_gender?: string | null } | null | undefined): Gender | null {
+  if (!p) return null;
+  return genderOf(p.profile?.gender) ?? (p.detected_gender === 'man' || p.detected_gender === 'woman' ? p.detected_gender : null);
+}
