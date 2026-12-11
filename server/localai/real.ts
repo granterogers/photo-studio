@@ -11,7 +11,7 @@ import { pipeline } from 'node:stream/promises';
 import { scrub } from '../lib/log';
 import { downloadedBytes, isDownloaded, resumableDownload, type DownloadFile } from './download';
 import { shortRoot } from './shortPath';
-import type { GenerateInput, GpuInfo, LocalRuntime, Progress, TrainInput } from './runtime';
+import type { GenerateInput, GpuInfo, LocalRuntime, PlanInput, Progress, TrainInput } from './runtime';
 import {
   CAPTION_PROMPT,
   DESCRIBE_PROMPT,
@@ -43,6 +43,8 @@ import {
   TRAINING_ADAPTER_FILE,
   TRIED_INTERNET,
   TRIED_INTERNET_MESSAGE,
+  PLAN_SCRIPT,
+  VISION_MODEL,
 } from './toolkit';
 
 export class LocalAiError extends Error {
@@ -328,6 +330,42 @@ export class RealRuntime implements LocalRuntime {
 
   async tag(photos: { id: string; bytes: Buffer; ext: string }[], onProgress: (p: Progress) => void, signal: AbortSignal) {
     return this.look(photos, TAG_PROMPT, 60, 'Tagging your photos', onProgress, signal);
+  }
+
+  private visionModel() {
+    return hfSnapshot(this.d.hf, VISION_MODEL, (f) => {
+      try {
+        return readFileSync(f, 'utf8');
+      } catch {
+        return null;
+      }
+    });
+  }
+
+  async canPlan() {
+    const model = this.visionModel();
+    return (await this.isInstalled()) && !!model && existsSync(join(model, 'config.json'));
+  }
+
+  /** Plans photos with the photo-reading model, text only (PLAN_SCRIPT). Waits for images being made, like tagging. */
+  async plan(input: PlanInput, onProgress: (p: Progress) => void, signal: AbortSignal) {
+    const model = this.visionModel();
+    if (!model) throw new LocalAiError("The photo-reading model isn't on this PC yet. Set up the free AI again in Settings.");
+    await this.freeCard();
+    await mkdir(this.d.describe, { recursive: true });
+    const id = `plan-${Date.now().toString(36)}`;
+    const script = join(this.d.describe, `${id}.py`);
+    const job = join(this.d.describe, `${id}.json`);
+    const out = join(this.d.describe, `${id}.txt`);
+    try {
+      await writeFile(script, PLAN_SCRIPT);
+      await writeFile(job, JSON.stringify({ model, system: input.system, user: input.user, max_new_tokens: input.maxTokens, out }));
+      onProgress({ stage: 'Planning each photo' });
+      await this.run(this.venvPython(), ['-I', script, job], { cwd: this.d.describe, env: offlineEnv(toolkitEnv(this.root)), signal, log: (l) => onProgress({ log: l }) });
+      return await readFile(out, 'utf8');
+    } finally {
+      for (const f of [script, job, out]) await rm(f, { force: true });
+    }
   }
 
   /** Runs the vision model over photos with one prompt; its answer for each, by photo id. */

@@ -88,6 +88,12 @@ export interface Gallery {
   prompt: string;
   /** The prompt the gallery was made from, as typed (empty for galleries made shot by shot, or made before it was kept). */
   source_prompt?: string;
+  /** A language model is planning each photo (decision 102): its images wait until it's done. */
+  plan_status?: 'waiting' | 'running' | null;
+  plan_engine?: 'local' | 'gemini' | null;
+  /** What planned the photos: 'local', 'gemini', or 'rules' when the planner couldn't (plan_error says why). */
+  planned_by?: 'local' | 'gemini' | 'rules' | null;
+  plan_error?: string | null;
   created_at: string;
   shot_count?: number;
   finished_count?: number;
@@ -262,7 +268,8 @@ export const useGallery = (id: string | undefined) =>
     enabled: !!id,
     queryFn: () => get<{ gallery: Gallery; shots: Shot[] }>(`/api/galleries/${id}`),
     // While an image is being made, or waits to be brought back from a website (the website window can hand it back).
-    refetchInterval: (q) => (q.state.data?.shots.some((s) => s.status === 'generating' || s.status === 'waiting') ? 2000 : false),
+    refetchInterval: (q) =>
+      q.state.data?.gallery.plan_status || q.state.data?.shots.some((s) => s.status === 'generating' || s.status === 'waiting') ? 2000 : false,
   });
 
 /** UI collapse state etc. is stored server-side so it follows you across devices. */

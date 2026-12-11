@@ -535,3 +535,18 @@ earlier decision was reversed, the entry says so.
      get it. Save and remake all photos on a gallery made from a prompt always calls `reprompt`, which
      replaces per-photo edits with what the prompt makes now; that's what "remake every photo from the
      prompt" means.
+102. **A language model plans each photo of a prompt-made gallery.** The image AIs see one photo's text at a
+     time and take every word literally, so a request about a set ("each one in a different yoga posture")
+     needs turning into one complete description per photo first; rules (`variety.ts`) can't know what a
+     yoga pose looks like. The planner (`shared/planner.ts`, `server/planning/planner.ts`) gets the prompt
+     and the number of photos and answers JSON: a name and a 40–90-word description for each, in positive
+     words, with the pose named and described, full-length framing for poses, place, light and clothes.
+     For the engine on this PC it's Qwen3-VL-4B-Instruct (already downloaded for tagging), run text-only by
+     `PLAN_SCRIPT` with the venv's Python, offline, after the image server is stopped; it's a `localTick`
+     task, so it never shares the graphics card. For online engines it's Gemini's `gemini-flash-latest`
+     (then `-lite-latest`) with the saved Gemini key; no key means the simple rules. A gallery waits with
+     `plan_status` set and `claimJob` holds its jobs; when the plan is in, the shots get its names and
+     descriptions (reference photos are chosen again), the queued jobs' requests are rebuilt
+     (`refreshWaiting`), and only then are they released. Any failure falls back to the rules'
+     descriptions with `planned_by = 'rules'` and an error report, so a gallery is never stuck. Numbered
+     lists and no-person prompts aren't planned. Save and remake all plans again.

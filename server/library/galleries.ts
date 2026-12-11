@@ -8,6 +8,7 @@ import { badRequest, fromDbError, notFound } from '../lib/errors';
 import { blobs } from '../storage';
 import { chooseReferences, type Choice } from './references';
 import { progressFor } from '../generation/progress';
+import { startPlanning } from '../planning/planner';
 
 const MAX_AUTO_REFERENCES = 6;
 
@@ -164,8 +165,10 @@ export async function createFromPrompt(input: { text: string; count?: number; na
   const style = STYLE_SUGGESTIONS.find((s) => s.id === input.style);
   const prompt = style ? applyStyle(plan.galleryPrompt, style.text) : plan.galleryPrompt;
   const gallery = await createGallery({ name: name.slice(0, 120), prompt, template: 'empty', defaultEngine: input.engineId, shots: plan.shots, sourcePrompt: text });
+  // A language model plans each photo before any is made (decision 102); until then they have the rules' descriptions.
+  const planner = await startPlanning(gallery.id, text, input.engineId);
   await rememberPrompt(text, style?.id ?? null, gallery.name);
-  return gallery;
+  return { ...gallery, plan_status: planner ? 'waiting' : null, plan_engine: planner };
 }
 
 /** Keeps the prompt for New gallery's "Past prompts": the same text is one entry, moved to the top. */

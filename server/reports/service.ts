@@ -20,7 +20,7 @@ const SAME_ERROR_MS = 6 * 3600 * 1000;
 const DAILY_CAP = 25;
 const MAX_ATTEMPTS = 8;
 
-export type ReportKind = 'learning' | 'setup' | 'download' | 'tagging' | 'image' | 'server' | 'update';
+export type ReportKind = 'learning' | 'setup' | 'download' | 'tagging' | 'image' | 'server' | 'update' | 'planning';
 const KIND_LABEL: Record<ReportKind, string> = {
   learning: 'Building a virtual model',
   setup: 'Setting up the free image AI',
@@ -29,6 +29,7 @@ const KIND_LABEL: Record<ReportKind, string> = {
   image: 'Making an image',
   server: 'Photo Studio server',
   update: 'Updating Photo Studio',
+  planning: 'Planning the photos',
 };
 
 /** Takes out secrets and the user's name (in paths such as C:\Users\name\...). */

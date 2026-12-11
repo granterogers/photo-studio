@@ -13,7 +13,8 @@ embedded Postgres database and React, and it runs entirely on the owner's PC. Im
 - **Paid:** OpenAI, Gemini, FLUX and Seedream.
 - **Free, by hand-off:** websites such as ChatGPT and Gemini.
 - **Free, on this PC:** the local AI (AI Toolkit with Z-Image Turbo, plus Qwen3-VL for describing and
-  tagging photos).
+  tagging photos, and for planning each photo of a prompt-made gallery; online galleries are planned by
+  Gemini, decision 102).
 
 ## Working with the owner
 
@@ -104,8 +105,9 @@ recently:
 | Kept images, delete and restore, publish | `server/finished/service.ts` |
 | Local AI: install, download, learn, tag | `server/localai/{real,fake,toolkit,worker,service}.ts`, `server/library/people.ts` |
 | Galleries and shots | `server/library/galleries.ts`, `web/src/features/{Gallery,ShotEditor}.tsx` |
+| Planning each photo (LLM) | `shared/planner.ts`, `server/planning/planner.ts`, `PLAN_SCRIPT` in `server/localai/toolkit.ts` |
 | Photo viewer and zoom view | `web/src/features/{GalleryViewer,Loupe}.tsx` |
-| Migrations | `server/db/migrations/0NN_*.sql`; the latest is `020_no_review.sql` |
+| Migrations | `server/db/migrations/0NN_*.sql`; the latest is `029_photo_planner.sql` |
 | Windows-only checks | `.github/workflows/windows-app.yml`, `tests/windows/` |
 | README banner and tour | `scripts/banner.html` and `scripts/make-banner.cjs`; `docs/TOUR.md` |
 | Placeholder people | `server/engines/stub-art.ts` (stub engines, simulated local AI, test photos) |

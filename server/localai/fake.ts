@@ -6,7 +6,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { portraitSvg } from '../engines/stub-art';
-import type { GenerateInput, LocalRuntime, Progress, TrainInput } from './runtime';
+import type { GenerateInput, LocalRuntime, PlanInput, Progress, TrainInput } from './runtime';
 import { dirs, LEARNING_DOWNLOAD_BYTES, NEEDS_DOWNLOAD } from './toolkit';
 
 /** Test hooks. */
@@ -31,6 +31,10 @@ export const fakeControl = {
   /** The next this many images fail, as if the image AI had stopped. */
   failGenerate: 0,
   tagged: 0,
+  /** What the simulated planner answers (null: a plan with one numbered pose per photo); failPlan makes it fail. */
+  planAnswer: null as string | null,
+  failPlan: false,
+  planned: [] as PlanInput[],
   generated: [] as GenerateInput[],
   trained: [] as { modelId: string; photos: number; triggerWord: string; steps: number }[],
 };
@@ -54,6 +58,24 @@ export class FakeRuntime implements LocalRuntime {
 
   async gpu() {
     return fakeControl.gpu;
+  }
+
+  async canPlan() {
+    return this.isInstalled();
+  }
+
+  async plan(input: PlanInput, onProgress: (p: Progress) => void, signal: AbortSignal) {
+    onProgress({ stage: 'Planning each photo' });
+    await wait(fakeControl.stepDelayMs, signal);
+    fakeControl.planned.push(input);
+    if (fakeControl.failPlan) throw new Error('The planner on this PC ran out of memory.');
+    if (fakeControl.planAnswer !== null) return fakeControl.planAnswer;
+    const n = Number(input.user.match(/Number of photos: (\d+)/)?.[1] ?? 1);
+    const photos = Array.from({ length: n }, (_, i) => ({
+      name: `Planned pose ${i + 1}`,
+      description: `The person holds planned pose ${i + 1} on a quiet beach at sunrise, their whole body from head to feet in the frame, wearing a plain grey t-shirt.`,
+    }));
+    return JSON.stringify({ name: 'Planned set', photos });
   }
 
   async isInstalled() {

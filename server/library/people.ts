@@ -50,6 +50,7 @@ export function waitingFor(
   }
   if (local?.worker_activity === 'describe') return 'Waiting while it finishes describing someone from their photos.';
   if (local?.worker_activity === 'tag') return 'Waiting a moment while it tags your photos.';
+  if (local?.worker_activity === 'plan') return "Waiting a moment while it plans a gallery's photos.";
   if (local?.worker_activity === 'train') return 'Waiting for the other virtual model to finish building.';
   if ((m.attempts ?? 0) > 0 && m.stage) return m.stage;
   return 'Starting…';

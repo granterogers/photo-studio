@@ -6,6 +6,7 @@ import { useEngines, useGallery, useInvalidate, type Job, type Shot } from '../l
 import { websiteFor } from '../../../shared/websites';
 import { STYLE_SUGGESTIONS, cleanPrompt, currentStyle } from '../../../shared/constants';
 import { aboutTime } from '../../../shared/progress';
+import { PLANNER_LABELS } from '../../../shared/planner';
 import { ShotEditor } from './ShotEditor';
 import { GalleryViewer, viewerPhotos } from './GalleryViewer';
 import { UpdateGallery } from './UpdateGallery';
@@ -58,7 +59,9 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
   const making = shots.filter((s) => s.jobs.some((j) => ['queued', 'sending', 'generating'].includes(j.status))).length;
   // When the last image being made should be ready.
   const etas = shots.flatMap((s) => s.jobs.map((j) => j.progress?.etaSeconds).filter((x): x is number => x != null));
-  const allReadyIn = making > 1 && etas.length ? Math.max(...etas) : null;
+  // A language model plans each photo first (decision 102): until then the times aren't known.
+  const planning = gallery.plan_status ? PLANNER_LABELS[gallery.plan_engine ?? 'gemini'] : null;
+  const allReadyIn = !planning && making > 1 && etas.length ? Math.max(...etas) : null;
   // Photos with nothing made yet (or whose last try didn't work), and nothing on the way.
   const toMake = shots.filter((s) => (s.status === 'missing' || s.status === 'failed') && !s.jobs.some((j) => ['queued', 'sending', 'generating', 'waiting'].includes(j.status))).length;
   const makeMissing = async () => {
@@ -106,6 +109,7 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
             <div className="summary">
               <span className="small muted num">{shots.length} photo{shots.length === 1 ? '' : 's'}</span>
               {n('approved') > 0 && <Status kind="approved">{n('approved')} made</Status>}
+              {planning && <Status kind="generating">Planning each photo with {planning}</Status>}
               {making > 0 && <Status kind="generating">{making} being made</Status>}
               {allReadyIn != null && <span className="small muted num">all ready in {aboutTime(allReadyIn)}</span>}
               {n('waiting') > 0 && <Status kind="waiting">{n('waiting')} waiting for you</Status>}
@@ -132,7 +136,7 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
           </div>
         </div>
 
-        <GalleryPrompt prompt={gallery.prompt} source={gallery.source_prompt} onEdit={() => setUpdating(true)} />
+        <GalleryPrompt prompt={gallery.prompt} source={gallery.source_prompt} plannedBy={gallery.plan_status ? null : gallery.planned_by} planError={gallery.plan_error} onEdit={() => setUpdating(true)} />
 
         {shots.length === 0 ? (
           <div className="empty">
@@ -146,6 +150,7 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
               <ShotTile
                 key={s.id}
                 s={s}
+                planning={planning}
                 selected={s.id === shotId}
                 onView={(cid) => nav(`/galleries/${gallery.id}/photos/${cid}`)}
                 onSelect={() => nav(s.id === shotId ? `/galleries/${gallery.id}` : `/galleries/${gallery.id}/shots/${s.id}`)}
@@ -290,7 +295,7 @@ function RenameForm({ name, onDone }: { name: string; onDone: (n: string) => voi
  * The prompt this gallery was made from, all of it (a long one folds to three lines with "Show all"), and its
  * style. Galleries made photo by photo show their gallery prompt instead.
  */
-function GalleryPrompt({ prompt, source, onEdit }: { prompt: string; source?: string | null; onEdit: () => void }) {
+function GalleryPrompt({ prompt, source, plannedBy, planError, onEdit }: { prompt: string; source?: string | null; plannedBy?: string | null; planError?: string | null; onEdit: () => void }) {
   const [open, setOpen] = useState(false);
   const [long, setLong] = useState(false);
   const textRef = useRef<HTMLDivElement>(null);
@@ -306,7 +311,18 @@ function GalleryPrompt({ prompt, source, onEdit }: { prompt: string; source?: st
       <span className="small muted">{source ? 'Your prompt' : 'Gallery prompt'}</span>
       <div style={{ minWidth: 0 }}>
         <div ref={textRef} className={`small prompt-text${open ? ' open' : ''}`}>{text || <span className="muted">Empty</span>}</div>
-        {style && <div className="xs muted" style={{ marginTop: 4 }}>Style: {style}</div>}
+        {(style || plannedBy) && (
+          <div className="xs muted" style={{ marginTop: 4 }}>
+            {[
+              style && `Style: ${style}`,
+              plannedBy === 'rules'
+                ? `Each photo described by simple rules${planError ? " (the planner couldn't plan them this time)" : ''}`
+                : plannedBy && `Each photo planned by ${PLANNER_LABELS[plannedBy as 'local' | 'gemini'] ?? plannedBy}`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </div>
+        )}
       </div>
       <span className="btn-row" style={{ flex: 'none', gap: 12 }}>
         {(long || open) && <button className="link-btn small" onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Show all'}</button>}
@@ -368,7 +384,7 @@ function JobProgressText({ job, engine }: { job: Job; engine: string }) {
 /** Every tile shares one frame so rows line up; landscape and square shots sit inside it, uncropped. */
 const TILE_RATIO = 4 / 5;
 
-function ShotTile({ s, selected, onSelect, onView }: { s: Shot; selected: boolean; onSelect: () => void; onView: (candidateId: string) => void }) {
+function ShotTile({ s, planning, selected, onSelect, onView }: { s: Shot; planning: string | null; selected: boolean; onSelect: () => void; onView: (candidateId: string) => void }) {
   const engines = useEngines();
   const label = (id: string) => engines.data?.find((e) => e.id === id)?.label ?? id;
   const hero = heroCandidate(s);
@@ -401,13 +417,20 @@ function ShotTile({ s, selected, onSelect, onView }: { s: Shot; selected: boolea
           {busy && (
             <>
               <div className="placeholder" style={{ background: hero ? 'color-mix(in srgb, var(--deep) 70%, transparent)' : undefined, alignContent: 'center', gap: 4 }}>
-                <JobProgressText job={busy} engine={label(busy.engine_id)} />
+                {planning && busy.status === 'queued' ? (
+                  <>
+                    <span className="small">Planning this photo…</span>
+                    <span className="xs muted">with {planning}, then it's made</span>
+                  </>
+                ) : (
+                  <JobProgressText job={busy} engine={label(busy.engine_id)} />
+                )}
               </div>
               {busy.progress?.state === 'making' ? (
                 <div className="progress-line" role="progressbar" aria-label={`${s.name} progress`} aria-valuenow={busy.progress.percent} aria-valuemin={0} aria-valuemax={100}>
                   <i style={{ width: `${busy.progress.percent}%` }} />
                 </div>
-              ) : !busy.progress && <div className="progress-line indeterminate"><i /></div>}
+              ) : (!busy.progress || (planning && busy.status === 'queued')) && <div className="progress-line indeterminate"><i /></div>}
             </>
           )}
         </ImgBox>

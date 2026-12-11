@@ -30,6 +30,10 @@ export async function claimJob(): Promise<any | null> {
          and not (j.engine_id = 'local' and exists (select 1 from studio.person_models m where m.status = 'training'))
          -- …or while photos are being tagged or described on it (a few minutes)
          and not (j.engine_id = 'local' and exists (select 1 from studio.local_ai a where a.id and (a.tag_status = 'running' or a.describe_status = 'running')))
+         -- a gallery's images wait while a language model plans its photos (decision 102)
+         and not exists (select 1 from studio.shots s join studio.galleries g on g.id = s.gallery_id where s.id = j.shot_id and g.plan_status is not null)
+         -- …and images made on this PC also wait while the AI on this PC plans another gallery (one graphics card)
+         and not (j.engine_id = 'local' and exists (select 1 from studio.galleries g where g.plan_status = 'running' and g.plan_engine = 'local'))
          and (select count(*) from studio.jobs k where k.engine_id = j.engine_id and k.status in ('sending','generating'))
              < coalesce(ec.max_concurrency, 2)
        order by j.created_at

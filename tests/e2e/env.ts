@@ -20,6 +20,7 @@ export const E2E = {
       LOCAL_AI_DIR: join(this.dataDir, 'local-ai'),
       LOCAL_AI_RUNTIME: 'fake',
       PROFILE_DESCRIBER: 'fake',
+      PHOTO_PLANNER: 'fake',
       // A pretend newer version, so the Updates screen has something to show (never downloads).
       UPDATE_FEED: 'fake',
       UPDATE_DIR: join(this.dataDir, 'updates'),

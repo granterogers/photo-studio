@@ -20,4 +20,6 @@ Object.assign(process.env, {
   LOCAL_AI_DIR: join(dir, 'local-ai'),
   // Filling in profiles from photos: off (tests that need it turn on the simulated one).
   PROFILE_DESCRIBER: 'off',
+  // Planning photos with a language model: off (tests that need it turn on the simulated one).
+  PHOTO_PLANNER: 'off',
 });
