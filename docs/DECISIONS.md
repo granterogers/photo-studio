@@ -550,3 +550,7 @@ earlier decision was reversed, the entry says so.
      (`refreshWaiting`), and only then are they released. Any failure falls back to the rules'
      descriptions with `planned_by = 'rules'` and an error report, so a gallery is never stuck. Numbered
      lists and no-person prompts aren't planned. Save and remake all plans again.
+103. **Photo Studio's window has its own right-click menu.** Electron shows none by default, and the app menu is
+     switched off, so right-clicking did nothing. `desktop/contextMenu.ts` builds a browser-like menu from
+     the click (edit roles with Chromium's own enabled flags, spell-check suggestions since spellcheck is on,
+     copy image, copy link); it's pure so it's tested without Electron. The website windows keep their own.

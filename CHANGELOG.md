@@ -6,6 +6,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Right-click to copy and paste.** Photo Studio's window had no right-click menu at all. It now has Cut,
+  Copy, Paste and Select all in text boxes (such as your prompt), Copy for selected text, spelling
+  suggestions for a misspelt word, and Copy image and Copy link address.
 - **An AI plans each photo before it's made**, the way a chat assistant does: "6 photographs of me, each one
   in a different yoga posture" becomes six full descriptions, each with a named pose described in plain body
   terms, the whole body in the frame, a place, light and clothes. Photos made on this PC are planned by the

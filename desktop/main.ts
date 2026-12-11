@@ -8,8 +8,9 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { app, BrowserWindow, dialog, Menu, nativeImage, nativeTheme, safeStorage, screen, shell, Tray } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, nativeTheme, safeStorage, screen, shell, Tray } from 'electron';
 import { dirsFor, startBackend, type Backend } from './backend';
+import { contextMenuItems } from './contextMenu';
 import { carryKey, moveData, needsMove, OldAppRunning, removeLeftovers } from './relocate';
 import { placeLocalAi } from '../server/localai/shortPath';
 import { splashHtml, type StepId } from './splash';
@@ -293,6 +294,16 @@ async function openStudio() {
       e.preventDefault();
       void shell.openExternal(url);
     }
+  });
+  // Right-click: cut, copy and paste in text boxes, copy selected text, spelling fixes, copy an image or link.
+  w.webContents.on('context-menu', (_e, p) => {
+    const items = contextMenuItems(p, {
+      replaceMisspelling: (word) => w.webContents.replaceMisspelling(word),
+      addToDictionary: (word) => w.webContents.session.addWordToSpellCheckerDictionary(word),
+      copyImageAt: (x, y) => w.webContents.copyImageAt(x, y),
+      copyText: (text) => clipboard.writeText(text),
+    });
+    if (items.length) Menu.buildFromTemplate(items).popup({ window: w });
   });
   // Keys a browser would have: reload, zoom, full screen, developer tools.
   w.webContents.on('before-input-event', (e, input) => {
