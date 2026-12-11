@@ -3,6 +3,7 @@
 // on this PC, Gemini when they're made online. Until it's done the gallery's images wait; if it can't, the
 // simple rules' descriptions (shared/promptPlan.ts) are used and an error report is written.
 import { PLANNER_SYSTEM, parsePlan, plannerRequest, plannerTokens, type LlmPlan, type PlannerId } from '../../shared/planner';
+import { onlyMeByDefault } from '../../shared/looks';
 import { planFromPrompt } from '../../shared/promptPlan';
 import { config } from '../config';
 import { db, many, maybe, type Queryable } from '../db/pool';
@@ -119,11 +120,12 @@ export async function planGallery(g: any, signal: AbortSignal, log?: Log) {
   const planner: PlannerId = g.plan_engine;
   try {
     if (!shots.length) return await finish(g, null);
-    const user = plannerRequest(g.source_prompt ?? '', shots.length);
+    const alone = g.only_me ?? onlyMeByDefault(g.source_prompt ?? '');
+    const user = plannerRequest(g.source_prompt ?? '', shots.length, alone);
     plannerControl.asked.push({ planner, user });
     const input = { system: PLANNER_SYSTEM, user, maxTokens: plannerTokens(shots.length) };
     const answer = planner === 'local' ? await askLocal(input, signal) : await askGemini(input, signal);
-    const plan = parsePlan(answer, shots.length);
+    const plan = parsePlan(answer, shots.length, alone);
     if (!plan) throw new Error(`The planner's answer wasn't a plan of ${shots.length} photos: ${scrub(answer).slice(0, 300)}`);
     await finish(g, plan);
     log?.info({ gallery: g.id, planner, photos: plan.photos.length }, 'photos planned');

@@ -554,3 +554,10 @@ earlier decision was reversed, the entry says so.
      switched off, so right-clicking did nothing. `desktop/contextMenu.ts` builds a browser-like menu from
      the click (edit roles with Chromium's own enabled flags, spell-check suggestions since spellcheck is on,
      copy image, copy link); it's pure so it's tested without Electron. The website windows keep their own.
+104. **"Only me in the photos" is a tick box kept with the gallery (`galleries.only_me`).** Guessing from the
+     words wasn't enough: the guess ran on the planned descriptions too, where "the person" and "palms
+     together" looked like other people. Now the tick decides (null for older galleries: their source prompt
+     decides, never a planned description). Ticked, `ONE_OF_YOU_ALONE` comes early and `ALONE_AGAIN` near
+     the end, since the image AI weighs the start and end most; the planner gets `ALONE_REQUEST` and
+     sentences about anyone else are dropped from its answer. A personal model tends to put its face on
+     every person in the picture, so alone is the default unless the prompt brings people in.

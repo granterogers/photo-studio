@@ -158,14 +158,14 @@ export async function apiRoutes(app: FastifyInstance) {
   app.post('/api/galleries/from-prompt', async (req) => {
     const b = body(req);
     const s = await settings.appSettings();
-    return { gallery: await galleries.createFromPrompt({ text: b.text, count: b.count, name: b.name, engineId: b.engineId || s.default_engine, style: b.style ?? null }) };
+    return { gallery: await galleries.createFromPrompt({ text: b.text, count: b.count, name: b.name, engineId: b.engineId || s.default_engine, style: b.style ?? null, onlyMe: b.onlyMe }) };
   });
   app.get('/api/galleries/:id', async (req) => galleries.getGallery(params(req).id));
   app.patch('/api/galleries/:id', async (req) => ({ gallery: await galleries.updateGallery(params(req).id, body(req)) }));
   app.delete('/api/galleries/:id', async (req) => galleries.removeGallery(params(req).id, query(req).deleteFinished === '1'));
   app.get('/api/prompt-history', async () => galleries.promptHistory());
   app.delete('/api/prompt-history/:id', async (req) => galleries.forgetPrompt(params(req).id));
-  app.post('/api/galleries/:id/reprompt', async (req) => galleryUpdate.reprompt(params(req).id, { text: body(req).text, style: body(req).style }));
+  app.post('/api/galleries/:id/reprompt', async (req) => galleryUpdate.reprompt(params(req).id, { text: body(req).text, style: body(req).style, onlyMe: body(req).onlyMe }));
   app.get('/api/galleries/:id/references', async (req) => galleryUpdate.galleryReferences(params(req).id));
   app.put('/api/galleries/:id/references', async (req) => galleryUpdate.setExcludedPhotos(params(req).id, body(req).excluded));
   app.get('/api/galleries/:id/remake', async (req) => galleryUpdate.planRemake(params(req).id));

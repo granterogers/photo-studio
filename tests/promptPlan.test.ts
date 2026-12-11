@@ -26,6 +26,11 @@ describe('a gallery from one prompt', () => {
     expect(plan.dropped).toHaveLength(3);
   });
 
+  it('"2 photos of me doing yoga" keeps "me doing yoga"; "6 photographs" counts', () => {
+    expect(planFromPrompt('2 photos of me doing yoga').shots.map((s) => s.prompt)).toEqual(['Me doing yoga', 'Me doing yoga']);
+    expect(planFromPrompt('6 photographs of me on a beach').shots).toHaveLength(6);
+  });
+
   it('without a list, makes as many takes on the whole prompt as asked', () => {
     const plan = planFromPrompt('Me walking on a beach at sunrise, wide, relaxed and candid.', 5);
     expect(plan.fromList).toBe(false);

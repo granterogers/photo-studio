@@ -1,6 +1,6 @@
 import { DEFAULT_GALLERY_PROMPT, DEFAULT_SHOT_LIST, STYLE_SUGGESTIONS, applyStyle, slugify } from '../../shared/constants';
 import { SELF_PERSON_ID, inferFraming } from '../../shared/people';
-import { pickLook, type Look } from '../../shared/looks';
+import { onlyMeByDefault, pickLook, type Look } from '../../shared/looks';
 import { planFromPrompt } from '../../shared/promptPlan';
 import { db, many, maybe, one, tx, type Queryable } from '../db/pool';
 import { allEngines, engineConfig, getEngine } from '../engines/registry';
@@ -153,7 +153,7 @@ export async function createGallery(input: { name: string; prompt: string; templ
 }
 
 /** A gallery made from one pasted prompt: one shot per photo it asks for (see shared/promptPlan.ts). */
-export async function createFromPrompt(input: { text: string; count?: number; name?: string; engineId: string; style?: string | null }) {
+export async function createFromPrompt(input: { text: string; count?: number; name?: string; engineId: string; style?: string | null; onlyMe?: unknown }) {
   const text = String(input.text ?? '');
   if (!text.trim()) throw badRequest('PROMPT_REQUIRED', 'Paste or write a prompt first.');
   if (text.length > 20_000) throw badRequest('PROMPT_TOO_LONG', 'Keep the prompt under 20,000 characters.');
@@ -165,10 +165,13 @@ export async function createFromPrompt(input: { text: string; count?: number; na
   const style = STYLE_SUGGESTIONS.find((s) => s.id === input.style);
   const prompt = style ? applyStyle(plan.galleryPrompt, style.text) : plan.galleryPrompt;
   const gallery = await createGallery({ name: name.slice(0, 120), prompt, template: 'empty', defaultEngine: input.engineId, shots: plan.shots, sourcePrompt: text });
+  // "Only me in the photos" (decision 104): as ticked, or from the words when not sent.
+  const onlyMe = typeof input.onlyMe === 'boolean' ? input.onlyMe : onlyMeByDefault(text);
+  await db().query('update studio.galleries set only_me = $2 where id = $1', [gallery.id, onlyMe]);
   // A language model plans each photo before any is made (decision 102); until then they have the rules' descriptions.
   const planner = await startPlanning(gallery.id, text, input.engineId);
   await rememberPrompt(text, style?.id ?? null, gallery.name);
-  return { ...gallery, plan_status: planner ? 'waiting' : null, plan_engine: planner };
+  return { ...gallery, only_me: onlyMe, plan_status: planner ? 'waiting' : null, plan_engine: planner };
 }
 
 /** Keeps the prompt for New gallery's "Past prompts": the same text is one entry, moved to the top. */
