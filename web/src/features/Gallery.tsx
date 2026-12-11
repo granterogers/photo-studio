@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Button, Confirm, ErrorText, Icon, IconButton, ImgBox, Status, errMsg, useToast } from '../components/ui';
 import { clientKey, del, downloadTicket, get, money, patch, post } from '../lib/api';
-import { useEngines, useGallery, useInvalidate, type Shot } from '../lib/queries';
+import { useEngines, useGallery, useInvalidate, type Job, type Shot } from '../lib/queries';
 import { websiteFor } from '../../../shared/websites';
 import { STYLE_SUGGESTIONS, cleanPrompt, currentStyle } from '../../../shared/constants';
+import { aboutTime } from '../../../shared/progress';
 import { ShotEditor } from './ShotEditor';
 import { GalleryViewer, viewerPhotos } from './GalleryViewer';
 import { UpdateGallery } from './UpdateGallery';
@@ -55,6 +56,9 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
   const n = (st: string) => shots.filter((s) => s.status === st).length;
   const photos = viewerPhotos(shots);
   const making = shots.filter((s) => s.jobs.some((j) => ['queued', 'sending', 'generating'].includes(j.status))).length;
+  // When the last image being made should be ready.
+  const etas = shots.flatMap((s) => s.jobs.map((j) => j.progress?.etaSeconds).filter((x): x is number => x != null));
+  const allReadyIn = making > 1 && etas.length ? Math.max(...etas) : null;
   // Photos with nothing made yet (or whose last try didn't work), and nothing on the way.
   const toMake = shots.filter((s) => (s.status === 'missing' || s.status === 'failed') && !s.jobs.some((j) => ['queued', 'sending', 'generating', 'waiting'].includes(j.status))).length;
   const makeMissing = async () => {
@@ -103,6 +107,7 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
               <span className="small muted num">{shots.length} photo{shots.length === 1 ? '' : 's'}</span>
               {n('approved') > 0 && <Status kind="approved">{n('approved')} made</Status>}
               {making > 0 && <Status kind="generating">{making} being made</Status>}
+              {allReadyIn != null && <span className="small muted num">all ready in {aboutTime(allReadyIn)}</span>}
               {n('waiting') > 0 && <Status kind="waiting">{n('waiting')} waiting for you</Status>}
               {n('failed') > 0 && <Status kind="failed">{n('failed')} didn't work</Status>}
               {toMake > 0 && <Status kind="missing">{toMake} not made yet</Status>}
@@ -337,6 +342,29 @@ export function heroCandidate(s: Shot) {
   return live[0] ?? null;
 }
 
+const rank = (j: Job) => (j.progress?.state === 'making' ? -1 : (j.progress?.etaSeconds ?? 1e9));
+
+/** "Making with … · 40%, about 30 s left" or "Waiting its turn · 2 ahead, ready in about 3 min". */
+function JobProgressText({ job, engine }: { job: Job; engine: string }) {
+  const p = job.progress;
+  if (!p) return <span className="small">Being made with {engine}…</span>;
+  if (p.state === 'making')
+    return (
+      <>
+        <span className="small">Making with {engine} · <span className="num">{p.percent}%</span></span>
+        <span className="xs muted">
+          {p.warmingUp ? `Loading the AI first · ${aboutTime(p.etaSeconds)} left` : p.slow ? 'Taking longer than usual…' : `${aboutTime(p.etaSeconds)} left`}
+        </span>
+      </>
+    );
+  return (
+    <>
+      <span className="small">Waiting its turn{p.ahead > 0 ? ` · ${p.ahead} ahead` : ''}</span>
+      <span className="xs muted">Ready in {aboutTime(p.etaSeconds)}</span>
+    </>
+  );
+}
+
 /** Every tile shares one frame so rows line up; landscape and square shots sit inside it, uncropped. */
 const TILE_RATIO = 4 / 5;
 
@@ -345,6 +373,8 @@ function ShotTile({ s, selected, onSelect, onView }: { s: Shot; selected: boolea
   const label = (id: string) => engines.data?.find((e) => e.id === id)?.label ?? id;
   const hero = heroCandidate(s);
   const inflight = s.jobs.filter((j) => ['queued', 'sending', 'generating'].includes(j.status));
+  // The one furthest along: the engine's on it, or it's nearest the front.
+  const busy = [...inflight].sort((a, b) => rank(a) - rank(b))[0];
   const failed = s.jobs.find((j) => j.status === 'failed');
   const unknown = s.jobs.find((j) => j.status === 'unknown');
   const waiting = s.jobs.find((j) => j.status === 'waiting');
@@ -368,12 +398,16 @@ function ShotTile({ s, selected, onSelect, onView }: { s: Shot; selected: boolea
             </div>
           )}
           {waiting && !hero && <div className="placeholder"><span className="small">Make it on {websiteFor(waiting.engine_id)?.name ?? 'the website'}</span></div>}
-          {inflight.length > 0 && (
+          {busy && (
             <>
               <div className="placeholder" style={{ background: hero ? 'color-mix(in srgb, var(--deep) 70%, transparent)' : undefined, alignContent: 'center', gap: 4 }}>
-                <span className="small">Being made with {inflight.map((j) => label(j.engine_id)).join(', ')}…</span>
+                <JobProgressText job={busy} engine={label(busy.engine_id)} />
               </div>
-              <div className="progress-line indeterminate"><i /></div>
+              {busy.progress?.state === 'making' ? (
+                <div className="progress-line" role="progressbar" aria-label={`${s.name} progress`} aria-valuenow={busy.progress.percent} aria-valuemin={0} aria-valuemax={100}>
+                  <i style={{ width: `${busy.progress.percent}%` }} />
+                </div>
+              ) : !busy.progress && <div className="progress-line indeterminate"><i /></div>}
             </>
           )}
         </ImgBox>

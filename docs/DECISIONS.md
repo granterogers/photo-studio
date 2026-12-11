@@ -518,3 +518,9 @@ earlier decision was reversed, the entry says so.
     forgotten, so the next try (automatic or yours) starts a new one. `lastError` skips native and Python
     stack frames and prefers a named error ("…Error: …", "Windows fatal exception: …"); the log tail goes to
     the error report through `EngineError.detail`, never onto the photo.
+99. **Progress is estimated from your own history, not reported by the engine.** No engine tells us how far
+    along an image is (the image AI on this PC answers only when done). `progressFor` takes the median of the
+    last 40 finished images per engine, with "cold" ones (nothing finished on that engine in the ten minutes
+    before) counted apart, since on this PC those also load the AI. A running image shows elapsed / expected,
+    capped at 95%; the queue is played forward one slot per image the engine makes at once. Before there's
+    history: 4 min cold and 1 min warm on this PC, about 40 s elsewhere.

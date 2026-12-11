@@ -5,6 +5,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Progress and time left for every image being made.** A photo being made says "Making with … · 40%" and
+  about how long is left, with a filling bar; the first image after a break on this PC says it's loading the
+  AI first. Photos waiting their turn say how many are ahead and about when they'll be ready, and the gallery
+  says when all of them should be ready ("all ready in about 6 min"). Times come from how long your recent
+  images took on the same engine, so they get better as you use it; a slow one says it's taking longer than
+  usual.
+
 ### Fixed
 - **"Each one in a different yoga posture" makes six different photos, not grids.** Words about the whole set
   ("each one", "a different yoga posture") were sent to every image, so the AI drew the set: a grid of you

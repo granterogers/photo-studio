@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, patch } from './api';
+import type { JobProgress } from '../../../shared/progress';
 
 export interface Photo {
   id: string;
@@ -52,6 +53,8 @@ export interface Job {
   created_at: string;
   /** Made on a website: what to give it (set while the job is 'waiting' for the image). */
   handoff?: { site: string; url: string; prompt: string; photoIds: string[] } | null;
+  /** While being made: how far along it is and about how long until it's ready. */
+  progress?: JobProgress | null;
 }
 
 export interface Shot {

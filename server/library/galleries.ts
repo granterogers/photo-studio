@@ -7,6 +7,7 @@ import { allEngines, engineConfig, getEngine } from '../engines/registry';
 import { badRequest, fromDbError, notFound } from '../lib/errors';
 import { blobs } from '../storage';
 import { chooseReferences, type Choice } from './references';
+import { progressFor } from '../generation/progress';
 
 const MAX_AUTO_REFERENCES = 6;
 
@@ -230,6 +231,10 @@ export async function getGallery(id: string) {
     [shots.map((s) => s.id)],
   );
   const urls = await blobs().signedUrls('candidates', cands.map((c) => c.blob_key), 3600);
+  // How far along each image being made is, and about how long until it's ready.
+  const inflight = jobs.filter((j) => ['queued', 'sending', 'generating'].includes(j.status));
+  const progress = inflight.length ? await progressFor(inflight.map((j) => j.engine_id)) : {};
+  for (const j of jobs) j.progress = progress[j.id] ?? null;
   return {
     gallery: g,
     shots: shots.map((s) => {
