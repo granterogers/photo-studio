@@ -50,7 +50,7 @@ describe('a gallery from one prompt', () => {
     const plan = planFromPrompt(text);
     expect(plan.asked).toBe(6);
     expect(plan.shots).toHaveLength(6);
-    expect(plan.shots[0].prompt.startsWith('Me in different yoga poses')).toBe(true);
+    expect(plan.shots[0].prompt.startsWith('Me in a yoga pose wearing an outfit. Yoga pose for this photo: tree pose')).toBe(true);
     expect(plan.shots[0].prompt).not.toMatch(/6 photos/);
     expect(plan.shots[0].prompt).toContain('Keep the clothing and settings natural.');
     // Your own choice wins; with neither, one.
