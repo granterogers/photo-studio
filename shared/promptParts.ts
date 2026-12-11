@@ -4,7 +4,7 @@
 // existed too, as it only needs the text that was sent and the two prompts saved with the image.
 import { EDIT_LABELS, REFERENCE_LABELS, cleanPrompt } from './constants';
 import { FIX_PREFIX, LESSONS_PREFIX } from './feedback';
-import { ONE_OF_YOU, ONE_OF_YOU_ALONE, REALISM } from './looks';
+import { NO_PERSON, ONE_OF_YOU, ONE_OF_YOU_ALONE, REALISM } from './looks';
 
 export type PromptSource = 'gallery' | 'shot' | 'added';
 export interface PromptPart {
@@ -22,7 +22,7 @@ function addedLabel(t: string, beforeYours: boolean): string {
   if (t.startsWith(FIX_PREFIX)) return 'Your feedback on the last version';
   if (t === REALISM) return 'Make it look like a real photo';
   if (t === ONE_OF_YOU || t === ONE_OF_YOU_ALONE) return 'One photo, you in it once';
-  if (t === 'No people appear in this image.') return 'No people';
+  if (t === NO_PERSON || t === 'No people appear in this image.') return 'No people';
   return beforeYours ? 'How to keep your likeness' : 'Note for this engine';
 }
 

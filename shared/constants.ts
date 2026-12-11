@@ -68,8 +68,8 @@ export const STYLE_END = '⁤⁣';
 
 export const DEFAULT_GALLERY_PROMPT =
   'Realistic documentary photographs for a wellness coaching website. Natural light, honest colour, ' +
-  'real locations and believable moments. Avoid exaggerated muscles, heavy retouching, stock poses, ' +
-  'repeated expressions and physically implausible movement. Shot on a full-frame camera with a ' +
+  'real locations and believable moments: ordinary builds, untouched skin, unstaged poses, varied ' +
+  'expressions and movement a real body can make. Shot on a full-frame camera with a ' +
   'natural lens; keep real skin texture.';
 
 export interface ShotTemplate {

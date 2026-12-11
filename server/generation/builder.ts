@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { EDIT_LABELS, REFERENCE_LABELS, cleanPrompt } from '../../shared/constants';
 import { fixText, lessonsText, type FeedbackItem } from '../../shared/feedback';
-import { ONE_OF_YOU, ONE_OF_YOU_ALONE, OTHER_PEOPLE, REALISM, lookText, type Look } from '../../shared/looks';
+import { NO_PERSON, ONE_OF_YOU, ONE_OF_YOU_ALONE, OTHER_PEOPLE, REALISM, lookText, type Look } from '../../shared/looks';
+import { aboutTheSet, forPhoto } from '../../shared/variety';
 import { db, many, maybe, one, type Queryable } from '../db/pool';
 import { getEngine, engineConfig } from '../engines/registry';
 import { ensureLook, pickReferences } from '../library/galleries';
@@ -88,7 +89,7 @@ export function assemblePrompt(p: {
   if (p.kind === 'portrait' && p.lessons?.trim()) parts.push(p.lessons.trim());
   if (p.fix?.trim()) parts.push(p.fix.trim());
   parts.push(REALISM);
-  if (p.kind === 'no_person') parts.push('No people appear in this image.');
+  if (p.kind === 'no_person') parts.push(NO_PERSON);
   if (p.adapter.trim()) parts.push(p.adapter.trim());
   return parts.join('\n\n');
 }
@@ -119,6 +120,18 @@ export async function planRequest(
   const q = opts.q ?? db();
   let shot = await maybe(q, 'select * from studio.shots where id = $1 and deleted_at is null', [shotId]);
   if (!shot) throw notFound('That shot no longer exists.');
+  // A description written about the whole set (made before photos got their own share, or typed that way)
+  // becomes this photo's share now, and is saved so the photo shows what it was sent (decision 101).
+  if (aboutTheSet(shot.prompt ?? '')) {
+    const nth = await one(
+      q,
+      `select count(*)::int as n from studio.shots where gallery_id = $1 and deleted_at is null and (position, created_at) < ($2, $3)`,
+      [shot.gallery_id, shot.position, shot.created_at],
+    );
+    const prompt = forPhoto(shot.prompt, nth.n);
+    await q.query('update studio.shots set prompt = $2, updated_at = now() where id = $1', [shot.id, prompt]);
+    shot = { ...shot, prompt };
+  }
   const engine = getEngine(engineId);
   // No reference photos chosen yet (e.g. photos were approved after the gallery was made): choose them now,
   // the same way a new shot does. The user never has to pick a primary photo.
