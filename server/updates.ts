@@ -1,5 +1,5 @@
 // Keeps Photo Studio up to date. Every merge to main publishes a new version on GitHub (see
-// .github/workflows/windows-app.yml). The server checks for one when asked (Settings → Updates) and once an
+// .github/workflows/windows-app.yml). The server checks for one when it starts, when asked (Settings → Updates) and once an
 // hour, downloads it in the background and has it unpack itself, out of sight, into Photo Studio Data\program
 // (so it starts straight away later, with no "getting ready" window). When the user says so it asks the
 // Windows app (its parent process) to quit, put the new Photo Studio.exe in place of the old one and start
@@ -343,12 +343,23 @@ export async function autoInstall(): Promise<boolean> {
   }
 }
 
-/** Checks a minute after starting, then every hour. */
+/** How soon after starting the first check runs: straight away, once the server is listening. */
+export const STARTUP_CHECK_MS = 3_000;
+const SOON_MS = 5 * 60_000;
+
+/**
+ * Checks as soon as Photo Studio starts, then every hour. A newer version is downloaded and installed by
+ * itself (`autoInstall`), unless images are being made: then it waits for them.
+ */
 export function startUpdateChecks() {
   if (config().UPDATE_FEED === 'off') return;
-  const run = () => void checkForUpdates();
-  setTimeout(run, 60_000).unref();
-  setInterval(run, HOUR).unref();
+  // Not reachable yet (the PC has just woken up), or the new version is still being built: look again soon.
+  const run = async () => {
+    const st = await checkForUpdates().catch(() => null);
+    if (!st || st.status === 'failed' || (st.status === 'idle' && st.available)) setTimeout(() => void run(), SOON_MS).unref();
+  };
+  setTimeout(() => void run(), STARTUP_CHECK_MS).unref();
+  setInterval(() => void checkForUpdates(), HOUR).unref();
 }
 
 /** Tests only: forget everything (the config is read again on next use). */

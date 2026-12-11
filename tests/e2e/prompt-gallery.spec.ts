@@ -40,8 +40,9 @@ test('paste a prompt, get a gallery of photos, and browse them', async ({ page }
   expect(shots.every((s: any) => s.candidates.length === 1)).toBe(true);
 
   // The prompt as written is kept with the gallery, and each image shows which parts of the text sent are yours.
-  await page.getByText('Your original prompt, as you wrote it').click();
-  await expect(page.locator('.original-prompt .prompt-block')).toHaveText(PROMPT.replace(/\r\n?/g, '\n'));
+  await expect(page.locator('.gallery-prompt').getByText('Your prompt', { exact: true })).toBeVisible();
+  await page.locator('.gallery-prompt').getByRole('button', { name: 'Show all' }).click();
+  await expect(page.locator('.gallery-prompt .prompt-text')).toHaveText(PROMPT.replace(/\r\n?/g, '\n').trim());
   await page.goto(`/review/${shots[0].candidates[0].id}`);
   if (!(await page.getByText('Prompt used').isVisible())) await page.keyboard.press('i');
   const yours = page.locator('.prompt-part.shot .prompt-block');

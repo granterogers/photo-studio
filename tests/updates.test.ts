@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { APP_VERSION } from '../shared/constants';
 import { loadConfig } from '../server/config';
 import { db } from '../server/db/pool';
-import { autoInstall, checkForUpdates, installUpdate, isNewer, parseVersion, resetUpdates, updateStatus, whatsNew } from '../server/updates';
+import { STARTUP_CHECK_MS, autoInstall, checkForUpdates, installUpdate, startUpdateChecks, isNewer, parseVersion, resetUpdates, updateStatus, whatsNew } from '../server/updates';
 import { SELF_PERSON_ID } from '../shared/people';
 import { api, approvedActivePhotos, reset, setup } from './helpers';
 
@@ -180,6 +180,17 @@ describe('updates', () => {
     await settle();
     await vi.waitFor(() => expect(updateStatus().status).toBe('installing'));
     expect(process.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'install-update', tag: 'v99.0.1' }));
+  });
+
+  it('on starting, checks straight away and installs a newer version by itself', async () => {
+    expect(STARTUP_CHECK_MS).toBeLessThanOrEqual(5_000);
+    configure(true);
+    const zip = await appZip();
+    const calls = mockGitHub(release('v99.0.2', zip), zip);
+    startUpdateChecks();
+    await vi.waitFor(() => expect(calls).toContain(FEED), { timeout: STARTUP_CHECK_MS + 2_000 });
+    await vi.waitFor(() => expect(updateStatus().status).toBe('installing'), { timeout: 10_000 });
+    expect(process.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'install-update', tag: 'v99.0.2' }));
   });
 
   it('rejects a download that is not Photo Studio', async () => {

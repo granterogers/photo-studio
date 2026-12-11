@@ -4,6 +4,7 @@ import { Button, Confirm, ErrorText, Icon, IconButton, ImgBox, Status, errMsg, u
 import { clientKey, del, downloadTicket, get, money, patch, post } from '../lib/api';
 import { useEngines, useGallery, useInvalidate, type Shot } from '../lib/queries';
 import { websiteFor } from '../../../shared/websites';
+import { STYLE_SUGGESTIONS, cleanPrompt, currentStyle } from '../../../shared/constants';
 import { ShotEditor } from './ShotEditor';
 import { GalleryViewer, viewerPhotos } from './GalleryViewer';
 import { UpdateGallery } from './UpdateGallery';
@@ -126,14 +127,7 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
           </div>
         </div>
 
-        <GalleryPrompt prompt={gallery.prompt} onEdit={() => setUpdating(true)} />
-        {gallery.source_prompt && (
-          <details className="original-prompt small">
-            <summary className="muted">Your original prompt, as you wrote it</summary>
-            <div className="prompt-block">{gallery.source_prompt}</div>
-            <p className="hint">Photo Studio made this gallery from it: the numbered items became the shots, the rest became the gallery prompt, and instructions meant for a chat (such as “one at a time”) were left out. The text sent for each image is shown with it, part by part.</p>
-          </details>
-        )}
+        <GalleryPrompt prompt={gallery.prompt} source={gallery.source_prompt} onEdit={() => setUpdating(true)} />
 
         {shots.length === 0 ? (
           <div className="empty">
@@ -287,12 +281,32 @@ function RenameForm({ name, onDone }: { name: string; onDone: (n: string) => voi
 }
 
 /** The gallery prompt, on one line. Edit opens Update gallery, where saving can remake every photo from it. */
-function GalleryPrompt({ prompt, onEdit }: { prompt: string; onEdit: () => void }) {
+/**
+ * The prompt this gallery was made from, all of it (a long one folds to three lines with "Show all"), and its
+ * style. Galleries made photo by photo show their gallery prompt instead.
+ */
+function GalleryPrompt({ prompt, source, onEdit }: { prompt: string; source?: string | null; onEdit: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [long, setLong] = useState(false);
+  const textRef = useRef<HTMLDivElement>(null);
+  const styleText = source ? currentStyle(prompt) : null;
+  const style = styleText ? (STYLE_SUGGESTIONS.find((s) => s.text === styleText)?.label ?? styleText) : null;
+  const text = source ? source.trim() : cleanPrompt(prompt).trim();
+  useEffect(() => {
+    const el = textRef.current;
+    if (el && !open) setLong(el.scrollHeight > el.clientHeight + 1);
+  }, [text, open]);
   return (
-    <div style={{ display: 'flex', gap: 12, alignItems: 'baseline', marginBottom: 24, maxWidth: 1100 }}>
-      <span className="small muted" style={{ flex: 'none' }}>Gallery prompt</span>
-      <span className="small" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{prompt || <span className="muted">Empty</span>}</span>
-      <button className="link-btn small" style={{ flex: 'none' }} onClick={onEdit} aria-label="Edit gallery prompt">Edit</button>
+    <div className="gallery-prompt">
+      <span className="small muted">{source ? 'Your prompt' : 'Gallery prompt'}</span>
+      <div style={{ minWidth: 0 }}>
+        <div ref={textRef} className={`small prompt-text${open ? ' open' : ''}`}>{text || <span className="muted">Empty</span>}</div>
+        {style && <div className="xs muted" style={{ marginTop: 4 }}>Style: {style}</div>}
+      </div>
+      <span className="btn-row" style={{ flex: 'none', gap: 12 }}>
+        {(long || open) && <button className="link-btn small" onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Show all'}</button>}
+        <button className="link-btn small" onClick={onEdit} aria-label="Edit gallery prompt">Edit</button>
+      </span>
     </div>
   );
 }

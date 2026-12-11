@@ -6,6 +6,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **Gallery names make sense.** A gallery made from a prompt is named after the picture, not the request:
+  "Give me 7 photos of me in a sunlit olive grove…" is called "Me in a sunlit olive grove…", where before
+  it was cut off at "Give me 7 photos of me in". A long one ends where a phrase ends, never on "in", "of"
+  or "the".
+- **The gallery shows your whole prompt.** On a gallery made from a prompt, the line under the name is now
+  **Your prompt**, as you wrote it (a long one folds to three lines with **Show all**), with its style
+  underneath. Before, it showed only the style as the "Gallery prompt", which looked as if the rest had been
+  cut out. (The separate "Your original prompt, as you wrote it" fold is gone: this is it.)
 - **One photo, with you in it once.** Every new photo of you now also asks for a single photograph (not a
   collage, grid or series) with you in it exactly once, and for anyone else in it to be a stranger with a
   clearly different face. Before, a prompt like "me in different yoga poses" could come back as several of
@@ -20,6 +28,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
   the image AI's log (for example "The graphics card ran out of memory…"), and an error report is saved.
 
 ### Changed
+- **Updates are checked as soon as Photo Studio starts** (then every hour), and a newer version downloads
+  and installs itself straight away unless images are being made. If the PC isn't online yet, or the new
+  version is still being built, it looks again five minutes later.
 - **Setting up error reports takes one link.** Settings → Error reports opens GitHub's token page already
   filled in (name, no expiry, Contents: read and write); you pick the repository, generate, paste and save.
   Reports saved before then are uploaded too.

@@ -497,3 +497,12 @@ earlier decision was reversed, the entry says so.
     using a token the owner makes once; Settings links to GitHub's token page pre-filled (`name`,
     `target_name`, `expires_in=none`, `contents=write`). GitHub has no parameter for the repository, so that
     one choice is made by hand. Reports wait on the PC until a token is saved, then all go up.
+93. **A gallery made from a prompt is named after its picture.** `suggestName` takes the first sentence that
+    describes something, with a "make N photos of…" request reduced to what it pictures (`pictureIn`), and
+    keeps up to ten words, ending where a phrase starts and never on a word that leaves it hanging.
+94. **A gallery made from a prompt shows that prompt, not its internal gallery prompt.** Update gallery edits
+    the prompt as you wrote it, so the gallery page shows the same text (and the style by name). The
+    internal split (gallery prompt, one prompt per photo) is still shown part by part with each image.
+95. **Updates are checked on starting.** The first check runs three seconds after the server starts (was a
+    minute), then hourly; a failed check, or a version published but not built yet, is looked at again after
+    five minutes. Installing stays automatic and still waits for images being made (decision 86).
