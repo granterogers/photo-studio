@@ -35,6 +35,16 @@ describe('a gallery from one prompt', () => {
     expect(planFromPrompt('x', 999).shots).toHaveLength(50);
   });
 
+  it('names the gallery after the picture, not the request, and never leaves it hanging', () => {
+    expect(planFromPrompt('Give me 7 photos of me in a sunlit olive grove doing slow yoga at golden hour.').name).toBe('Me in a sunlit olive grove doing slow yoga');
+    expect(planFromPrompt('6 images of me in different yoga poses on a beach').name).toBe('Me in different yoga poses on a beach');
+    expect(planFromPrompt('I want 6 photos. Me reading on a train by the window with a coffee and a book.').name).toBe('Me reading on a train by the window');
+    expect(planFromPrompt('Me at a cafe').name).toBe('Me at a cafe');
+    for (const t of ['Give me 7 photos of me in the old town of Lisbon at dusk with friends', 'A quiet morning at the lake with a dog and a red canoe']) {
+      expect(planFromPrompt(t).name).not.toMatch(/\b(in|of|the|a|with|and)$/i);
+    }
+  });
+
   it('makes as many photos as the prompt asks for, and sends each one the picture without the count', () => {
     const text = '6 photos of me in different yoga poses, each one wearing different clothes\n\nKeep the clothing and settings natural.';
     const plan = planFromPrompt(text);

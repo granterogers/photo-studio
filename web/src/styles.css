@@ -588,9 +588,10 @@ h1, h2, h3, p { margin: 0; }
 .prompt-part.gallery > span, .prompt-part.shot > span { color: var(--accent); font-weight: 600; }
 .prompt-part.gallery .prompt-block, .prompt-part.shot .prompt-block { color: var(--text); border-left: 3px solid var(--accent); }
 .prompt-part.added .prompt-block { max-height: 120px; }
-.original-prompt { margin: -12px 0 24px; max-width: 1100px; }
-.original-prompt summary { cursor: pointer; }
-.original-prompt .prompt-block { max-height: 360px; margin-top: 8px; }
+.gallery-prompt { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: baseline; margin-bottom: 24px; max-width: 1100px; }
+.gallery-prompt .prompt-text { white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.gallery-prompt .prompt-text.open { display: block; -webkit-line-clamp: unset; }
+@media (max-width: 640px) { .gallery-prompt { grid-template-columns: minmax(0, 1fr) auto; } .gallery-prompt > :first-child { grid-column: 1 / -1; } }
 
 /* Gallery: a colour-coded summary, one clear next action, the rest under "⋯". */
 .summary { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 8px; }

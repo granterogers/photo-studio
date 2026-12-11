@@ -113,11 +113,29 @@ function suggestName(text: string) {
   // "…my coaching website…" → "Coaching website"
   const what = text.match(/\bmy ([a-z][\w-]*(?: [a-z][\w-]*){0,3}? (?:website|site|page|blog|book|course|brand|newsletter|portfolio|profile|campaign|launch))\b/i);
   if (what) return cap(what[1]);
-  const first = sentences(text.split(/\n\s*\n/)[0] ?? '')[0] ?? '';
-  const words = first.replace(/[.!?]+$/, '').split(/\s+/).filter(Boolean);
-  const name = words.slice(0, 7).join(' ');
-  return name.length > 60 ? `${name.slice(0, 57)}…` : name || 'New gallery';
+  // Named after the picture, not the request: "Give me 7 photos of me in a sunlit olive grove…" →
+  // "Me in a sunlit olive grove". The first sentence that describes something is used.
+  const first = text.split(/\n\s*\n/).map((p) => p.replace(/\s+/g, ' ').trim()).find(Boolean) ?? '';
+  let picture = '';
+  for (const s of sentences(first)) {
+    picture = META.some((r) => r.test(s)) ? pictureIn(s) : s;
+    if (picture) break;
+  }
+  let words = picture.replace(/[.!?]+$/, '').split(/\s+/).filter(Boolean);
+  if (words.length > 10) {
+    // Too long: end where a phrase starts ("…doing slow yoga | at golden hour"), never on a word that leaves
+    // the name hanging ("…of me in").
+    words = words.slice(0, 10);
+    const at = words.findLastIndex((w, i) => i >= 4 && PHRASE.test(w));
+    if (at > 0) words = words.slice(0, at);
+    while (words.length > 3 && DANGLING.test(words[words.length - 1])) words.pop();
+  }
+  const name = cap(words.join(' ').replace(/[,;:–-]+$/, ''));
+  return name.length > 60 ? `${name.slice(0, 58).replace(/\s+\S*$/, '')}…` : name || 'New gallery';
 }
+
+const PHRASE = /^(in|on|at|with|by|from|into|while|during|near|under|for|wearing|holding)$/i;
+const DANGLING = /^(a|an|the|of|in|on|at|to|for|with|and|or|by|from|into|onto|my|your|his|her|their|our|while|as|is|are|being|doing|that|who|which)[,;:]?$/i;
 
 /**
  * `count`: how many photos you chose (overrides the prompt). Otherwise the prompt says ("6 photos of me…"),
