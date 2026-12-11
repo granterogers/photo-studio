@@ -352,3 +352,16 @@ export function useOnline() {
   }, []);
   return online;
 }
+
+/** "Only me in the photos" (decision 104): a tick box, with what it means underneath. */
+export function OnlyMe({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="only-me">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>
+        <span className="only-me-label">Only me in the photos</span>
+        <span className="hint">Nobody else in them, so your face can't end up on people in the background. Untick for photos with friends, a class or a crowd.</span>
+      </span>
+    </label>
+  );
+}

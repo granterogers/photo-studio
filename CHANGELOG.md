@@ -6,6 +6,19 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **"Only me in the photos" tick box** in New gallery and Update gallery. Ticked, every photo asks for you
+  alone in a quiet, deserted spot (said near the start of the prompt and again near the end), the planner is
+  told the same, and anything it adds about other people (a class, onlookers) is taken out. It starts
+  ticked unless your prompt mentions other people (friends, a class, a crowd); untick it for those.
+
+### Fixed
+- **Crowds of you in the background.** Photos planned by the AI call you "the person", and the check for
+  other people counted "person" (and "palms together") as someone else, so every planned photo was sent
+  the line about strangers around you, which invited a crowd with your face. Neither counts any more.
+- **"2 photos of me doing yoga" had nothing to picture.** "Me doing yoga" was too short to be kept; with
+  "me" in it, it now is.
+
+### Added
 - **Right-click to copy and paste.** Photo Studio's window had no right-click menu at all. It now has Cut,
   Copy, Paste and Select all in text boxes (such as your prompt), Copy for selected text, spelling
   suggestions for a misspelt word, and Copy image and Copy link address.

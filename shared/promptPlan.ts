@@ -72,7 +72,8 @@ function pictureIn(sentence: string): string {
   const m = sentence.match(COUNTED);
   if (!m) return '';
   const rest = sentence.slice(m[0].length).trim();
-  if (rest.replace(/[.!?"”']/g, '').split(/\s+/).filter(Boolean).length < 3 || /^(for|to|that|so)\b/i.test(rest)) return '';
+  // "…of me doing yoga": with "me", even two words are a picture.
+  if (rest.replace(/[.!?"”']/g, '').split(/\s+/).filter(Boolean).length < (m[1] ? 1 : 3) || /^(for|to|that|so)\b/i.test(rest)) return '';
   return m[1] ? `Me ${rest}` : cap(rest);
 }
 

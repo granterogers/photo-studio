@@ -358,6 +358,14 @@ test('"6 photos of me…" makes 6 photos, and the button just says Make images',
   await expect(dialog.getByLabel('How many photos')).toHaveValue('6');
   await expect(dialog.getByText('As your prompt says.', { exact: false })).toBeVisible();
   await expect(dialog.getByText(/^6 photos ·/)).toBeVisible();
+  // "Only me in the photos" starts ticked; mentioning friends unticks it, and you can tick it again.
+  const onlyMe = dialog.getByRole('checkbox', { name: /Only me in the photos/ });
+  await expect(onlyMe).toBeChecked();
+  const prompt = dialog.getByLabel('What photos do you want?');
+  await prompt.fill('6 photos of me with friends in different yoga poses');
+  await expect(onlyMe).not.toBeChecked();
+  await prompt.fill('6 photos of me in different yoga poses, each one wearing different clothes\n\nKeep the clothing and settings natural.');
+  await expect(onlyMe).toBeChecked();
   await dialog.getByRole('button', { name: 'Make images' }).click();
   await expect(page).toHaveURL(/\/galleries\//);
   const id = page.url().match(/galleries\/([0-9a-f-]{36})/)![1];
@@ -369,4 +377,9 @@ test('"6 photos of me…" makes 6 photos, and the button just says Make images',
   await expect(page.locator('.gallery-prompt')).toContainText('Each photo planned by Gemini');
   const planned = await api('GET', `/api/galleries/${id}`);
   expect(planned.shots[5].prompt).toMatch(/online pose 6/);
+  expect(planned.gallery.only_me).toBe(true);
+  // Update gallery shows it too (after closing the cost check for the missing photos).
+  await page.getByRole('dialog', { name: 'Make the missing photos' }).getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Update gallery' }).click();
+  await expect(page.getByRole('dialog', { name: 'Update gallery' }).getByRole('checkbox', { name: /Only me in the photos/ })).toBeChecked();
 });

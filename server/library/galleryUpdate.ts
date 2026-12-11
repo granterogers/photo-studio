@@ -29,11 +29,12 @@ const liveShots = (galleryId: string) =>
  * history), extra items are added and photos no longer in the list are taken out. The style chosen for
  * it is kept. Any other gallery just gets the new gallery prompt. Nothing is made until Remake.
  */
-export async function reprompt(galleryId: string, input: { text: string; style?: string | null }) {
+export async function reprompt(galleryId: string, input: { text: string; style?: string | null; onlyMe?: unknown }) {
   const g = await liveGallery(galleryId);
   const text = String(input.text ?? '');
   if (!text.trim()) throw badRequest('PROMPT_REQUIRED', 'Write the prompt first.');
   if (text.length > 20_000) throw badRequest('PROMPT_TOO_LONG', 'Keep the prompt under 20,000 characters.');
+  if (typeof input.onlyMe === 'boolean') await db().query('update studio.galleries set only_me = $2 where id = $1', [galleryId, input.onlyMe]);
   if (!g.source_prompt) {
     await db().query('update studio.galleries set prompt = $2, updated_at = now() where id = $1', [galleryId, text]);
     return { added: 0, removed: 0, changed: 0 };

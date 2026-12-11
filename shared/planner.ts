@@ -3,6 +3,7 @@
 // so the image AI, which sees one photo's text at a time and takes every word literally, gets a specific
 // pose, framing and place for each. Used by the server (decision 102).
 
+
 export const PLANNER_SYSTEM = `You plan photo shoots for an image AI that makes one photograph at a time and sees only that photo's description.
 The user asks for photos of themselves. "Me", "I" and "my" mean the person, who is in each photo exactly once.
 Reply with JSON only, in this shape: {"name": "...", "photos": [{"name": "...", "description": "..."}]}
@@ -23,8 +24,11 @@ export interface LlmPlan {
   photos: { name: string; description: string }[];
 }
 
-export function plannerRequest(text: string, n: number): string {
-  return `Number of photos: ${n}\n\nRequest:\n${text.trim()}`;
+export const ALONE_REQUEST = 'Only the person is in each photo: they are alone, in a quiet, deserted place.';
+
+/** `alone`: "Only me in the photos" is ticked (decision 104). */
+export function plannerRequest(text: string, n: number, alone = false): string {
+  return `Number of photos: ${n}\n${alone ? `${ALONE_REQUEST}\n` : ''}\nRequest:\n${text.trim()}`;
 }
 
 /** Enough room for every description (about 130 tokens each) and the JSON around them. */
@@ -59,14 +63,16 @@ const clean = (s: unknown, max: number) =>
     .trim()
     .slice(0, max);
 
-function cleanDescription(text: string): string {
+function cleanDescription(text: string, alone: boolean): string {
   const sentences = text.match(/[^.!?]+[.!?]*/g) ?? [text];
-  const kept = sentences.map((s) => s.trim()).filter((s) => s && !ABOUT_THE_SET.test(s));
+  // With "Only me in the photos", a sentence bringing anyone else in (a class, onlookers) is taken out.
+const ANYONE_ELSE = /\b(other people|people|crowds?|onlookers?|strangers?|students?|classmates?|class|group|friends?|audience|bystanders?|passers-?by|others|instructors?|teachers?|spectators?|participants?)\b/i;
+  const kept = sentences.map((s) => s.trim()).filter((s) => s && !ABOUT_THE_SET.test(s) && !(alone && ANYONE_ELSE.test(s)));
   return (kept.length ? kept : sentences).join(' ').trim();
 }
 
 /** The model's answer as a plan of exactly `n` photos, or null when it isn't usable. */
-export function parsePlan(text: string, n: number): LlmPlan | null {
+export function parsePlan(text: string, n: number, alone = false): LlmPlan | null {
   const json = firstObject(text);
   if (!json) return null;
   let raw: any;
@@ -77,7 +83,7 @@ export function parsePlan(text: string, n: number): LlmPlan | null {
   }
   const list: any[] = Array.isArray(raw?.photos) ? raw.photos : Array.isArray(raw) ? raw : [];
   const photos = list
-    .map((p, i) => ({ name: clean(p?.name, 60) || `Photo ${i + 1}`, description: cleanDescription(clean(p?.description ?? p?.prompt, 1500)) }))
+    .map((p, i) => ({ name: clean(p?.name, 60) || `Photo ${i + 1}`, description: cleanDescription(clean(p?.description ?? p?.prompt, 1500), alone) }))
     .filter((p) => p.description.split(' ').length >= 6);
   // Fewer than half of what was asked for isn't a plan of it. (A few missing keep their simple-rules description.)
   if (photos.length < Math.max(1, Math.ceil(n / 2))) return null;

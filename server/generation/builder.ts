@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { EDIT_LABELS, REFERENCE_LABELS, cleanPrompt } from '../../shared/constants';
 import { fixText, lessonsText, type FeedbackItem } from '../../shared/feedback';
-import { NO_PERSON, ONE_OF_YOU, ONE_OF_YOU_ALONE, OTHER_PEOPLE, REALISM, lookText, type Look } from '../../shared/looks';
+import { onlyMeByDefault, ALONE_AGAIN, NO_PERSON, ONE_OF_YOU, ONE_OF_YOU_ALONE, OTHER_PEOPLE, REALISM, lookText, type Look } from '../../shared/looks';
 import { aboutTheSet, forPhoto } from '../../shared/variety';
 import { db, many, maybe, one, type Queryable } from '../db/pool';
 import { getEngine, engineConfig } from '../engines/registry';
@@ -70,6 +70,8 @@ export function assemblePrompt(p: {
   lessons?: string | null;
   /** Replace: what was wrong with the image being replaced. */
   fix?: string | null;
+  /** "Only me in the photos": true alone, false others may be in it, null/undefined decided from the words. */
+  alone?: boolean | null;
 }): string {
   const parts: string[] = [];
   // The person comes from their photos (or their personal model) only: no written description of them.
@@ -82,13 +84,16 @@ export function assemblePrompt(p: {
   const g = cleanPrompt(p.galleryPrompt).trim();
   const s = cleanPrompt(p.shotPrompt).trim();
   // Said early, so it frames everything after it: one photo, the person once, and nobody else unless asked for.
-  if (p.kind === 'portrait' && p.mode !== 'edit_photo') parts.push(OTHER_PEOPLE.test(`${g}\n${s}`) ? ONE_OF_YOU : ONE_OF_YOU_ALONE);
+  const alone = p.alone ?? !OTHER_PEOPLE.test(`${g}\n${s}`);
+  const oneOfYou = p.kind === 'portrait' && p.mode !== 'edit_photo';
+  if (oneOfYou) parts.push(alone ? ONE_OF_YOU_ALONE : ONE_OF_YOU);
   if (g) parts.push(g);
   if (s) parts.push(s);
   if (p.look?.trim()) parts.push(p.look.trim());
   if (p.kind === 'portrait' && p.lessons?.trim()) parts.push(p.lessons.trim());
   if (p.fix?.trim()) parts.push(p.fix.trim());
   parts.push(REALISM);
+  if (oneOfYou && p.alone === true) parts.push(ALONE_AGAIN);
   if (p.kind === 'no_person') parts.push(NO_PERSON);
   if (p.adapter.trim()) parts.push(p.adapter.trim());
   return parts.join('\n\n');
@@ -238,6 +243,8 @@ export async function planRequest(
     look: lookText(look, { gallery: gallery.prompt, shot: shot.prompt }),
     lessons: lessonsText(lessonRows),
     fix: fixText(fixRows),
+    // Your tick, or (galleries from before it) your own words: never the planned description ("palms together").
+    alone: gallery.only_me ?? (gallery.source_prompt ? onlyMeByDefault(gallery.source_prompt) : null),
   });
   const snapshot: RequestSnapshot = {
     shotId: shot.id,

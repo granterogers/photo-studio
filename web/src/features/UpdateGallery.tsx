@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { STYLE_SUGGESTIONS, applyStyle, currentStyle } from '../../../shared/constants';
-import { Button, Dialog, ErrorText, Icon, Segmented, errMsg } from '../components/ui';
+import { Button, Dialog, ErrorText, Icon, OnlyMe, Segmented, errMsg } from '../components/ui';
+import { onlyMeByDefault } from '../../../shared/looks';
 import { get, post, put } from '../lib/api';
 import { useInvalidate } from '../lib/queries';
 
@@ -23,7 +24,7 @@ export function UpdateGallery({
   onClose,
   onRemake,
 }: {
-  gallery: { id: string; prompt: string; source_prompt?: string | null };
+  gallery: { id: string; prompt: string; source_prompt?: string | null; only_me?: boolean | null };
   photoCount: number;
   onClose: () => void;
   onRemake: () => Promise<void>;
@@ -36,6 +37,9 @@ export function UpdateGallery({
   // A gallery made from a prompt keeps its style apart from what you wrote; any other has it in the text.
   const styleBefore = currentStyle(gallery.prompt);
   const [style, setStyle] = useState<string | null>(styleBefore);
+  // "Only me in the photos": as saved, or (galleries from before it) from your words.
+  const onlyMeBefore = gallery.only_me ?? onlyMeByDefault(original);
+  const [onlyMe, setOnlyMe] = useState(onlyMeBefore);
   const shownStyle = fromPrompt ? style : currentStyle(text);
   const pickStyle = (id: string) => {
     const next = shownStyle === id ? null : id;
@@ -56,7 +60,7 @@ export function UpdateGallery({
   const photos = refs.data?.photos ?? [];
   const before = new Set(photos.filter((p) => p.excluded).map((p) => p.id));
   const refsChanged = !!excluded && (excluded.size !== before.size || [...excluded].some((id) => !before.has(id)));
-  const promptChanged = text.trim() !== original.trim() || (fromPrompt && style !== styleBefore);
+  const promptChanged = text.trim() !== original.trim() || (fromPrompt && style !== styleBefore) || onlyMe !== onlyMeBefore;
   const ticked = photos.filter((p) => !excluded?.has(p.id)).length;
 
   const toggle = (id: string) => {
@@ -72,7 +76,8 @@ export function UpdateGallery({
     try {
       // Remaking every photo of a gallery made from a prompt reads the prompt again, changed or not, so each
       // photo gets what the current version makes of it.
-      if (promptChanged || (remake && gallery.source_prompt)) await post(`/api/galleries/${gallery.id}/reprompt`, { text, style });
+      // Remaking also saves the tick box, so the gallery keeps it.
+      if (promptChanged || remake) await post(`/api/galleries/${gallery.id}/reprompt`, { text, style, onlyMe });
       if (refsChanged)
         await put(`/api/galleries/${gallery.id}/references`, {
           excluded: [...excluded!],
@@ -127,7 +132,8 @@ export function UpdateGallery({
             <label htmlFor="update-prompt" className="label">
               {fromPrompt ? 'Your prompt for this gallery' : 'Gallery prompt'}
             </label>
-            <textarea id="update-prompt" className="textarea" rows={14} value={text} onChange={(e) => setText(e.target.value)} />
+            <textarea id="update-prompt" className="textarea" rows={12} value={text} onChange={(e) => setText(e.target.value)} />
+            <OnlyMe checked={onlyMe} onChange={setOnlyMe} />
             <div className="chips" style={{ marginTop: 8 }}>
               {STYLE_SUGGESTIONS.map((x) => (
                 <button key={x.id} type="button" className="chip" aria-pressed={shownStyle === x.id} title={`Adds: ${x.text}`} onClick={() => pickStyle(x.id)}>

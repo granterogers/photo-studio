@@ -67,10 +67,15 @@ export const ONE_OF_YOU =
   'strangers with their own faces, hair and builds.';
 /** The same, when the prompt mentions nobody else: then they're alone (a personal model otherwise tends to
  * fill the background with more of the person). */
-export const ONE_OF_YOU_ALONE = 'A single candid photograph of one moment, with this person alone in it.';
+export const ONE_OF_YOU_ALONE =
+  'A single candid photograph of one moment, with this person alone in it: the only person in the whole picture, in a quiet, deserted spot.';
+/** Said again near the end when you ticked "Only me in the photos" (decision 104): the image AI weighs the start and end most. */
+export const ALONE_AGAIN = 'A quiet, deserted spot, with this one person alone in the frame.';
+/** Whether "Only me in the photos" starts ticked: yes, unless the prompt brings other people in. */
+export const onlyMeByDefault = (text: string) => !OTHER_PEOPLE.test(text);
 /** Words that bring other people into a picture. */
 export const OTHER_PEOPLE =
-  /\b(people|persons?|friends?|family|partner|wife|husband|girlfriend|boyfriend|kids?|children|child|sons?|daughters?|baby|babies|class|students?|crowd|group|team|colleagues?|co-?workers|couple|others|strangers|audience|clients?|customers?|someone|somebody|everyone|teacher|instructor|coach|man|woman|men|women|guests?|parents?|mum|mom|dad|brother|sister|together)\b/i;
+  /\b(people|persons|(?:another|other|second|third) person|friends?|family|partner|wife|husband|girlfriend|boyfriend|kids?|children|child|sons?|daughters?|baby|babies|class|students?|crowd|group|team|colleagues?|co-?workers|couple|others|strangers|audience|clients?|customers?|someone|somebody|everyone|teacher|instructor|coach|man|woman|men|women|guests?|parents?|mum|mom|dad|brother|sister)\b/i;
 
 /** What every image is asked for: the real-photo cues AI images usually miss. */
 /** The line for a photo with no person in it. */

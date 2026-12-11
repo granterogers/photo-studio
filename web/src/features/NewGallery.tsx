@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { STYLE_SUGGESTIONS } from '../../../shared/constants';
 import { MAX_PHOTOS, planFromPrompt } from '../../../shared/promptPlan';
-import { Button, Dialog, ErrorText, Field, Icon, errMsg } from '../components/ui';
+import { Button, Dialog, ErrorText, Field, Icon, OnlyMe, errMsg } from '../components/ui';
+import { onlyMeByDefault } from '../../../shared/looks';
 import { ago, del, get, post, put } from '../lib/api';
 import { useBootstrap, useEngines, useInvalidate, useLocalAi, usePeople } from '../lib/queries';
 
@@ -25,7 +26,8 @@ function PromptGalleryDialog({ onClose }: { onClose: () => void }) {
   const local = useLocalAi();
   const people = usePeople();
   // count: how many photos you chose; null means as many as the prompt asks for ("6 photos of me…"), or 1.
-  type Draft = { text: string; name: string; count: number | null; engineId: string; style: string | null };
+  // onlyMe: null until you change it, then it follows your prompt (unticked once it mentions other people).
+  type Draft = { text: string; name: string; count: number | null; engineId: string; style: string | null; onlyMe?: boolean | null };
   const [d, setD] = useState<Draft | null>(null);
   // A prompt left unfinished last time is offered, never filled in by itself: a new gallery starts empty.
   const [saved, setSaved] = useState<{ draft: Draft; at: string } | null>(null);
@@ -81,13 +83,14 @@ function PromptGalleryDialog({ onClose }: { onClose: () => void }) {
   const free = engine?.provider === 'local' || engine?.provider === 'website';
   const plan = useMemo(() => (d?.text.trim() ? planFromPrompt(d.text, d.count) : null), [d?.text, d?.count]);
   const n = plan?.shots.length ?? 0;
+  const onlyMe = d?.onlyMe ?? onlyMeByDefault(d?.text ?? '');
 
   const create = async () => {
     setBusy(true);
     setError(null);
     try {
       clearTimeout(timer.current);
-      const r = await post('/api/galleries/from-prompt', { text: d!.text, name: d!.name, count: d!.count ?? undefined, engineId, style: d!.style });
+      const r = await post('/api/galleries/from-prompt', { text: d!.text, name: d!.name, count: d!.count ?? undefined, engineId, style: d!.style, onlyMe });
       await put('/api/drafts/new-gallery-prompt', { data: null }).catch(() => {});
       await inv(['galleries'], ['bootstrap'], ['overview'], ['prompt-history']);
       onClose();
@@ -172,6 +175,7 @@ function PromptGalleryDialog({ onClose }: { onClose: () => void }) {
             <Field label="Name" htmlFor="g-pname">
               <input id="g-pname" className="input" maxLength={120} value={d.name} placeholder={plan?.name ?? 'Named from what you write'} onChange={(e) => change({ name: e.target.value })} />
             </Field>
+            <OnlyMe checked={onlyMe} onChange={(v) => change({ onlyMe: v })} />
             <Field label="Made with" htmlFor="g-engine" hint={paidMissing ? 'Add an API key in Settings to make them online too.' : undefined}>
               <select id="g-engine" className="select" value={engineId} onChange={(e) => change({ engineId: e.target.value })}>
                 {groups.map((g) => (
