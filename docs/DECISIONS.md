@@ -561,3 +561,12 @@ earlier decision was reversed, the entry says so.
      the end, since the image AI weighs the start and end most; the planner gets `ALONE_REQUEST` and
      sentences about anyone else are dropped from its answer. A personal model tends to put its face on
      every person in the picture, so alone is the default unless the prompt brings people in.
+105. **Every photo says whether the person is a man or a woman.** A personal model learned from face photos
+     carries the face but not the body, and "the person" in a planned description leaves the rest to the
+     image AI, which drew yoga as women in crop tops. The gender comes from `profile.gender` when set
+     (Settings → Virtual model, "You are"), else `people.detected_gender`, read once per person by the
+     photo-reading model on this PC (`describe` on three approved photos, the most common answer; a
+     `localTick` task that runs before planning, holding local images like tagging). It goes into the
+     trigger-word line (", a man"), a `GENDER_LINE` right after it (also for online engines), and the
+     planner's request (`GENDER_REQUEST`: "call him the man"). Not read: no line, as before. It is the one
+     fact about the person written into prompts besides the trigger word (decision 64 keeps the rest out).

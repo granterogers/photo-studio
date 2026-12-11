@@ -9,7 +9,7 @@ The user asks for photos of themselves. "Me", "I" and "my" mean the person, who 
 Reply with JSON only, in this shape: {"name": "...", "photos": [{"name": "...", "description": "..."}]}
 Rules:
 - Write exactly the number of photos asked for.
-- Each description pictures one photograph of one moment and stands on its own. Call the user "the person".
+- Each description pictures one photograph of one moment and stands on its own. Call the user "the person", or "the man" or "the woman" when you're told which.
 - Say exactly what the person is doing: give the pose or action its usual name, then describe it correctly in plain body terms (where the arms, legs, hands, feet and head are, and which way the body faces).
 - Framing: when the person is posing, moving or doing a sport, the photo shows their whole body from head to feet, so write "full-length shot, whole body from head to feet in the frame". Otherwise choose the framing that suits the moment.
 - Say where it is, the light, and what the person wears.
@@ -26,9 +26,16 @@ export interface LlmPlan {
 
 export const ALONE_REQUEST = 'Only the person is in each photo: they are alone, in a quiet, deserted place.';
 
-/** `alone`: "Only me in the photos" is ticked (decision 104). */
-export function plannerRequest(text: string, n: number, alone = false): string {
-  return `Number of photos: ${n}\n${alone ? `${ALONE_REQUEST}\n` : ''}\nRequest:\n${text.trim()}`;
+/** Who the person is (decision 105): the planner writes them as a man or a woman, never as "the person". */
+export const GENDER_REQUEST = {
+  man: 'The person is a man: call him "the man", and give him a man\'s build, men\'s clothes and a man\'s way of moving.',
+  woman: 'The person is a woman: call her "the woman", and give her a woman\'s build, women\'s clothes and a woman\'s way of moving.',
+} as const;
+
+/** `alone`: "Only me in the photos" is ticked (decision 104). `gender`: the person's (decision 105). */
+export function plannerRequest(text: string, n: number, alone = false, gender: 'man' | 'woman' | null = null): string {
+  const about = [gender ? GENDER_REQUEST[gender] : '', alone ? ALONE_REQUEST : ''].filter(Boolean).map((l) => `${l}\n`).join('');
+  return `Number of photos: ${n}\n${about}\nRequest:\n${text.trim()}`;
 }
 
 /** Enough room for every description (about 130 tokens each) and the JSON around them. */

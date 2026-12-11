@@ -1,7 +1,8 @@
+import { personGender, type Gender } from '../../shared/people';
 import { createHash } from 'node:crypto';
 import { EDIT_LABELS, REFERENCE_LABELS, cleanPrompt } from '../../shared/constants';
 import { fixText, lessonsText, type FeedbackItem } from '../../shared/feedback';
-import { onlyMeByDefault, ALONE_AGAIN, NO_PERSON, ONE_OF_YOU, ONE_OF_YOU_ALONE, OTHER_PEOPLE, REALISM, lookText, type Look } from '../../shared/looks';
+import { onlyMeByDefault, ALONE_AGAIN, GENDER_LINE, NO_PERSON, ONE_OF_YOU, ONE_OF_YOU_ALONE, OTHER_PEOPLE, REALISM, lookText, type Look } from '../../shared/looks';
 import { aboutTheSet, forPhoto } from '../../shared/variety';
 import { db, many, maybe, one, type Queryable } from '../db/pool';
 import { getEngine, engineConfig } from '../engines/registry';
@@ -72,15 +73,18 @@ export function assemblePrompt(p: {
   fix?: string | null;
   /** "Only me in the photos": true alone, false others may be in it, null/undefined decided from the words. */
   alone?: boolean | null;
+  /** The person is a man or a woman (decision 105). */
+  gender?: Gender | null;
 }): string {
   const parts: string[] = [];
   // The person comes from their photos (or their personal model) only: no written description of them.
   if (p.kind === 'portrait' && p.triggerWord) {
-    parts.push(`A real, unretouched photograph of ${p.triggerWord}.`);
+    parts.push(`A real, unretouched photograph of ${p.triggerWord}${p.gender ? `, a ${p.gender}` : ''}.`);
   } else if (p.kind === 'portrait' && p.referenceCount > 0) {
     parts.push(p.mode === 'edit_photo' ? EDIT_LABELS : REFERENCE_LABELS);
     if (p.likeness) parts.push(p.likeness);
   }
+  if (p.kind === 'portrait' && p.mode !== 'edit_photo' && p.gender) parts.push(GENDER_LINE[p.gender]);
   const g = cleanPrompt(p.galleryPrompt).trim();
   const s = cleanPrompt(p.shotPrompt).trim();
   // Said early, so it frames everything after it: one photo, the person once, and nobody else unless asked for.
@@ -245,6 +249,7 @@ export async function planRequest(
     fix: fixText(fixRows),
     // Your tick, or (galleries from before it) your own words: never the planned description ("palms together").
     alone: gallery.only_me ?? (gallery.source_prompt ? onlyMeByDefault(gallery.source_prompt) : null),
+    gender: personGender(person),
   });
   const snapshot: RequestSnapshot = {
     shotId: shot.id,

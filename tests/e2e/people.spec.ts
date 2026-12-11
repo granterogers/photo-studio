@@ -20,6 +20,9 @@ test('set up the free AI, learn a face and body, and make a free image with it',
   const card = page.getByRole('region', { name: 'Virtual model' });
   await expect(card.getByText('Ready', { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(card.getByRole('button', { name: /^Rebuild/ })).toBeVisible();
+  // Man or woman, read from the photos (simulated) and shown here, where it can be changed (decision 105).
+  const youAre = card.getByRole('group', { name: 'You are' });
+  await expect(youAre.getByRole('button', { name: 'From the photos: a man' })).toHaveAttribute('aria-pressed', 'true');
 
   const { shots } = await seedGallery('Free images', photos.slice(0, 4));
   await api('PATCH', `/api/shots/${shots[0].id}`, { engine_id: 'local' });
@@ -27,7 +30,8 @@ test('set up the free AI, learn a face and body, and make a free image with it',
   expect(plan.errors).toEqual([]);
   expect(plan.estimateUsd).toBe(0);
   expect(plan.references).toEqual([]);
-  expect(plan.finalPrompt).toMatch(/^A real, unretouched photograph of [a-z0-9]+\./);
+  // Read from the photos (simulated): a man, so drawn as one (decision 105).
+  expect(plan.finalPrompt).toMatch(/^A real, unretouched photograph of [a-z0-9]+, a man\./);
   await generate(shots[0].id, ['local']);
   await waitForJobs();
   const shot = (await api('GET', `/api/galleries/${shots[0].gallery_id}`)).shots[0];

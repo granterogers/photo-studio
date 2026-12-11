@@ -9,12 +9,13 @@ import { scrub } from '../lib/log';
 import { blobs } from '../storage';
 import { claimPlanning, planGallery } from '../planning/planner';
 import { localRuntime, type Progress } from './runtime';
-import { describeBar, dirs, mergeTags, parseTags, SAVE_AND_STOP_MS } from './toolkit';
+import { describeBar, dirs, mergeTags, parseDescription, parseTags, SAVE_AND_STOP_MS } from './toolkit';
+import { genderOf } from '../../shared/people';
 
 type Log = { info: (o: any, m?: string) => void; warn: (o: any, m?: string) => void; error: (o: any, m?: string) => void };
 
 interface Current {
-  kind: 'install' | 'train' | 'describe' | 'download' | 'tag' | 'remove' | 'plan';
+  kind: 'install' | 'train' | 'describe' | 'download' | 'tag' | 'remove' | 'plan' | 'gender';
   id: string | null;
   abort: AbortController;
   done: Promise<void>;
@@ -47,6 +48,7 @@ export async function recoverLocal(log?: Log) {
   await db().query(`update studio.local_ai set describe_status = 'queued' where id and describe_status = 'running'`);
   await db().query(`update studio.local_ai set learn_files_status = 'queued' where id and learn_files_status = 'downloading'`);
   await db().query(`update studio.local_ai set tag_status = null where id and tag_status = 'running'`);
+  await db().query(`update studio.people set gender_check = null where gender_check = 'running'`);
   if (r.length) log?.info({ models: r.length }, 'personal model learning carries on after a restart');
 }
 
@@ -82,7 +84,17 @@ export async function localTick(log?: Log) {
   }
   if (state.status === 'queued' && !fetching) return start('install', null, (signal) => install(signal, log));
   // Planning a gallery's photos comes before its images (they wait for it), so before the check below.
+  // First, whether each person is a man or a woman, when it isn't set (photos and plans are drawn as one).
   if (state.status === 'ready') {
+    const who = await maybe(
+      db(),
+      `select p.id from studio.people p
+       where p.deleted_at is null and coalesce(p.profile->>'gender', '') = '' and p.detected_gender is null
+         and (p.gender_check is null or (p.gender_check = 'failed' and p.gender_checked_at < now() - interval '30 minutes'))
+         and exists (select 1 from studio.photos f where f.person_id = p.id and f.status = 'approved' and f.deleted_at is null)
+       order by p.created_at limit 1`,
+    );
+    if (who) return start('gender', who.id, (signal) => checkGender(who.id, signal, log));
     const g = await claimPlanning('local');
     if (g) return start('plan', g.id, (signal) => planGallery(g, signal, log));
   }
@@ -328,6 +340,42 @@ async function tagPhotos(ids: string[], signal: AbortSignal, log?: Log) {
     log?.warn({ err: message }, 'tagging photos failed');
     void reportError({ kind: 'tagging', message });
     await db().query(`update studio.local_ai set tag_status = 'failed', tag_error = $1, tag_failed_at = now() where id`, [message]);
+  }
+}
+
+/**
+ * Reads from a few of the person's photos whether they're a man or a woman (decision 105), with the
+ * photo-reading model on this PC (the same description it writes for a profile). The most common answer wins.
+ */
+async function checkGender(personId: string, signal: AbortSignal, log?: Log) {
+  const rt = (await localRuntime())!;
+  await db().query(`update studio.people set gender_check = 'running', gender_checked_at = now() where id = $1`, [personId]);
+  try {
+    const ids = (
+      await many(
+        db(),
+        `select id from studio.photos where person_id = $1 and status = 'approved' and deleted_at is null order by active desc, created_at desc limit 3`,
+        [personId],
+      )
+    ).map((r) => r.id);
+    const photos = [];
+    for (const id of ids) photos.push({ id, ...(await photoBytes(id)) });
+    const texts = await rt.describe(photos, () => {}, signal);
+    const votes = Object.values(texts).map((t) => genderOf(parseDescription(t).gender));
+    const men = votes.filter((v) => v === 'man').length;
+    const women = votes.filter((v) => v === 'woman').length;
+    const found = men > women ? 'man' : women > men ? 'woman' : null;
+    await db().query(`update studio.people set detected_gender = $2, gender_check = 'done', gender_checked_at = now() where id = $1`, [personId, found]);
+    log?.info({ person: personId, found }, 'read man or woman from photos');
+  } catch (e: any) {
+    if (signal.aborted) {
+      await db().query(`update studio.people set gender_check = null where id = $1`, [personId]);
+      return;
+    }
+    const message = scrub(String(e?.message ?? e)).slice(0, 300);
+    log?.warn({ err: message }, 'reading man or woman from photos failed');
+    void reportError({ kind: 'tagging', title: 'Reading man or woman from photos', message });
+    await db().query(`update studio.people set gender_check = 'failed', gender_checked_at = now() where id = $1`, [personId]);
   }
 }
 

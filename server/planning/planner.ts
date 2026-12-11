@@ -4,6 +4,7 @@
 // simple rules' descriptions (shared/promptPlan.ts) are used and an error report is written.
 import { PLANNER_SYSTEM, parsePlan, plannerRequest, plannerTokens, type LlmPlan, type PlannerId } from '../../shared/planner';
 import { onlyMeByDefault } from '../../shared/looks';
+import { personGender } from '../../shared/people';
 import { planFromPrompt } from '../../shared/promptPlan';
 import { config } from '../config';
 import { db, many, maybe, type Queryable } from '../db/pool';
@@ -121,7 +122,8 @@ export async function planGallery(g: any, signal: AbortSignal, log?: Log) {
   try {
     if (!shots.length) return await finish(g, null);
     const alone = g.only_me ?? onlyMeByDefault(g.source_prompt ?? '');
-    const user = plannerRequest(g.source_prompt ?? '', shots.length, alone);
+    const person = await maybe(db(), 'select profile, detected_gender from studio.people where id = $1', [shots[0].person_id]);
+    const user = plannerRequest(g.source_prompt ?? '', shots.length, alone, personGender(person));
     plannerControl.asked.push({ planner, user });
     const input = { system: PLANNER_SYSTEM, user, maxTokens: plannerTokens(shots.length) };
     const answer = planner === 'local' ? await askLocal(input, signal) : await askGemini(input, signal);

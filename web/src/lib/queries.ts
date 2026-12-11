@@ -164,6 +164,9 @@ export interface Person {
   is_self: boolean;
   trigger_word: string;
   profile: Record<string, string>;
+  /** Man or woman as read from their photos (decision 105); profile.gender, if set, comes first. */
+  detected_gender?: 'man' | 'woman' | null;
+  gender_check?: 'running' | 'done' | 'failed' | null;
   profile_sentence: string;
   completeness: { filled: number; total: number };
   photo_count: number;

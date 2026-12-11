@@ -5,7 +5,17 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **Photos of a man came out with a woman's body and clothes.** Nothing told the image AI whether you're a
+  man or a woman: your virtual model was learned mostly from face photos, and the planned descriptions
+  said "the person", so the planner chose crop tops and leggings and the image AI drew women's bodies.
+
 ### Added
+- **Man or woman, for every photo.** The AI on this PC reads it from a few of your photos by itself (once,
+  before anything is planned), or you choose it in Settings → Virtual model ("You are: From the photos /
+  A man / A woman"). Every photo then says so right after who it is ("…of zxq, a man. He is a man, with a
+  man's build, men's clothes and a man's way of standing and moving."), and the planner writes you as
+  "the man", in men's clothes.
 - **"Only me in the photos" tick box** in New gallery and Update gallery. Ticked, every photo asks for you
   alone in a quiet, deserted spot (said near the start of the prompt and again near the end), the planner is
   told the same, and anything it adds about other people (a class, onlookers) is taken out. It starts
