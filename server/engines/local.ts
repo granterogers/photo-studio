@@ -46,7 +46,8 @@ export const localEngine: ImageEngine = {
       return { bytes, mime: 'image/png', usage: { seed, steps: 9, size: `${width}x${height}`, on_this_pc: true }, costUsd: 0, costIsEstimate: false };
     } catch (e: any) {
       if (opts.signal.aborted) throw new EngineError('TIMEOUT', 'The image AI on this PC took too long. Nothing was charged; retry it.');
-      throw new EngineError('PROVIDER_ERROR', String(e?.message ?? e).slice(0, 400));
+      // The image AI's log goes with it, for the error report only.
+      throw new EngineError('PROVIDER_ERROR', String(e?.message ?? e).slice(0, 400), false, typeof e?.log === 'string' ? e.log : undefined);
     }
   },
 };

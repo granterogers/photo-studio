@@ -28,6 +28,8 @@ export interface PromptPlan {
 
 export const MAX_PHOTOS = 50;
 
+import { forName, forPhoto } from './variety';
+
 const ITEM = /^\s*(\d{1,3})[.)]\s+(.*)$/;
 const WORDS: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
@@ -121,7 +123,7 @@ function suggestName(text: string) {
     picture = META.some((r) => r.test(s)) ? pictureIn(s) : s;
     if (picture) break;
   }
-  let words = picture.replace(/[.!?]+$/, '').split(/\s+/).filter(Boolean);
+  let words = forName(picture).replace(/[.!?]+$/, '').split(/\s+/).filter(Boolean);
   if (words.length > 10) {
     // Too long: end where a phrase starts ("…doing slow yoga | at golden hour"), never on a word that leaves
     // the name hanging ("…of me in").
@@ -199,7 +201,8 @@ export function planFromPrompt(text: string, count?: number | null, fallback = 1
   return {
     name: suggestName(text),
     galleryPrompt: '',
-    shots: Array.from({ length: n }, (_, i) => ({ name: `Photo ${i + 1}`, prompt: description, aspect, kind })),
+    // Each photo gets its own share of a description written about the set (see variety.ts).
+    shots: Array.from({ length: n }, (_, i) => ({ name: `Photo ${i + 1}`, prompt: forPhoto(description, i), aspect, kind })),
     fromList: false,
     dropped,
     asked,

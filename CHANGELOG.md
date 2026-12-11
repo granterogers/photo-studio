@@ -6,6 +6,19 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **"Each one in a different yoga posture" makes six different photos, not grids.** Words about the whole set
+  ("each one", "a different yoga posture") were sent to every image, so the AI drew the set: a grid of you
+  in one picture, or the same pose six times. Now each photo is sent its own share: "Me in a yoga posture"
+  plus its own pose (tree pose, warrior II, downward dog…). "Various poses" works the same way with everyday
+  poses. The gallery is named "Me in different yoga postures".
+- **Nobody else in the photo unless you ask.** If your prompt doesn't mention other people, each photo now
+  asks for nobody else in it, which stops the free AI on this PC filling the background with more of you.
+  The one-photo instruction now comes before your words, where it carries more weight.
+- **When the image AI on this PC crashes, it's restarted for the next try.** A crashed image AI could hang on
+  with nothing listening, so every retry failed the same way ("connection refused"). It's now stopped and
+  started fresh. The photo says it crashed, with the reason from its log instead of a line of the crash dump,
+  and "Tried 3 times" once it has given up. The report includes the end of the image AI's log.
+- **The style under your prompt shows its name** ("Mediterranean olive and stone", not "mediterranean").
 - **Gallery names make sense.** A gallery made from a prompt is named after the picture, not the request:
   "Give me 7 photos of me in a sunlit olive grove…" is called "Me in a sunlit olive grove…", where before
   it was cut off at "Give me 7 photos of me in". A long one ends where a phrase ends, never on "in", "of"

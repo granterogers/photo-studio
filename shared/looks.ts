@@ -62,8 +62,16 @@ export const CLOTHES = [
  * can come back as several of them in one image, and a personal model can put their face on everyone.
  */
 export const ONE_OF_YOU =
-  'One single photograph, not a collage, grid or series: this person appears in it exactly once. Anyone ' +
+  'One single photograph, not a collage, grid or set of panels: this person appears in it exactly once. Anyone ' +
   'else in the photo is a stranger with a clearly different face, hair and build.';
+/** The same, when the prompt mentions nobody else: then nobody else is in it (a personal model otherwise
+ * tends to fill the background with more of the person). */
+export const ONE_OF_YOU_ALONE =
+  'One single photograph, not a collage, grid or set of panels: this person appears in it exactly once, and ' +
+  'nobody else is in the photo.';
+/** Words that bring other people into a picture. */
+export const OTHER_PEOPLE =
+  /\b(people|persons?|friends?|family|partner|wife|husband|girlfriend|boyfriend|kids?|children|child|sons?|daughters?|baby|babies|class|students?|crowd|group|team|colleagues?|co-?workers|couple|others|strangers|audience|clients?|customers?|someone|somebody|everyone|teacher|instructor|coach|man|woman|men|women|guests?|parents?|mum|mom|dad|brother|sister|together)\b/i;
 
 /** What every image is asked for: the real-photo cues AI images usually miss. */
 export const REALISM =

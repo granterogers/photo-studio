@@ -506,3 +506,15 @@ earlier decision was reversed, the entry says so.
 95. **Updates are checked on starting.** The first check runs three seconds after the server starts (was a
     minute), then hourly; a failed check, or a version published but not built yet, is looked at again after
     five minutes. Installing stays automatic and still waits for images being made (decision 86).
+96. **A description of a set is split into one share per photo** (`shared/variety.ts`). "each one", "every
+    photo" and "each of them" are taken out; "a different / various X" becomes "a X". For poses (yoga or
+    everyday) each photo is also given one from a fixed list, in order, so the set varies even on an engine
+    that would draw the same pose every time. Other kinds (places, outfits) aren't listed: the photo's own
+    look already varies clothes, light and angle. "each other" and "each hand" are left alone.
+97. **"Nobody else" unless other people are mentioned.** `ONE_OF_YOU_ALONE` is used when the gallery and
+    photo prompts have no word that brings people in (`OTHER_PEOPLE`); otherwise `ONE_OF_YOU` asks for others
+    to look different. Either goes right after the person's lines, before the prompt.
+98. **A failed connection to the image server stops it.** Whether it exited or not, the server is killed and
+    forgotten, so the next try (automatic or yours) starts a new one. `lastError` skips native and Python
+    stack frames and prefers a named error ("…Error: …", "Windows fatal exception: …"); the log tail goes to
+    the error report through `EngineError.detail`, never onto the photo.

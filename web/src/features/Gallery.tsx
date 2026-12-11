@@ -289,8 +289,8 @@ function GalleryPrompt({ prompt, source, onEdit }: { prompt: string; source?: st
   const [open, setOpen] = useState(false);
   const [long, setLong] = useState(false);
   const textRef = useRef<HTMLDivElement>(null);
-  const styleText = source ? currentStyle(prompt) : null;
-  const style = styleText ? (STYLE_SUGGESTIONS.find((s) => s.text === styleText)?.label ?? styleText) : null;
+  const styleId = source ? currentStyle(prompt) : null;
+  const style = styleId ? (STYLE_SUGGESTIONS.find((s) => s.id === styleId)?.label ?? null) : null;
   const text = source ? source.trim() : cleanPrompt(prompt).trim();
   useEffect(() => {
     const el = textRef.current;

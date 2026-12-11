@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { EDIT_LABELS, REFERENCE_LABELS, cleanPrompt } from '../../shared/constants';
 import { fixText, lessonsText, type FeedbackItem } from '../../shared/feedback';
-import { ONE_OF_YOU, REALISM, lookText, type Look } from '../../shared/looks';
+import { ONE_OF_YOU, ONE_OF_YOU_ALONE, OTHER_PEOPLE, REALISM, lookText, type Look } from '../../shared/looks';
 import { db, many, maybe, one, type Queryable } from '../db/pool';
 import { getEngine, engineConfig } from '../engines/registry';
 import { ensureLook, pickReferences } from '../library/galleries';
@@ -50,7 +50,7 @@ export interface PlannedRequest {
 }
 
 /**
- * Assemble the final prompt in the required order: labels, likeness, gallery, shot, look, feedback
+ * Assemble the final prompt in the required order: labels, likeness, one-photo line, gallery, shot, look, feedback
  * lessons, realism, engine adapter. With a personal model the person is named by its trigger word instead of
  * being shown in reference photos.
  */
@@ -80,12 +80,13 @@ export function assemblePrompt(p: {
   }
   const g = cleanPrompt(p.galleryPrompt).trim();
   const s = cleanPrompt(p.shotPrompt).trim();
+  // Said early, so it frames everything after it: one photo, the person once, and nobody else unless asked for.
+  if (p.kind === 'portrait' && p.mode !== 'edit_photo') parts.push(OTHER_PEOPLE.test(`${g}\n${s}`) ? ONE_OF_YOU : ONE_OF_YOU_ALONE);
   if (g) parts.push(g);
   if (s) parts.push(s);
   if (p.look?.trim()) parts.push(p.look.trim());
   if (p.kind === 'portrait' && p.lessons?.trim()) parts.push(p.lessons.trim());
   if (p.fix?.trim()) parts.push(p.fix.trim());
-  if (p.kind === 'portrait' && p.mode !== 'edit_photo') parts.push(ONE_OF_YOU);
   parts.push(REALISM);
   if (p.kind === 'no_person') parts.push('No people appear in this image.');
   if (p.adapter.trim()) parts.push(p.adapter.trim());

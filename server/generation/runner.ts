@@ -95,7 +95,7 @@ async function loadReference(id: string, role: ReferenceImage['role']): Promise<
 /** How many times an image made on this PC is tried again by itself before it's shown as failed. */
 export const LOCAL_AUTO_RETRIES = 2;
 
-async function finishJob(id: string, status: string, code: string | null, message: string | null) {
+async function finishJob(id: string, status: string, code: string | null, message: string | null, logTail?: string) {
   const j = await maybe(
     db(),
     `update studio.jobs set status = $2, error_code = $3, error_message = $4, finished_at = now(), updated_at = now() where id = $1 returning engine_id, model_id, shot_id`,
@@ -103,7 +103,7 @@ async function finishJob(id: string, status: string, code: string | null, messag
   );
   // A missing key is a setting to add, not a fault.
   if ((status === 'failed' || status === 'unknown') && code !== 'MISSING_KEY')
-    void reportError({ kind: 'image', message: `${code ?? 'ERROR'}: ${message ?? ''}`, context: { job: id, engine: j?.engine_id, model: j?.model_id, status } });
+    void reportError({ kind: 'image', message: `${code ?? 'ERROR'}: ${message ?? ''}`, log: logTail, context: { job: id, engine: j?.engine_id, model: j?.model_id, status } });
 }
 
 async function notifyBatch(job: any) {
@@ -257,7 +257,7 @@ export async function processJob(job: any, log?: Log): Promise<void> {
     if (engine.provider === 'local' && e instanceof EngineError && ['PROVIDER_ERROR', 'TIMEOUT'].includes(e.code) && (job.auto_retries ?? 0) < LOCAL_AUTO_RETRIES) {
       const n = (job.auto_retries ?? 0) + 1;
       log?.warn({ jobId: job.id, code: e.code, attempt: n }, 'image on this PC failed; trying again');
-      void reportError({ kind: 'image', message: `${e.code}: ${e.message}`, context: { job: job.id, engine: job.engine_id, retry: `${n} of ${LOCAL_AUTO_RETRIES}` } });
+      void reportError({ kind: 'image', message: `${e.code}: ${e.message}`, log: e.detail, context: { job: job.id, engine: job.engine_id, retry: `${n} of ${LOCAL_AUTO_RETRIES}` } });
       const again = await db().query(
         `update studio.jobs set status = 'queued', auto_retries = $2, error_code = $3, error_message = $4, started_at = null, updated_at = now()
          where id = $1 and status in ('sending','generating')`,
@@ -269,7 +269,9 @@ export async function processJob(job: any, log?: Log): Promise<void> {
       // Nothing made on this PC is ever charged, so it can't be "status unknown".
       const status = e.outcomeUnknown && engine.provider !== 'local' ? 'unknown' : 'failed';
       log?.warn({ jobId: job.id, engine: job.engine_id, code: e.code, status }, 'engine error');
-      await finishJob(job.id, status, e.code, e.message);
+      // After the tries by itself, say so: the photo isn't waiting for anything.
+      const tried = engine.provider === 'local' && (job.auto_retries ?? 0) >= LOCAL_AUTO_RETRIES ? `Tried ${LOCAL_AUTO_RETRIES + 1} times. ` : '';
+      await finishJob(job.id, status, e.code, tried + e.message, e.detail);
     } else {
       // Our own failure. If it happened after the engine answered, the image may be paid for.
       const cur = await maybe(db(), 'select status from studio.jobs where id = $1', [job.id]);

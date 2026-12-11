@@ -45,7 +45,10 @@ import {
   TRIED_INTERNET_MESSAGE,
 } from './toolkit';
 
-export class LocalAiError extends Error {}
+export class LocalAiError extends Error {
+  /** The last lines of the image AI's log, for the error report (never shown on the photo). */
+  log?: string;
+}
 
 const ENGINE_IDLE_MS = 10 * 60 * 1000;
 
@@ -366,7 +369,7 @@ export class RealRuntime implements LocalRuntime {
         res = await postJson(engine.port, '/generate', { 'x-engine-token': engine.token }, generateBody({ ...input, lowMemory: await this.lowMemory() }), signal);
       } catch (e) {
         if (signal.aborted) throw e;
-        throw new LocalAiError(await this.whyFailed(engine.proc, e));
+        throw await this.whyFailed(engine.proc, e);
       } finally {
         this.touch();
       }
@@ -390,16 +393,26 @@ export class RealRuntime implements LocalRuntime {
     return bytes;
   }
 
-  /** Why a request to the image server failed, in plain words, from whether it stopped and its log. */
+  /**
+   * Why a request to the image server failed, in plain words, from whether it stopped and its log. Either way
+   * the server is stopped and forgotten, so the next try starts a fresh one (a crashed server on Windows can
+   * hang on with nothing listening, which turned every retry into the same "connection refused").
+   */
   private async whyFailed(proc: ChildProcess, e: any) {
     await new Promise((r) => setTimeout(r, 1500));
-    const code = e?.code ?? e?.cause?.code ?? '';
+    const code = String(e?.code ?? e?.cause?.code ?? '');
     const tail = (await readFile(join(this.root, 'logs', 'image-server.log'), 'utf8').catch(() => '')).slice(-6000);
-    if (proc.exitCode !== null || proc.signalCode) {
-      if (this.engine?.proc === proc) this.engine = null;
-      return `The image AI on this PC stopped while making this image${proc.exitCode !== null ? ` (exit code ${proc.exitCode})` : ''}. ${explain(lastError(tail) ?? 'Its log has no reason.')}`;
-    }
-    return `Photo Studio lost the connection to the image AI on this PC (${code || scrub(String(e?.message ?? e)).slice(0, 80)}). ${lastError(tail) ? explain(lastError(tail)!) : 'It is still running.'}`;
+    const exited = proc.exitCode !== null || !!proc.signalCode;
+    if (this.engine?.proc === proc) this.engine = null;
+    if (!exited) killTree(proc.pid);
+    const reason = lastError(tail);
+    const err = new LocalAiError(
+      exited || code === 'ECONNREFUSED' || code === 'ECONNRESET'
+        ? `The image AI on this PC crashed while making this image. ${reason ? explain(reason) : 'Its log gives no reason.'}`
+        : `Photo Studio lost the connection to the image AI on this PC (${code || scrub(String(e?.message ?? e)).slice(0, 80)}). ${reason ? explain(reason) : ''}`.trim(),
+    );
+    err.log = tail;
+    return err;
   }
 
   /** Free the graphics card for learning or tagging: let images being made finish, then stop the image server. */
@@ -597,10 +610,18 @@ function postJson(port: number, path: string, headers: Record<string, string>, b
 
 /** The last line of a log that looks like an error. */
 export function lastError(log: string): string | null {
-  const lines = log.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  for (let i = lines.length - 1; i >= 0; i--) if (/error|exception|out of memory|killed|traceback/i.test(lines[i])) return scrub(lines[i]).slice(0, 300);
+  const lines = log.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).filter((l) => !STACK_FRAME.test(l));
+  // The clearest kind of line first: a named error with its message, then anything that says what went wrong.
+  for (const want of [NAMED_ERROR, /out of memory|fatal|access violation|segmentation fault|killed|CUDA error|cuDNN|device-side/i]) {
+    for (let i = lines.length - 1; i >= 0; i--) if (want.test(lines[i])) return scrub(lines[i]).slice(0, 300);
+  }
   return null;
 }
+
+/** "RuntimeError: CUDA error: out of memory", "torch.OutOfMemoryError: …", "Windows fatal exception: access violation". */
+const NAMED_ERROR = /^(?:[\w.]*(?:Error|Exception)|Windows fatal exception|Fatal Python error)\b.*:\s*\S/;
+/** Stack lines with no reason in them: native frames ("00007FF8… KERNELBASE.dll!RaiseException"), Python frames, "Traceback". */
+const STACK_FRAME = /^(?:[0-9A-F]{8,}|\[?<unknown file>|File "|Traceback \(most recent|at\s+\S+\s*\(|\^+$|Thread 0x|Current thread 0x|Stack \(most recent)|\.(?:dll|pyd|so|exe)!|@ <unknown line/i;
 
 /** A known reason in plain words, with the original kept for the report. */
 export function explain(why: string): string {
@@ -608,5 +629,6 @@ export function explain(why: string): string {
   if (/out of memory|CUDA_ERROR_OUT_OF_MEMORY|OutOfMemoryError/i.test(w))
     return `The graphics card ran out of memory. Close games or other apps using it; Photo Studio tries again by itself. (${w})`;
   if (/no kernel image|CUDA driver|driver version/i.test(w)) return `The NVIDIA driver needs updating. (${w})`;
+  if (/access violation|segmentation fault|fatal exception/i.test(w)) return `It crashed inside the graphics software; Photo Studio restarts it and tries again by itself. (${w})`;
   return w;
 }
