@@ -58,3 +58,19 @@ describe('when the image AI on this PC crashes', () => {
     expect(lastError('00007FF824C0569A KERNELBASE.dll!RaiseException [<unknown file> @ <unknown line number>]')).toBeNull();
   });
 });
+
+describe('photos made before they got their own share', () => {
+  it('are split when they are next made, each with its own pose, and keep what they were sent', async () => {
+    const { api, galleryWithShot, reset, setup } = await import('./helpers');
+    const { db } = await import('../server/db/pool');
+    await setup();
+    await reset();
+    const { gallery, shot } = await galleryWithShot({ prompt: 'Me each one in a different yoga posture.' });
+    const second = (await api('POST', `/api/galleries/${gallery.id}/shots`, { name: 'Two', prompt: 'Me each one in a different yoga posture.', engine_id: 'stub' })).json.shot;
+    for (const s of [shot, second]) await api('POST', `/api/shots/${s.id}/plan`, { engineIds: ['stub'] });
+    const rows = (await db().query('select prompt from studio.shots where id = any($1) order by position, created_at', [[shot.id, second.id]])).rows;
+    expect(rows[0].prompt).toMatch(/^Me in a yoga posture\. Yoga pose for this photo: tree pose/);
+    expect(rows[1].prompt).toMatch(/Yoga pose for this photo: warrior II/);
+    expect(rows.every((r) => /head to feet/.test(r.prompt))).toBe(true);
+  });
+});

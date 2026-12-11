@@ -19,7 +19,7 @@ describe('feedback on images made', () => {
     ]);
     expect(t.startsWith(LESSONS_PREFIX)).toBe(true);
     expect(t.match(/Show their real age/g)).toHaveLength(1);
-    expect(t.match(/Real skin texture/g)).toHaveLength(1);
+    expect(t.match(/unretouched skin texture/g)).toHaveLength(1);
     expect(t).toContain(`The person in the photos said: "my beard is 'greyer' than that".`);
     expect(lessonsText([])).toBe('');
     expect(fixText([{ reasons: ['hands'], note: '' }]).startsWith(FIX_PREFIX)).toBe(true);

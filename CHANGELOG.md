@@ -5,6 +5,21 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **Grids of you instead of one photo.** Every photo was sent "One single photograph, not a collage, grid or
+  set of panels…". The image AI on this PC can't follow "not", so it read that as asking for a collage and a
+  grid, and from v1.4.160 (where that line moved to the top) every photo came back as a grid. Prompts now
+  say only what we want ("A single candid photograph of one moment, with this person alone in it"). The same
+  goes for the real-photo line, the feedback corrections, the per-photo looks, the "no person" line and the
+  default gallery prompt: no words for what we don't want.
+- **Save and remake all photos didn't use the new way of reading your prompt.** Without a change to the
+  prompt, remaking kept each photo's old description, so the yoga gallery was sent "each one in a different
+  yoga posture" again, with no pose for each photo. Remaking every photo now always reads the prompt again,
+  and a photo whose description still talks about the whole set gets its own share (and pose) when it's
+  next made.
+- **Poses show the whole body.** Each pose line now asks for the whole body in the frame, head to feet; the
+  yoga photos had all come back head-and-shoulders.
+
 ### Added
 - **Progress and time left for every image being made.** A photo being made says "Making with … · 40%" and
   about how long is left, with a filling bar; the first image after a break on this PC says it's loading the

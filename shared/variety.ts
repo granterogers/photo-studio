@@ -53,6 +53,11 @@ function variantsFor(thing: string, whole: string): { label: string; list: strin
  * What one photo of a set is sent: the description with set-only words taken out and, where the set asks
  * for variety Photo Studio knows how to give, this photo's own pose. `i` counts from 0.
  */
+/** Whether a description is written about the whole set ("each one in a different yoga posture"). */
+export function aboutTheSet(text: string): boolean {
+  return new RegExp(SET_WORDS.source, 'i').test(text) || DIFFERENT.test(text);
+}
+
 export function forPhoto(description: string, i: number): string {
   const paragraphs = description.split(/\n\s*\n/);
   const extra: string[] = [];
@@ -70,7 +75,8 @@ function onePhoto(paragraph: string, description: string, i: number, extra: stri
     const v = variantsFor(thing, description);
     const one = singular(thing);
     text = text.slice(0, m.index) + `${/^[aeiou]/i.test(one) ? 'an' : 'a'} ${one}` + text.slice(m.index! + m[0].length);
-    if (v) extra.push(`${v.label} for this photo: ${v.list[i % v.list.length].replace(': ', ' — ')}.`);
+    // A pose needs the whole body in the picture, or it comes back as a head-and-shoulders portrait.
+    if (v) extra.push(`${v.label} for this photo: ${v.list[i % v.list.length].replace(': ', ' — ')}. Their whole body is in the frame, head to feet.`);
   }
   return text.replace(/^\s*,\s*/, '').replace(/^Me,\s*/, 'Me ').trim();
 }

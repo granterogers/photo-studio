@@ -524,3 +524,14 @@ earlier decision was reversed, the entry says so.
     before) counted apart, since on this PC those also load the AI. A running image shows elapsed / expected,
     capped at 95%; the queue is played forward one slot per image the engine makes at once. Before there's
     history: 4 min cold and 1 min warm on this PC, about 40 s elsewhere.
+100. **Prompts say only what we want.** Z-Image Turbo runs without guidance, so it has no negative prompt and
+     treats every word as something to draw: "not a collage, grid or set of panels" produced grids. Every
+     line Photo Studio adds (one photo, realism, looks, feedback fixes, no-person, the default gallery
+     prompt) is phrased positively, with no word for the thing to leave out. Your own words are sent as you
+     wrote them.
+101. **A set description is split when a photo is made, and remaking all re-plans.** `planRequest` rewrites a
+     shot prompt that still talks about the set (`aboutTheSet`) into that photo's share (`forPhoto`, by its
+     place in the gallery) and saves it, so older galleries and every path (Remake, Make missing, Replace)
+     get it. Save and remake all photos on a gallery made from a prompt always calls `reprompt`, which
+     replaces per-photo edits with what the prompt makes now; that's what "remake every photo from the
+     prompt" means.

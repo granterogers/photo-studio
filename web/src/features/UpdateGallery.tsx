@@ -70,7 +70,9 @@ export function UpdateGallery({
     setBusy(remake ? 'remake' : 'save');
     setError(null);
     try {
-      if (promptChanged) await post(`/api/galleries/${gallery.id}/reprompt`, { text, style });
+      // Remaking every photo of a gallery made from a prompt reads the prompt again, changed or not, so each
+      // photo gets what the current version makes of it.
+      if (promptChanged || (remake && gallery.source_prompt)) await post(`/api/galleries/${gallery.id}/reprompt`, { text, style });
       if (refsChanged)
         await put(`/api/galleries/${gallery.id}/references`, {
           excluded: [...excluded!],

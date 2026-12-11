@@ -3,18 +3,18 @@
 
 export const FEEDBACK_REASONS = [
   { id: 'likeness', label: "Doesn't look like me", fix: 'Match their real face exactly: the same face shape, eyes, nose, mouth and ears.' },
-  { id: 'face-shape', label: 'Face shape', fix: 'Keep their real face shape and jawline; do not slim, widen or reshape the face.' },
+  { id: 'face-shape', label: 'Face shape', fix: 'Keep their real face shape and jawline, exactly as they are.' },
   { id: 'hair', label: 'Hair or hairline', fix: 'Keep their real hair and hairline exactly: the same colour, amount of grey, thickness and line.' },
   { id: 'beard', label: 'Beard', fix: 'Keep their real beard exactly: the same length, shape, colour and amount of grey.' },
-  { id: 'age', label: 'Too young', fix: 'Show their real age. Do not make them look younger: keep their lines, wrinkles and grey hair.' },
-  { id: 'older', label: 'Too old', fix: 'Do not make them look older than they really are.' },
-  { id: 'skin', label: 'Skin too smooth', fix: 'Real skin texture with visible pores, fine lines and natural marks; no smoothing, airbrushing or retouching.' },
-  { id: 'body', label: 'Body or build', fix: 'Keep their real build, weight and height; do not slim, bulk up or reshape the body.' },
-  { id: 'expression', label: 'Expression', fix: 'A natural, relaxed expression; no forced, frozen or exaggerated smile.' },
+  { id: 'age', label: 'Too young', fix: 'Show their real age, with their lines, wrinkles and grey hair.' },
+  { id: 'older', label: 'Too old', fix: 'Show them exactly as old as they really are, with the skin and hair they have now.' },
+  { id: 'skin', label: 'Skin too smooth', fix: 'Real, unretouched skin texture with visible pores, fine lines and natural marks.' },
+  { id: 'body', label: 'Body or build', fix: 'Keep their real build, weight and height, exactly as they are.' },
+  { id: 'expression', label: 'Expression', fix: 'A natural, relaxed, unforced expression.' },
   { id: 'hands', label: 'Hands', fix: 'Natural, relaxed hands with five fingers each, or keep the hands out of the frame.' },
-  { id: 'fake', label: 'Looks fake or AI', fix: 'It must look like an ordinary, unedited camera photo: no plastic sheen, glow or perfect symmetry.' },
-  { id: 'posed', label: 'Too posed', fix: 'A candid, natural moment rather than a stiff, posed look.' },
-  { id: 'lighting', label: 'Lighting', fix: 'Natural, believable light that matches the setting; no harsh or dramatic studio glow.' },
+  { id: 'fake', label: 'Looks fake or AI', fix: 'An ordinary, unedited camera photo with natural skin, matte light and the small asymmetries of a real face.' },
+  { id: 'posed', label: 'Too posed', fix: 'A candid, natural moment, caught in passing.' },
+  { id: 'lighting', label: 'Lighting', fix: 'Natural, believable light that matches the setting, soft and ordinary.' },
   { id: 'clothes', label: 'Clothes', fix: 'Plain, simple everyday clothes that fit naturally.' },
 ] as const;
 export type FeedbackReason = (typeof FEEDBACK_REASONS)[number]['id'];

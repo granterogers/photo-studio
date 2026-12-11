@@ -10,16 +10,16 @@ export const LIGHTS = [
   'dappled light through leaves, with uneven bright patches',
   'warm table lamps mixed with fading daylight indoors, a little dim',
   'blue-hour dusk light, low contrast, the sky still bright behind',
-  'bright, even daylight in a white room, almost no shadows',
+  'bright, even daylight in a white room, with soft, faint shadows',
   'backlit by a low sun, with a hazy glow and some lens flare',
   'rainy-day light: dull, damp and grey',
 ] as const;
 
 export const CAMERAS = [
   'Taken on a phone by a friend a few metres away: wide angle, slightly off-centre, a little noise',
-  'A candid 35 mm documentary photo, taken without them posing',
+  'A candid 35 mm documentary photo, caught while they get on with what they are doing',
   'A portrait on an 85 mm lens, background softly out of focus',
-  'A quick snapshot: slightly tilted, the subject not quite centred, a touch of motion blur in the hands',
+  'A quick snapshot: slightly tilted, the subject a little off-centre, a touch of motion blur in the hands',
   'Shot on film: visible grain, slightly soft, muted colour',
   'Taken from a little above, at arm’s length, like a casual photo',
   'Taken from low down, looking slightly up, with more of the surroundings in frame',
@@ -35,11 +35,11 @@ export const COLOURS = [
 
 export const EXPRESSIONS = [
   'mid-laugh, eyes creased, mouth open',
-  'relaxed and neutral, mouth closed, not smiling',
+  'relaxed and neutral, mouth closed, serious',
   'looking away, thinking about something',
   'talking mid-sentence, caught between words',
   'concentrating on what they are doing',
-  'a small, private smile, not at the camera',
+  'a small, private smile, looking off to one side',
   'eyes closed, breathing out',
   'serious and direct, looking straight at the camera',
 ] as const;
@@ -58,27 +58,28 @@ export const CLOTHES = [
 ] as const;
 
 /**
- * Every new photo of a person: one picture with them in it once. Without it, "me in different yoga poses"
- * can come back as several of them in one image, and a personal model can put their face on everyone.
+ * Every new photo of a person: one picture with them in it once. Said only in terms of what we want: the
+ * image AI on this PC (and others) can't follow "not", so "not a collage or grid" asked for a collage and a
+ * grid. No words for what we don't want go into a prompt (decision 100).
  */
 export const ONE_OF_YOU =
-  'One single photograph, not a collage, grid or set of panels: this person appears in it exactly once. Anyone ' +
-  'else in the photo is a stranger with a clearly different face, hair and build.';
-/** The same, when the prompt mentions nobody else: then nobody else is in it (a personal model otherwise
- * tends to fill the background with more of the person). */
-export const ONE_OF_YOU_ALONE =
-  'One single photograph, not a collage, grid or set of panels: this person appears in it exactly once, and ' +
-  'nobody else is in the photo.';
+  'A single candid photograph of one moment, with this person in it once. The people around them are ' +
+  'strangers with their own faces, hair and builds.';
+/** The same, when the prompt mentions nobody else: then they're alone (a personal model otherwise tends to
+ * fill the background with more of the person). */
+export const ONE_OF_YOU_ALONE = 'A single candid photograph of one moment, with this person alone in it.';
 /** Words that bring other people into a picture. */
 export const OTHER_PEOPLE =
   /\b(people|persons?|friends?|family|partner|wife|husband|girlfriend|boyfriend|kids?|children|child|sons?|daughters?|baby|babies|class|students?|crowd|group|team|colleagues?|co-?workers|couple|others|strangers|audience|clients?|customers?|someone|somebody|everyone|teacher|instructor|coach|man|woman|men|women|guests?|parents?|mum|mom|dad|brother|sister|together)\b/i;
 
 /** What every image is asked for: the real-photo cues AI images usually miss. */
+/** The line for a photo with no person in it. */
+export const NO_PERSON = 'An empty scene: only the place and the things in it.';
+
 export const REALISM =
-  'Make it look like an unplanned photograph someone actually took, not a polished render: light that is ' +
-  'not flattering everywhere, real skin with pores, marks and uneven tone, stray hairs, creased clothes, ' +
-  'slightly imperfect focus and framing, and natural sensor noise. Avoid the glossy, evenly lit, golden ' +
-  'look of AI images.';
+  'An unplanned photograph someone actually took: uneven real-world light, real skin with pores, marks and ' +
+  'uneven tone, stray hairs, creased clothes, slightly imperfect focus and framing, natural sensor noise and ' +
+  'true-to-life, matte colour.';
 
 export interface Look {
   light: string;

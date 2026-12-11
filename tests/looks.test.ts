@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { CLOTHES, EXPRESSIONS, LIGHTS, lookText, pickLook, type Look } from '../shared/looks';
+import { CLOTHES, EXPRESSIONS, LIGHTS, REALISM, lookText, pickLook, type Look } from '../shared/looks';
 import { db } from '../server/db/pool';
 import { api, approvedActivePhotos, reset, setup } from './helpers';
 
@@ -49,7 +49,7 @@ describe('every shot gets its own look', () => {
     for (const s of shots) {
       const plan = await api('POST', `/api/shots/${s.id}/plan`, { engineIds: ['stub'] });
       expect(plan.json.plans[0].finalPrompt).toContain("This shot's look");
-      expect(plan.json.plans[0].finalPrompt).toContain('Avoid the glossy, evenly lit, golden look of AI images.');
+      expect(plan.json.plans[0].finalPrompt).toContain(REALISM);
     }
     const after = (await db().query(`select look, primary_photo_id from studio.shots where gallery_id = $1`, [gallery.id])).rows;
     expect(after.every((s) => s.look)).toBe(true);
