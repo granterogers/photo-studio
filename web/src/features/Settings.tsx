@@ -599,7 +599,7 @@ interface Checkup {
   longPaths: { needed: boolean; on: boolean | null };
   canBringTogether: boolean;
   checks: CheckItem[];
-  last: { at: string; done: { item: OutsideItem; ok: boolean; why?: string }[]; needsLongPaths?: boolean } | null;
+  last: { at: string; done: { item: OutsideItem; ok: boolean; why?: string; warning?: string }[]; needsLongPaths?: boolean } | null;
   checkedAt: string;
 }
 
@@ -706,7 +706,8 @@ function OneFolder() {
       {c.last && (
         <p className="small muted">
           Last brought together {ago(c.last.at)}: {c.last.done.filter((d) => d.ok).length} done
-          {left.length > 0 && <>; left where {left.length === 1 ? 'it is' : 'they are'}: {left.map((d) => `${d.item.label} (${d.why})`).join('; ')}</>}.
+          {left.length > 0 && <>; left where {left.length === 1 ? 'it is' : 'they are'}: {left.map((d) => `${d.item.label} (${d.why})`).join('; ')}</>}
+          {c.last.done.filter((d) => d.warning).map((d) => <span key={d.item.id}>; {d.item.label}: {d.warning}</span>)}.
         </p>
       )}
       {confirm && (

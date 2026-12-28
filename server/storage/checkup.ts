@@ -320,8 +320,8 @@ export async function requestBringTogether() {
   return { restarting: true };
 }
 
-export function longPaths() {
+export async function longPaths() {
   if (process.platform !== 'win32') throw conflict('NOT_HERE', 'Long paths are a Windows setting.');
-  return { on: turnOnLongPaths() };
+  return { on: await turnOnLongPaths() };
 }
 

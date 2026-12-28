@@ -12,7 +12,7 @@
 // the rest (caches, links and leftovers that are only ever re-made). It runs when nothing is using the
 // files: the desktop app does it at start, before the database, server and worker are running.
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, statfsSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { basename, dirname, join, parse, resolve, sep } from 'node:path';
 
 /**
@@ -110,13 +110,15 @@ export function longPathsOn(e: Pick<HomeEnv, 'platform' | 'reg'> = {}): boolean 
  * Turns on Windows' long-path support (one setting; Windows asks for an administrator's go-ahead).
  * Returns whether it's on afterwards.
  */
-export function turnOnLongPaths(e: Pick<HomeEnv, 'platform' | 'reg'> = {}): boolean {
+export async function turnOnLongPaths(e: Pick<HomeEnv, 'platform' | 'reg'> = {}): Promise<boolean> {
   if (!win(e)) return true;
   const args = ['add', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem', '/v', 'LongPathsEnabled', '/t', 'REG_DWORD', '/d', '1', '/f'].map((a) => `'${a}'`).join(',');
-  spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Start-Process -FilePath reg.exe -ArgumentList ${args} -Verb RunAs -Wait -WindowStyle Hidden`], {
-    windowsHide: true,
-    timeout: 5 * 60_000,
-  });
+  // Waits (without holding anything else up) while Windows asks; saying no ends it too.
+  await new Promise<void>((done) =>
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Start-Process -FilePath reg.exe -ArgumentList ${args} -Verb RunAs -Wait -WindowStyle Hidden`], { windowsHide: true, timeout: 5 * 60_000 }, () =>
+      done(),
+    ),
+  );
   return longPathsOn(e) === true;
 }
 

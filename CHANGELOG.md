@@ -5,6 +5,27 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **One folder for everything** (Settings → Storage & backup). Everything Photo Studio keeps now stays in
+  the "Photo Studio Data" folder next to Photo Studio.exe, the free AI included. The card lists anything
+  older versions left elsewhere on the PC (the free AI's folder in `%LOCALAPPDATA%\PSAI-…`, uv's download
+  cache, a `python3.12.exe` link in `.local\bin` and a registry entry for the AI's Python, old temporary
+  folders, files of versions before the single exe), with sizes. **Bring everything into this folder**
+  restarts Photo Studio and moves it all in before anything starts (a rename on the same drive, so it's
+  quick); caches, links and temporary files are removed, nothing of yours is deleted. The AI's Python is
+  pointed at its new place and its launchers are made again.
+- **Check everything**: every photo and image the library lists is on disk, every model file of the free AI
+  is there and whole (each `.safetensors` file read against its own header), its Python starts and loads
+  its libraries, and each virtual model's file is whole. Anything missing says what to do about it.
+- **Turn on long paths**: when Photo Studio's folder is deep (such as Downloads\Photo Studio), the free AI's
+  longest paths can pass Windows' 259-character limit. One click turns on Windows' long paths (Windows asks
+  for permission once). Without them, the AI moves only if all its files fit, checked before anything moves.
+
+### Changed
+- The free AI's tools keep their caches and temporary files in its own folder (uv, pip, PyTorch, Triton,
+  CUDA, temporary files), and uv no longer puts a Python link in your user folder or the registry. Photo
+  Studio's own temporary files and crash reports stay in its folder too, and are cleared at each start.
+
 ### Fixed
 - **Photos of a man came out with a woman's body and clothes.** Nothing told the image AI whether you're a
   man or a woman: your virtual model was learned mostly from face photos, and the planned descriptions
