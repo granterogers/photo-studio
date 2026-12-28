@@ -655,7 +655,7 @@ function OneFolder() {
                 <tr key={i.id}>
                   <td>{i.label}</td>
                   <td><code className="path">{i.path}</code></td>
-                  <td style={{ textAlign: 'right' }}>{i.bytes === null ? '—' : bytes(i.bytes)}</td>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{i.bytes === null ? '—' : bytes(i.bytes)}</td>
                   <td className="small">{what(i)}</td>
                 </tr>
               ))}

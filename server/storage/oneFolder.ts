@@ -295,6 +295,8 @@ export interface Outcome {
   ok: boolean;
   /** Why it was left where it is. */
   why?: string;
+  /** Done, but something about it needs a look. */
+  warning?: string;
 }
 
 export interface BringResult {
@@ -447,11 +449,57 @@ export function repoint(from: string, to: string): number {
   return changed;
 }
 
+export interface Run {
+  (cmd: string, args: string[], env: NodeJS.ProcessEnv): { ok: boolean; out: string };
+}
+
+const defaultRun: Run = (cmd, args, env) => {
+  const r = spawnSync(cmd, args, { env, encoding: 'utf8', windowsHide: true, timeout: 120_000 });
+  return { ok: r.status === 0, out: `${r.stdout ?? ''}${r.stderr ?? ''}${r.error ? r.error.message : ''}`.trim() };
+};
+
+/**
+ * uv's python.exe in the AI's Python environment is a small launcher with the full path of the Python it
+ * starts written inside it, so after a move it points at the old place. uv (kept in the AI's folder) makes
+ * new launchers in the same environment, keeping everything installed in it, without the internet.
+ * Returns what's wrong, or null.
+ */
+export function relaunchers(ai: string, run: Run, log: (t: string) => void): string | null {
+  const uv = join(ai, 'ai-toolkit', '.uv', 'uv.exe');
+  for (const name of ['.venv', 'venv']) {
+    const venv = join(ai, 'ai-toolkit', name);
+    const cfg = join(venv, 'pyvenv.cfg');
+    if (!existsSync(cfg)) continue;
+    const python = join(venv, 'Scripts', 'python.exe');
+    const home = readFileSync(cfg, 'utf8').match(/^home\s*=\s*(.+?)\s*$/m)?.[1];
+    // Fine as it is (made by Python's own venv, which reads pyvenv.cfg).
+    if (run(python, ['-I', '-c', 'import sys'], process.env).ok) continue;
+    if (!home || !existsSync(uv)) return "its Python's launcher still names the old place; set the free AI up again if it doesn't start";
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      UV_PYTHON_INSTALL_DIR: join(ai, 'ai-toolkit', '.uv', 'python'),
+      UV_PYTHON_INSTALL_BIN: '0',
+      UV_PYTHON_INSTALL_REGISTRY: '0',
+      UV_PYTHON_DOWNLOADS: 'never',
+      UV_CACHE_DIR: join(ai, 'cache', 'uv'),
+      UV_NO_CONFIG: '1',
+    };
+    const r = run(uv, ['venv', venv, '--allow-existing', '--offline', '--python', join(home, 'python.exe')], env);
+    log(`made new launchers in ${venv}: ${r.ok ? 'ok' : 'failed'} ${r.out.split(/\r?\n/).slice(-3).join(' ')}`);
+    const check = run(python, ['-I', '-c', 'import sys; print(sys.prefix)'], process.env);
+    if (!check.ok) return `its Python doesn't start yet (${check.out.split(/\r?\n/).pop()}); set the free AI up again`;
+  }
+  return null;
+}
+
 /**
  * Brings everything into the data folder. Nothing may be using the files (the desktop app calls this at
  * start, before the database, server and worker run). Never throws: what can't be done is reported.
  */
-export function bringTogether(e: HomeEnv, o: { onStep?: (t: string) => void; log?: (t: string) => void; longPaths?: boolean | null } = {}): BringResult {
+export function bringTogether(
+  e: HomeEnv,
+  o: { onStep?: (t: string) => void; log?: (t: string) => void; longPaths?: boolean | null; /** Tests: instead of starting programs. */ run?: Run } = {},
+): BringResult {
   const step = o.onStep ?? (() => {});
   const log = o.log ?? (() => {});
   const result: BringResult = { at: new Date().toISOString(), done: [] };
@@ -494,7 +542,9 @@ export function bringTogether(e: HomeEnv, o: { onStep?: (t: string) => void; log
         const fixed = repoint(item.path, ai);
         log(`pointed ${fixed} file(s) and link(s) at ${ai}`);
         aiMoved = true;
-        note(true);
+        const warning = win(e) ? relaunchers(ai, o.run ?? defaultRun, log) : null;
+        result.done.push({ item, ok: true, ...(warning ? { warning } : {}) });
+        log(`done: move ${item.path} -> ${ai}${warning ? ` (${warning})` : ''}`);
       } else if (item.kind === 'old-app') {
         step('Moving files from an older version of Photo Studio');
         const to = item.to!;

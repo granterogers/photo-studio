@@ -137,6 +137,8 @@ jobs:
           & $uv pip install --quiet --python (Join-Path $old 'ai-toolkit\.venv\Scripts\python.exe') "huggingface_hub==$hub"
           if ($LASTEXITCODE) { throw 'uv pip install failed' }
           Remove-Item Env:UV_PYTHON_INSTALL_DIR
+          # Photo Studio's setup keeps uv in the AI's folder; it makes the Python's launchers again after the move.
+          Copy-Item $uv (Join-Path $old 'ai-toolkit\.uv\uv.exe')
           '{"commit":"test"}' | Set-Content (Join-Path $root 'installed.json')
           $found = node $place find $data | ConvertFrom-Json
           $found | Format-Table kind, path | Out-String | Write-Host
@@ -147,8 +149,8 @@ jobs:
           # 3. Bring everything together, with long paths on (Settings offers to turn them on for a deep folder).
           Set-ItemProperty $fs LongPathsEnabled 1
           $result = node $place bring $data | ConvertFrom-Json
-          $result.done | ForEach-Object { Write-Host "$($_.ok) $($_.item.kind) $($_.item.path) $($_.why)" }
-          if ($result.done | Where-Object { -not $_.ok }) { throw 'Something was left where it was' }
+          $result.done | ForEach-Object { Write-Host "$($_.ok) $($_.item.kind) $($_.item.path) $($_.why) $($_.warning)" }
+          if ($result.done | Where-Object { -not $_.ok -or $_.warning }) { throw 'Something was left where it was, or needs a look' }
           if ((Get-Item $root).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "The free AI's folder is still a junction" }
           if (Test-Path $old) { throw "$old is still there" }
           if ((Get-Content (Join-Path $root 'models-marker.txt')) -ne 'kept') { throw 'The files did not come along' }

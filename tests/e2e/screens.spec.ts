@@ -171,6 +171,38 @@ test('populated workspace', async ({ page }) => {
     await expect(p.getByRole('button', { name: 'Update and restart' })).toBeVisible();
   }, [390, 1440]);
   await page.unroute('**/api/updates');
+  // A PC as v1.4.177 left it (only the Windows app finds these): the free AI and uv's leftovers elsewhere.
+  const L = 'C:\\Users\\someone\\AppData\\Local';
+  await page.route('**/api/one-folder*', (r) =>
+    r.fulfill({
+      json: {
+        home: 'C:\\Users\\someone\\Downloads\\Photo Studio\\Photo Studio Data',
+        freeBytes: 412_000_000_000,
+        outside: [
+          { id: 'ai', kind: 'ai', label: 'The free AI on this PC (its models, Python and what it learned of you)', path: `${L}\\PSAI-3bf0ef`, bytes: 41_800_000_000, action: 'move' },
+          { id: 'uv-cache', kind: 'cache', label: "Downloads kept while setting up the free AI's Python (only a cache)", path: `${L}\\uv\\cache`, bytes: 6_100_000_000, action: 'remove' },
+          { id: 'bin', kind: 'python-link', label: "A link to the free AI's Python", path: 'C:\\Users\\someone\\.local\\bin\\python3.12.exe', bytes: null, action: 'remove' },
+          { id: 'reg', kind: 'registry', label: "The free AI's Python, listed in the Windows registry", path: 'HKEY_CURRENT_USER\\Software\\Python\\Astral\\CPython3.12.11', bytes: null, action: 'remove' },
+        ],
+        longPaths: { needed: true, on: false },
+        canBringTogether: true,
+        checks: [
+          { id: 'library', label: 'Photos and images', status: 'ok', detail: 'All 214 files the library lists are here.' },
+          { id: 'ai-place', label: 'Free AI on this PC', status: 'warn', detail: `Kept outside Photo Studio's folder, at ${L}\\PSAI-3bf0ef.`, fix: 'Bring everything into this folder (above).' },
+          { id: 'ai-models', label: "The free AI's models", status: 'ok', detail: 'Every model file is there.' },
+          { id: 'ai-learning', label: 'The download learning needs', status: 'ok', detail: 'Downloaded.' },
+          { id: 'ai-python', label: "The free AI's Python", status: 'ok', detail: 'It is there (Check everything starts it).' },
+          { id: 'ai-learned', label: 'Virtual models', status: 'ok', detail: '1 virtual model, there.' },
+        ],
+        last: null,
+        checkedAt: new Date().toISOString(),
+      },
+    }),
+  );
+  await shoot(page, '20e-settings-one-folder', '/settings/storage', async (p) => {
+    await expect(p.getByRole('button', { name: 'Bring everything into this folder' })).toBeVisible();
+  }, [390, 1440]);
+  await page.unroute('**/api/one-folder*');
 });
 
 test('people and the free image AI on this PC', async ({ page }) => {

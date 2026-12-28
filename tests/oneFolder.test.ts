@@ -27,6 +27,7 @@ function oldPc(o: { deep?: number; pad?: number } = {}) {
   mkdirSync(py, { recursive: true });
   mkdirSync(site, { recursive: true });
   writeFileSync(join(py, 'python.exe'), 'python');
+  writeFileSync(join(real, 'ai-toolkit', '.uv', 'uv.exe'), 'uv');
   writeFileSync(join(venv, 'pyvenv.cfg'), `home = ${py}\ninclude-system-site-packages = false\n`);
   writeFileSync(join(site, 'sitecustomize.py'), `_DLL_DIRS = ['${join(real, 'ai-toolkit', '.ffmpeg', 'bin')}']\n`);
   writeFileSync(join(real, 'installed.json'), '{"commit":"x"}');
@@ -95,8 +96,19 @@ describe('one folder for everything', () => {
   it('brings it all into Photo Studio Data, and the AI keeps working from there', () => {
     const p = oldPc();
     const steps: string[] = [];
-    const r = bringTogether(p.env, { onStep: (t) => steps.push(t), longPaths: true });
-    expect(r.done.filter((d) => !d.ok)).toEqual([]);
+    // uv's python.exe names the old place until uv makes it again.
+    const ran: string[][] = [];
+    let remade = false;
+    const run = (cmd: string, args: string[]) => {
+      ran.push([cmd, ...args]);
+      if (cmd.endsWith('uv.exe')) remade = true;
+      return { ok: !cmd.endsWith('python.exe') || remade, out: '' };
+    };
+    const r = bringTogether(p.env, { onStep: (t) => steps.push(t), longPaths: true, run });
+    expect(r.done.filter((d) => !d.ok || d.warning)).toEqual([]);
+    const venv = join(p.ai, 'ai-toolkit', '.venv');
+    expect(ran).toContainEqual([join(p.ai, 'ai-toolkit', '.uv', 'uv.exe'), 'venv', venv, '--allow-existing', '--offline', '--python', join(p.py.replace(p.real, p.ai), 'python.exe')]);
+    expect(ran[ran.length - 1][0]).toBe(join(venv, 'Scripts', 'python.exe'));
     // The AI's folder is now really in Photo Studio's folder, with everything in it.
     expect(lstatSync(p.ai).isSymbolicLink()).toBe(false);
     expect(readFileSync(join(p.ai, 'models', 'me.safetensors'), 'utf8')).toBe('learned');
