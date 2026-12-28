@@ -13,7 +13,7 @@ test('paste a prompt, get a gallery of photos, and browse them', async ({ page }
 
   await page.goto('/library');
   await page.getByRole('button', { name: 'New gallery' }).first().click();
-  const d = page.getByRole('dialog', { name: 'New gallery' });
+  const d = page.getByRole('region', { name: 'New gallery' });
   await d.getByLabel('What photos do you want?').fill(PROMPT);
   const list = d.getByRole('region', { name: 'Photos in this gallery' });
   await expect(list.getByRole('listitem')).toHaveCount(8);

@@ -64,7 +64,7 @@
 | **Choose photos for me** | Each shot gets reference photos matched to its framing (head and shoulders, waist up, full body) and covering different angles, within the engine's limit. |
 | **Compare engines** | Send one shot to two to five engines at once, with the total estimate shown first. |
 | **Replace or delete** | Every image is kept automatically. Open one to zoom in to 100%; **Replace** makes a new version that takes its place, **Delete** puts it in the trash for 30 days (with Undo). |
-| **Say what's wrong** | **What's wrong?** on any photo: pick reasons ("Too young", "Skin too smooth", "Doesn't look like me"…) or write a note. The replacement fixes it, and every later photo of you is told to avoid it. Lessons are listed, and can be switched off, in **Settings → Feedback lessons**. |
+| **Say what's wrong** | **What's wrong?** on any photo: pick reasons ("Too young", "Skin too smooth", "Doesn't look like me"…) or write a note. The replacement fixes it, and every later photo of you is told to avoid it. |
 | **Download** | Every image is kept byte-identical to what the engine made. Download one from the photo viewer, or a whole gallery as a ZIP from its menu. |
 | **One main screen** | Your reference photos on the left, your galleries on the right (latest images, what's made and what's waiting for review). Click a gallery to open it; New gallery and Settings are top right. |
 | **Spending** | Estimates before every request, real costs after, a monthly cap, and a per-engine scorecard of images made and average cost. |
@@ -76,12 +76,12 @@
 
 | | |
 | --- | --- |
-| ![Main screen](docs/screenshots/02-home-1440.png) Reference photos and galleries | ![Error reports](docs/screenshots/20-settings-reports-1440.png) Settings → Error reports |
+| ![Main screen](docs/screenshots/02-home-1440.png) Reference photos and galleries | ![Gallery menu](docs/screenshots/02c-gallery-menu-1440.png) Right-click a gallery |
 | ![Gallery](docs/screenshots/07-gallery-1440.png) Gallery | ![Shot editor](docs/screenshots/08-shot-editor-1440.png) Shot editor |
 | ![Reference photos](docs/screenshots/05-library-1440.png) Reference photos | ![All images](docs/screenshots/15-finished-panel-1440.png) All images |
 | ![New gallery](docs/screenshots/04-new-gallery-1440.png) New gallery | ![Compare engines](docs/screenshots/09-compare-dialog-1440.png) Compare engines |
-| ![Engines](docs/screenshots/20-settings-engines-1440.png) Settings (a pop-up over your page) → Engines | ![Spending](docs/screenshots/19-settings-spending-1440.png) Settings → Spending |
-| ![Updates](docs/screenshots/20d-settings-update-ready-1440.png) Settings → Updates: a new version is ready | ![Settings over a gallery](docs/screenshots/20b-settings-over-gallery-1440.png) Settings over a gallery |
+| ![Engines](docs/screenshots/20-settings-engines-1440.png) Settings → Engines | ![Spending](docs/screenshots/19-settings-spending-1440.png) Settings → Spending |
+| ![Getting started](docs/screenshots/03-library-empty-1440.png) How it works, for a new user | ![Settings](docs/screenshots/20b-settings-in-window-1440.png) Settings, in the window |
 | ![Building](docs/screenshots/24-people-learning-1440.png) Settings → Virtual model: building | ![Virtual model](docs/screenshots/21-settings-local-1440.png) Settings → Virtual model |
 
 A guided [tour of every screen](docs/TOUR.md), and every state at 390, 1440 and 2560 pixels wide in [docs/screenshots](docs/screenshots/).
@@ -116,10 +116,8 @@ You need Windows 10 or 11 (64-bit). Nothing is registered with Windows.
      [Your virtual model](#your-virtual-model).
    - **Online engines**: add API keys in **Settings → API keys**. You pay the provider per image.
 
-6. **Optional: send error reports.** In **Settings → Error reports**, paste a GitHub fine-grained token
-   (this repository only, *Contents: Read and write*). From then on every error is uploaded to the
-   `error-reports` branch and analysed, so you don't need to copy and paste them. Keys and your user name
-   are taken out first; no photos are ever sent.
+6. **Error reports** are written for every error, with keys and your user name taken out (no photos). With a
+   GitHub token saved (as on the owner's PC), they're uploaded to the `error-reports` branch and analysed.
 
 Prefer a browser? The same studio is at `http://localhost:8080` while Photo Studio is running (tray icon →
 **Open in your browser**). The window and the browser show exactly the same thing, and you can use both.
@@ -236,7 +234,7 @@ What makes the difference between "a photo of you" and AI slop, and how Photo St
 - **Better references beat longer prompts.** Use sharp, recent, well-lit photos without filters, in
   several angles, expressions and kinds of light. For a specific shot you can choose the main photo yourself (one with the same angle as the shot).
   Photo Studio flags low-resolution photos and blocks generated images from ever being used as references.
-- **Say what must not change.** The *likeness instruction* (Settings → Likeness instruction, versioned)
+- **Say what must not change.** The *likeness instruction*, in every prompt,
   tells every engine to keep your facial proportions, hairline, beard, visible age, pores, fine lines and
   natural asymmetry, with no beauty retouching or smoothing.
 - **Describe a real photograph, not an illustration.** The default gallery prompt asks for documentary

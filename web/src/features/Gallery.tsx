@@ -10,6 +10,7 @@ import { PLANNER_LABELS } from '../../../shared/planner';
 import { ShotEditor } from './ShotEditor';
 import { GalleryViewer, viewerPhotos } from './GalleryViewer';
 import { UpdateGallery } from './UpdateGallery';
+import { RemoveGalleryConfirm } from './GalleryActions';
 
 export const ratioOf = (aspect: string) => (aspect === 'portrait' ? 2 / 3 : aspect === 'landscape' ? 3 / 2 : 1);
 
@@ -23,7 +24,6 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
   const toast = useToast();
   const [missing, setMissing] = useState<any | null>(null);
   const [removing, setRemoving] = useState(false);
-  const [deleteFinished, setDeleteFinished] = useState(true);
   const [renaming, setRenaming] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [remake, setRemake] = useState<any | null>(null);
@@ -130,7 +130,7 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
                 { label: 'Add a photo to this gallery', onClick: addShot },
                 { label: 'Download all its images', onClick: () => downloadTicket({ kind: 'gallery', galleryId: gallery.id }).catch((e) => toast({ message: errMsg(e), kind: 'error' })), disabled: !n('approved') },
                 { label: 'Rename gallery', onClick: () => setRenaming(true) },
-                { label: 'Remove gallery', onClick: () => setRemoving(true), danger: true },
+                { label: 'Delete gallery', onClick: () => setRemoving(true), danger: true },
               ]}
             />
           </div>
@@ -250,32 +250,18 @@ export function GalleryPage({ onNewGallery }: { onNewGallery: () => void }) {
             </table>
           )}
           {remake.busy > 0 && <p className="small muted">{remake.busy} already being made {remake.busy === 1 ? 'is' : 'are'} left as {remake.busy === 1 ? 'it is' : 'they are'}.</p>}
-          <p className="small muted">Each current image stays until its new one is ready, then goes to the trash (Settings → Trash, for 30 days). Estimates are worst-case.</p>
+          <p className="small muted">Each current image stays until its new one is ready, then goes to the trash (kept for 30 days). Estimates are worst-case.</p>
         </Confirm>
       )}
 
       {removing && (
-        <Confirm
-          title={`Remove “${gallery.name}”?`}
-          confirmLabel="Remove gallery"
-          danger
+        <RemoveGalleryConfirm
+          id={gallery.id}
+          name={gallery.name}
+          imageCount={gallery.finished_count ?? shots.filter((s) => s.status === 'approved').length}
           onClose={() => setRemoving(false)}
-          onConfirm={async () => {
-            await del(`/api/galleries/${gallery.id}${deleteFinished ? '?deleteFinished=1' : ''}`);
-            await inv(['galleries'], ['bootstrap']);
-            nav('/');
-            toast({ message: 'Gallery moved to trash. Restore it from Settings → Trash within 30 days.' });
-          }}
-        >
-          <p className="muted">
-            The gallery, its shots and all their versions move to the trash for 30 days. Queued requests are cancelled; anything already being made still finishes.
-          </p>
-          <label className="toggle">
-            <input type="checkbox" checked={deleteFinished} onChange={(e) => setDeleteFinished(e.target.checked)} />
-            <span className="track" />
-            <span>Its images ({gallery.finished_count ?? shots.filter((s) => s.status === 'approved').length}) go to the trash too</span>
-          </label>
-        </Confirm>
+          onRemoved={() => nav('/')}
+        />
       )}
     </div>
   );

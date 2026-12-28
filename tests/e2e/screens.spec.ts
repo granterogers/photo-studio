@@ -121,9 +121,6 @@ test('populated workspace', async ({ page }) => {
   await api('POST', `/api/candidates/${compare.id}/feedback`, { reasons: ['hands', 'posed'] });
   const lessons = (await api('GET', '/api/people/00000000-0000-4000-8000-000000000001/lessons')).lessons;
   await api('PATCH', `/api/feedback/${lessons[0].id}`, { active: false });
-  await shoot(page, '11e-people-lessons', '/settings/lessons', async (p) => {
-    await p.getByRole('heading', { name: 'Lessons from your feedback' }).scrollIntoViewIfNeeded();
-  }, [390, 1440]);
   await shoot(page, '13-loupe-comparison', `/review/${compare.id}`);
   await shoot(page, '14-finished', '/finished');
   await shoot(page, '15-finished-panel', `/finished/${fin[1].id}`);
@@ -145,32 +142,24 @@ test('populated workspace', async ({ page }) => {
   await shoot(page, '19-settings-spending', '/settings/spending');
   await api('PATCH', '/api/settings', { monthly_cap_usd: null });
 
-  for (const tab of ['engines', 'keys', 'reports', 'likeness', 'storage', 'trash']) {
+  for (const tab of ['engines', 'keys', 'storage']) {
     await shoot(page, `20-settings-${tab}`, `/settings/${tab}`, undefined, tab === 'engines' || tab === 'keys' ? undefined : [390, 1440]);
   }
-  // Settings opens over the page you were on.
-  await shoot(page, '20b-settings-over-gallery', g, async (p) => {
+  // Settings is a page in the window, reached from the top bar.
+  await shoot(page, '20b-settings-in-window', g, async (p) => {
     await p.getByRole('link', { name: 'Settings' }).click();
-    await expect(p.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+    await expect(p.getByRole('region', { name: 'Settings' })).toBeVisible();
   }, [1440, 2560]);
-  await api('POST', '/api/updates/check');
-  await shoot(page, '20c-settings-updates', '/settings/updates', async (p) => {
-    await expect(p.getByText("What's new in v9.9.9")).toBeVisible();
-  }, [390, 1440]);
-  // How it looks in the Windows app once a new version has downloaded (that state is only reachable there).
-  await page.route('**/api/updates', (r) =>
-    r.fulfill({
-      json: {
-        current: '1.4.0', latest: 'v1.4.31', available: true, status: 'ready', downloadedBytes: 224_095_981, totalBytes: 224_095_981,
-        notes: 'Settings opens as a pop-up; check for updates in Settings → Updates (#8)', url: null, publishedAt: null,
-        checkedAt: new Date().toISOString(), error: null, canInstall: true,
-      },
-    }),
-  );
-  await shoot(page, '20d-settings-update-ready', '/settings/updates', async (p) => {
-    await expect(p.getByRole('button', { name: 'Update and restart' })).toBeVisible();
-  }, [390, 1440]);
-  await page.unroute('**/api/updates');
+  // Check for updates, from the top bar.
+  await shoot(page, '20c-check-updates', '/', async (p) => {
+    await p.getByRole('button', { name: 'Check for updates' }).click();
+    await expect(p.getByText(/v9\.9\.9 is available/)).toBeVisible();
+  }, [1440]);
+  // Right-click a gallery: open, rename, delete.
+  await shoot(page, '02c-gallery-menu', '/', async (p) => {
+    await p.getByRole('link', { name: 'Website — Spring' }).click({ button: 'right' });
+    await expect(p.getByRole('menu', { name: /Website — Spring/ })).toBeVisible();
+  }, [1440]);
   // A PC as v1.4.177 left it (only the Windows app finds these): the free AI and uv's leftovers elsewhere.
   const L = 'C:\\Users\\someone\\AppData\\Local';
   await page.route('**/api/one-folder*', (r) =>
@@ -278,7 +267,7 @@ test('a gallery from one prompt', async ({ page }) => {
   const text = readFileSync('tests/fixtures/coaching-prompt.txt', 'utf8');
   await shoot(page, '04-new-gallery', '/', async (p, w) => {
     await p.getByRole('button', { name: 'New gallery' }).first().click();
-    const d = p.getByRole('dialog', { name: 'New gallery' });
+    const d = p.getByRole('region', { name: 'New gallery' });
     await d.getByLabel('What photos do you want?').fill(text);
     await d.getByLabel('Made with').selectOption('stub');
     await d.getByRole('button', { name: /^Cool coastal daylight/ }).click();
@@ -293,7 +282,7 @@ test('a gallery from one prompt', async ({ page }) => {
   await api('POST', '/api/galleries/from-prompt', { text: 'Me at my desk on a video call, laptop open, warm lamp light.', engineId: 'stub', name: 'Work calls' });
   await shoot(page, '04b-past-prompts', '/', async (p) => {
     await p.getByRole('button', { name: 'New gallery' }).first().click();
-    await p.getByRole('dialog', { name: 'New gallery' }).getByRole('button', { name: /Past prompts/ }).click();
+    await p.getByRole('region', { name: 'New gallery' }).getByRole('button', { name: /Past prompts/ }).click();
   }, [1440]);
   await shoot(page, '29-prompt-gallery', `/galleries/${gallery.id}`);
   await shoot(page, '29b-update-gallery', `/galleries/${gallery.id}`, async (p) => {

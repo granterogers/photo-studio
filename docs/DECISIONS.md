@@ -594,3 +594,19 @@ earlier decision was reversed, the entry says so.
      workflow builds a PC as v1.4.177 left it with real uv and checks all of it. **Check everything**
      (`server/storage/checkup.ts`) reads each `.safetensors` header and compares the size it promises, checks
      each index's parts, starts the AI's Python offline and checks every file the library lists.
+
+107. **One window: New gallery and Settings are pages, the top bar does the rest.** The owner asked for
+     fewer pop-ups, a Home button and a clearer first run. New gallery (`/new`) and Settings
+     (`/settings/:tab`) are routes rendered in `main`, so Home and the browser's Back work and nothing is
+     covered; dialogs stay for confirmations and the photo viewers. The top bar holds what used to be
+     settings sections (Check for updates, theme) and drops what wasn't used (spend, the notifications
+     bell). Settings keeps only what someone sets: Engines, Virtual model, API keys, Spending, Storage &
+     backup. The removed sections' features carry on (feedback lessons still go into prompts, error reports
+     still upload with a saved token, the default likeness instruction is used); old addresses redirect
+     (`/settings/trash` to Storage, the rest to Engines). The trash is one **Empty trash** button
+     (`DELETE /api/trash`, galleries first so their versions go with them); deletes offer Undo instead of a
+     trash list. Getting started moved from a card above the reference photos to the empty galleries side
+     and disappears once a gallery exists, whichever steps were skipped. Galleries get a context menu
+     (right-click or ⋯) built in React, since Electron's own menu is for text. How many photos is a text box
+     holding what you type, tidied up on blur, because a number box tied straight to the count snapped back
+     as soon as it was cleared.

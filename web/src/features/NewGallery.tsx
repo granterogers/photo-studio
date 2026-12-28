@@ -3,22 +3,23 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { STYLE_SUGGESTIONS } from '../../../shared/constants';
 import { MAX_PHOTOS, planFromPrompt } from '../../../shared/promptPlan';
-import { Button, Dialog, ErrorText, Field, Icon, OnlyMe, errMsg } from '../components/ui';
+import { Button, ErrorText, Field, Icon, OnlyMe, errMsg } from '../components/ui';
 import { onlyMeByDefault } from '../../../shared/looks';
 import { ago, del, get, post, put } from '../lib/api';
 import { useBootstrap, useEngines, useInvalidate, useLocalAi, usePeople } from '../lib/queries';
 
 /**
- * New gallery: describe the photos you want and Photo Studio makes them. (Shots can still be added or
- * changed one by one inside the gallery.)
+ * New gallery, a page in the window: describe the photos you want and Photo Studio makes them. (Shots
+ * can still be added or changed one by one inside the gallery.)
  */
-export function NewGalleryDialog({ onClose }: { onClose: () => void }) {
-  return <PromptGalleryDialog onClose={onClose} />;
+export function NewGalleryPage() {
+  const nav = useNavigate();
+  return <PromptGallery onClose={() => nav('/')} />;
 }
 
 const ASPECT_LABEL = { portrait: 'Tall', landscape: 'Wide', square: 'Square' } as const;
 
-function PromptGalleryDialog({ onClose }: { onClose: () => void }) {
+function PromptGallery({ onClose }: { onClose: () => void }) {
   const nav = useNavigate();
   const inv = useInvalidate();
   const boot = useBootstrap();
@@ -34,6 +35,8 @@ function PromptGalleryDialog({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // What's typed in How many photos, so it can be cleared and retyped; it's tidied up when you leave the box.
+  const [countText, setCountText] = useState<string | null>(null);
 
   // Only engines that can make images right now: the virtual model once it's built, and the ones set up.
   const learned = !!people.data?.find((p) => p.is_self)?.models.some((m) => m.in_use);
@@ -93,31 +96,34 @@ function PromptGalleryDialog({ onClose }: { onClose: () => void }) {
       const r = await post('/api/galleries/from-prompt', { text: d!.text, name: d!.name, count: d!.count ?? undefined, engineId, style: d!.style, onlyMe });
       await put('/api/drafts/new-gallery-prompt', { data: null }).catch(() => {});
       await inv(['galleries'], ['bootstrap'], ['overview'], ['prompt-history']);
-      onClose();
-      nav(`/galleries/${r.gallery.id}?make=1`);
+      nav(`/galleries/${r.gallery.id}?make=1`, { replace: true });
     } catch (e) {
       setError(errMsg(e));
       setBusy(false);
     }
   };
 
+  const actions = (
+    <div className="new-gallery-actions">
+      <span className="small muted num">{n ? `${n} photo${n === 1 ? '' : 's'} · ${free ? 'free' : 'cost shown before anything is sent'}` : 'Describe the photos to make'}</span>
+      <div className="btn-row">
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="primary" icon="image" busy={busy} disabled={!n || !engine} onClick={create}>
+          Make images
+        </Button>
+      </div>
+    </div>
+  );
+
   return (
-    <Dialog
-      title="New gallery"
-      size="large"
-      onClose={onClose}
-      footer={
-        <>
-          <span className="small muted num">{n ? `${n} photo${n === 1 ? '' : 's'} · ${free ? 'free' : 'cost shown before anything is sent'}` : ' '}</span>
-          <div className="btn-row">
-            <Button onClick={onClose}>Cancel</Button>
-            <Button variant="primary" busy={busy} disabled={!n || !engine} onClick={create}>
-              Make images
-            </Button>
-          </div>
-        </>
-      }
-    >
+    <section className="page new-gallery-page" aria-labelledby="new-gallery-title">
+      <div className="page-head">
+        <div>
+          <h1 id="new-gallery-title" className="page-title">New gallery</h1>
+          <p className="page-sub">Describe the photos you want, in your own words. Photo Studio makes them.</p>
+        </div>
+        {d && actions}
+      </div>
       {!d ? (
         <p className="muted">Loading…</p>
       ) : (
@@ -142,11 +148,12 @@ function PromptGalleryDialog({ onClose }: { onClose: () => void }) {
                 change({ text: p.text, style: p.style && STYLE_SUGGESTIONS.some((x) => x.id === p.style) ? p.style : null });
               }}
             />
-            <Field label="What photos do you want?" htmlFor="g-text" hint="Describe them in your own words. A numbered list makes one photo per item; a name, shape (tall, wide, square) and “no people” are read from each item.">
+            <Field label="What photos do you want?" htmlFor="g-text" hint="A numbered list makes one photo per item. Each item can say tall, wide or square, and “no people”.">
               <textarea
                 id="g-text"
                
                 className="textarea new-gallery-text"
+                autoFocus
                 value={d.text}
                 placeholder={'Photos of me for my coaching website: natural light, real places, plain clothes…\n\n1. about-portrait (tall): me from the chest up, smiling…\n2. texture-water (wide): no people. Calm water at dusk…'}
                 onChange={(e) => change({ text: e.target.value })}
@@ -189,17 +196,27 @@ function PromptGalleryDialog({ onClose }: { onClose: () => void }) {
               <Field
                 label="How many photos"
                 htmlFor="g-count"
-                hint={d.count === null && plan.asked ? 'As your prompt says. Each one is a fresh take on what you wrote.' : 'Each one is a fresh take on what you wrote.'}
+                hint={`Any number from 1 to ${MAX_PHOTOS}. ${d.count === null && plan.asked ? 'As your prompt says now. ' : ''}Each one is a fresh take on what you wrote.`}
               >
                 <input
                   id="g-count"
                   className="input num"
-                  type="number"
-                  min={1}
-                  max={MAX_PHOTOS}
-                  value={d.count ?? plan.shots.length}
+                  type="text"
+                  inputMode="numeric"
+                  value={countText ?? String(d.count ?? plan.shots.length)}
                   style={{ maxWidth: 120 }}
-                  onChange={(e) => change({ count: e.target.value === '' ? null : Math.max(1, Math.min(MAX_PHOTOS, Number(e.target.value) || 1)) })}
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => {
+                    const v = e.target.value.replace(/[^0-9]/g, '');
+                    setCountText(v);
+                    const k = Number(v);
+                    if (v && k >= 1) change({ count: Math.min(MAX_PHOTOS, k) });
+                  }}
+                  onBlur={() => {
+                    // Empty goes back to what the prompt asks for; past the most there can be, to the most.
+                    if (!countText) change({ count: null });
+                    setCountText(null);
+                  }}
                 />
               </Field>
             )}
@@ -207,20 +224,19 @@ function PromptGalleryDialog({ onClose }: { onClose: () => void }) {
               <span className="label">Style (optional)</span>
               <div className="style-options">
                 {STYLE_SUGGESTIONS.map((s) => (
-                  <button key={s.id} type="button" className="style-option" aria-pressed={d.style === s.id} onClick={() => change({ style: d.style === s.id ? null : s.id })}>
+                  <button key={s.id} type="button" className="style-option" aria-pressed={d.style === s.id} title={s.text.slice(s.label.length + 2)} onClick={() => change({ style: d.style === s.id ? null : s.id })}>
                     <span className="style-label">{s.label}</span>
-                    <span className="style-text">{s.text.slice(s.label.length + 2)}</span>
                   </button>
                 ))}
               </div>
-              <div className="hint">Goes with every photo in the gallery. Choose it again to remove it.</div>
+              <div className="hint">Goes with every photo. Choose it again to remove it.</div>
             </div>
             {!usable.length && <ErrorText>Nothing can make images yet. Add an API key in Settings → API keys, or build your virtual model in Settings → Virtual model.</ErrorText>}
             {error && <ErrorText>{error}</ErrorText>}
           </div>
         </div>
       )}
-    </Dialog>
+    </section>
   );
 }
 

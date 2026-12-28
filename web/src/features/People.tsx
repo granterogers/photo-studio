@@ -293,7 +293,7 @@ function LearnCard({ person }: { person: Person }) {
             <strong>The last build stopped</strong>
             {unfinished.progress_step > 0 && unfinished.steps ? <> at <span className="num">{Math.round((unfinished.progress_step / unfinished.steps) * 100)}%</span></> : ' before it got going'}
             {' '}({ago(unfinished.updated_at)}).{' '}
-            {reported ? 'The problem has been sent for analysis.' : <>Turn on <Link to="/settings/reports">error reports</Link> to have problems like this analysed automatically.</>}
+            {reported ? 'The problem has been sent for analysis.' : 'The details are saved in the error report.'}
           </span>
           <div className="btn-row">
             <Button variant="primary" busy={busy === 'resume'} disabled={blocked} onClick={() => act('resume', () => post(`/api/models/${unfinished.id}/resume`))}>

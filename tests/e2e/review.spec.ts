@@ -117,7 +117,7 @@ test.describe('phone', () => {
 test('acceptance 3: a style suggestion goes with every photo, another replaces it, and the draft follows you to another browser', async ({ page, browser }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'New gallery' }).first().click();
-  const dialog = page.getByRole('dialog', { name: 'New gallery' });
+  const dialog = page.getByRole('region', { name: 'New gallery' });
   await expect(dialog.getByRole('button', { name: 'Shot by shot' })).toHaveCount(0);
   await dialog.getByLabel('What photos do you want?').fill('Photos of me for my website, walking by the sea. Keep wardrobe in soft blues.');
   await dialog.getByRole('button', { name: /^Warm natural daylight/ }).click();
@@ -131,7 +131,7 @@ test('acceptance 3: a style suggestion goes with every photo, another replaces i
   const p2 = await other.newPage();
   await p2.goto('/');
   await p2.getByRole('button', { name: 'New gallery' }).first().click();
-  const d2 = p2.getByRole('dialog', { name: 'New gallery' });
+  const d2 = p2.getByRole('region', { name: 'New gallery' });
   // It's offered, never filled in by itself: a new gallery starts empty.
   await expect(d2.getByLabel('What photos do you want?')).toHaveValue('');
   const offer = d2.getByRole('region', { name: 'Unfinished prompt' });
@@ -151,7 +151,7 @@ test('acceptance 3: a style suggestion goes with every photo, another replaces i
   // Once made, the prompt is gone: the next New gallery is empty, with nothing offered.
   await page.goto('/');
   await page.getByRole('button', { name: 'New gallery' }).first().click();
-  const again = page.getByRole('dialog', { name: 'New gallery' });
+  const again = page.getByRole('region', { name: 'New gallery' });
   await expect(again.getByLabel('What photos do you want?')).toHaveValue('');
   await expect(again.getByRole('region', { name: 'Unfinished prompt' })).toHaveCount(0);
 });
@@ -160,7 +160,7 @@ test('an unfinished prompt can be discarded, and typing a new one replaces it', 
   await api('PUT', '/api/drafts/new-gallery-prompt', { data: { text: 'Two photos of me and one of water.', name: 'Old', count: 1, engineId: '', style: null } });
   await page.goto('/');
   await page.getByRole('button', { name: 'New gallery' }).first().click();
-  const dialog = page.getByRole('dialog', { name: 'New gallery' });
+  const dialog = page.getByRole('region', { name: 'New gallery' });
   const offer = dialog.getByRole('region', { name: 'Unfinished prompt' });
   await expect(offer).toContainText('Two photos of me and one of water.');
   await expect(dialog.getByLabel('Name')).toHaveValue('');
@@ -205,16 +205,6 @@ test('16d: say what is wrong with a photo; it fixes that one and becomes a lesso
   expect(fixed.candidate.final_prompt).toContain('Fix in this version');
   expect(fixed.candidate.final_prompt).toContain('"My beard is greyer than that"');
 
-  // The lesson, on the People page: switch it off and on.
-  await page.goto('/settings/lessons');
-  const card = page.locator('section', { has: page.getByRole('heading', { name: 'Lessons from your feedback' }) });
-  await expect(card.getByText('Too young, Skin too smooth')).toBeVisible();
-  await expect(card.getByText('1 in use')).toBeVisible();
-  await card.locator('.toggle').click();
-  await expect(card.getByRole('switch')).not.toBeChecked();
-  await expect(card.getByText('None in use')).toBeVisible();
-  await card.locator('.toggle').click();
-  await expect(card.getByText('1 in use')).toBeVisible();
 });
 
 test('past prompts: every prompt a gallery was made from is offered in New gallery, and can be removed', async ({ page }) => {
@@ -222,7 +212,7 @@ test('past prompts: every prompt a gallery was made from is offered in New galle
   await api('POST', '/api/galleries/from-prompt', { text: 'Me at my desk on a video call.', engineId: 'stub' });
   await page.goto('/');
   await page.getByRole('button', { name: 'New gallery' }).first().click();
-  const dialog = page.getByRole('dialog', { name: 'New gallery' });
+  const dialog = page.getByRole('region', { name: 'New gallery' });
   await dialog.getByRole('button', { name: /Past prompts/ }).click();
   const menu = dialog.getByRole('list', { name: 'Past prompts' });
   await expect(menu.getByRole('listitem')).toHaveCount(2);
@@ -353,10 +343,10 @@ test('free engine: photos are made, replaced and remade straight away, with no c
 test('"6 photos of me…" makes 6 photos, and the button just says Make images', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'New gallery' }).first().click();
-  const dialog = page.getByRole('dialog', { name: 'New gallery' });
+  const dialog = page.getByRole('region', { name: 'New gallery' });
   await dialog.getByLabel('What photos do you want?').fill('6 photos of me in different yoga poses, each one wearing different clothes\n\nKeep the clothing and settings natural.');
   await expect(dialog.getByLabel('How many photos')).toHaveValue('6');
-  await expect(dialog.getByText('As your prompt says.', { exact: false })).toBeVisible();
+  await expect(dialog.getByText('As your prompt says', { exact: false })).toBeVisible();
   await expect(dialog.getByText(/^6 photos ·/)).toBeVisible();
   // "Only me in the photos" starts ticked; mentioning friends unticks it, and you can tick it again.
   const onlyMe = dialog.getByRole('checkbox', { name: /Only me in the photos/ });

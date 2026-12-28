@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { Button, Icon } from '../components/ui';
 import { useBootstrap } from '../lib/queries';
 
-/** What to do next, worked out from where the user has got to. Null once there's nothing to prompt. */
+/** What to do next, worked out from where the user has got to. Null until the app has loaded. */
 export function useNextStep() {
   const b = useBootstrap().data;
   if (!b) return null;
@@ -13,71 +13,77 @@ export function useNextStep() {
     { id: 'gallery', label: 'Make your first gallery', done: setup.galleries > 0 },
   ] as const;
   const current = steps.find((s) => !s.done)?.id ?? null;
-  return { steps, current, photos, setup, onboarding: steps.some((s) => !s.done) };
+  // Once you've made a gallery you know your way around, so the guide goes away.
+  return { steps, current, photos, setup, onboarding: setup.galleries === 0 && steps.some((s) => !s.done) };
 }
 
 /**
- * The card at the top of Reference photos that says what to do next, in plain words, with one button for
- * it. It shows the three getting-started steps until they're done, then goes away.
+ * Getting started, in the space on the right of Home until the three steps are done: what each step is, in
+ * plain words, with one button for it. The step you're on is highlighted.
  */
-export function NextStep({ onAdd, onNewGallery }: { onAdd: () => void; onNewGallery: () => void }) {
+export function GettingStarted({ onAdd, onNewGallery }: { onAdd: () => void; onNewGallery: () => void }) {
   const n = useNextStep();
-  if (!n?.current) return null;
-  const { steps, current, photos, setup, onboarding } = n;
-  const few = photos.approved > 0 && photos.approved < 10;
+  if (!n?.onboarding) return null;
+  const { steps, current, photos, setup } = n;
+  const state = (id: string) => (steps.find((s) => s.id === id)!.done ? 'done' : id === current ? 'current' : 'later');
+  const localBusy = setup.local_ai === 'installing' || setup.local_ai === 'queued';
   return (
-    <section className="next-step" aria-labelledby="next-step-title">
-      {onboarding && (
-        <ol className="next-step-steps" aria-label="Getting started">
-          {steps.map((s, i) => (
-            <li key={s.id} className={s.done ? 'done' : s.id === current ? 'current' : ''} aria-current={s.id === current ? 'step' : undefined}>
-              <span className="dot" aria-hidden="true">{s.done ? <Icon name="check" size={14} /> : i + 1}</span>
-              <span>{s.label}</span>
-            </li>
-          ))}
-        </ol>
-      )}
-      <div className="next-step-body">
-        {current === 'add' && (
-          <>
-            <h2 id="next-step-title">{onboarding ? `Step 1 of 3: ` : ''}Add 10–20 photos of yourself</h2>
-            <p>
-              Recent, unfiltered photos where your face is clear: some close-ups and some showing more of you. Photo Studio uses them to make new
-              photos that look like you. They stay on this PC.
-            </p>
-          </>
-        )}
-        {current === 'engine' && (
-          <>
-            <h2 id="next-step-title">Step 2 of 3: Choose how images are made</h2>
-            <p>
-              Two ways, and you can use both. <strong>Free on this PC</strong> learns your face and body on your own graphics card (NVIDIA): no cost
-              per image, your photos never leave the PC, but it's a one-off 50 GB download and slower. <strong>Online engines</strong> (OpenAI,
-              Google and others) start straight away; you pay the provider a few cents per image with your own API key.
-            </p>
-            <div className="btn-row">
-              <Link className="btn primary" to="/settings/local">Set up Free on this PC</Link>
-              <Link className="btn" to="/settings/keys">Add an API key</Link>
-            </div>
-            {few && (
-              <p className="small muted">
-                Tip: 10–20 photos work best, and you have {photos.approved}.{' '}
-                <button className="link-btn" onClick={onAdd}>Add more</button>
-              </p>
-            )}
-          </>
-        )}
-        {current === 'gallery' && (
-          <>
-            <h2 id="next-step-title">Step 3 of 3: Make your first gallery</h2>
-            <p>
-              A gallery is a set of photos made from one description. Paste a prompt (for example a numbered list of the shots you want for your
-              website) and Photo Studio makes one photo per item, using your photos{setup.local_ai === 'ready' ? ' or your learned model' : ''}.
-            </p>
-            <div className="btn-row"><Button variant="primary" icon="plus" onClick={onNewGallery}>Make a gallery</Button></div>
-          </>
-        )}
+    <section className="getting-started" aria-labelledby="getting-started-title">
+      <div>
+        <h2 id="getting-started-title">How Photo Studio works</h2>
+        <p className="muted">Three steps, once. After that, every gallery is just step 3.</p>
       </div>
+      <ol className="gs-steps">
+        <li className={`gs-step ${state('add')}`} aria-current={current === 'add' ? 'step' : undefined}>
+          <span className="gs-num" aria-hidden="true">{state('add') === 'done' ? <Icon name="check" size={16} /> : 1}</span>
+          <div className="gs-body">
+            <h3>Add photos of yourself</h3>
+            <p>
+              10–20 recent, unfiltered photos where your face is clear: some close-ups, some showing more of you. They stay on this PC.
+              {state('add') === 'done' && <> You have <span className="num">{photos.approved}</span>{photos.approved < 10 ? '; a few more would help.' : '.'}</>}
+            </p>
+            {state('add') !== 'done' && <div className="btn-row"><Button variant={current === 'add' ? 'primary' : 'default'} icon="upload" onClick={onAdd}>Upload photos</Button></div>}
+          </div>
+        </li>
+        <li className={`gs-step ${state('engine')}`} aria-current={current === 'engine' ? 'step' : undefined}>
+          <span className="gs-num" aria-hidden="true">{state('engine') === 'done' ? <Icon name="check" size={16} /> : 2}</span>
+          <div className="gs-body">
+            <h3>Choose how images are made</h3>
+            {state('engine') === 'done' ? (
+              <p>{localBusy ? 'The free AI is being set up on this PC; it carries on in the background.' : 'Done. You can change this any time in Settings.'}</p>
+            ) : (
+              <div className="gs-choices">
+                <div className="gs-choice">
+                  <strong>Free, on this PC</strong>
+                  <ul>
+                    <li>Needs an NVIDIA graphics card, ideally 16 GB</li>
+                    <li>One download of about 50 GB, then it learns your face (a few hours, once)</li>
+                    <li>No cost per photo; your photos never leave the PC</li>
+                  </ul>
+                  <Link className={`btn ${current === 'engine' ? 'primary' : ''}`} to="/settings/local">Set up the free AI</Link>
+                </div>
+                <div className="gs-choice">
+                  <strong>Online</strong>
+                  <ul>
+                    <li>Works on any PC, starts straight away</li>
+                    <li>A few cents per photo, paid to OpenAI, Google or others</li>
+                    <li>Needs your own API key from them</li>
+                  </ul>
+                  <Link className="btn" to="/settings/keys">Add an API key</Link>
+                </div>
+              </div>
+            )}
+          </div>
+        </li>
+        <li className={`gs-step ${state('gallery')}`} aria-current={current === 'gallery' ? 'step' : undefined}>
+          <span className="gs-num" aria-hidden="true">3</span>
+          <div className="gs-body">
+            <h3>Make a gallery</h3>
+            <p>Describe the photos you want, for example “me walking by the sea, natural light”, or paste a numbered list. Photo Studio makes one photo per item.</p>
+            <div className="btn-row"><Button variant={current === 'gallery' ? 'primary' : 'default'} icon="plus" onClick={onNewGallery}>New gallery</Button></div>
+          </div>
+        </li>
+      </ol>
     </section>
   );
 }

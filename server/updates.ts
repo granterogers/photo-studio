@@ -1,5 +1,5 @@
 // Keeps Photo Studio up to date. Every merge to main publishes a new version on GitHub (see
-// .github/workflows/windows-app.yml). The server checks for one when it starts, when asked (Settings → Updates) and once an
+// .github/workflows/windows-app.yml). The server checks for one when it starts, when asked (the check button in the top bar) and once an
 // hour, downloads it in the background and has it unpack itself, out of sight, into Photo Studio Data\program
 // (so it starts straight away later, with no "getting ready" window). When the user says so it asks the
 // Windows app (its parent process) to quit, put the new Photo Studio.exe in place of the old one and start
@@ -137,7 +137,7 @@ async function fetchRelease(): Promise<Release | null> {
     // Tests and screenshots: a newer version (never downloaded: only the Windows app downloads updates).
     return {
       tag: 'v9.9.9',
-      notes: "## What's changed\n\nSettings opens as a pop-up. Check for updates from Settings → Updates.\n\n## Download and run\n…",
+      notes: "## What's changed\n\nSettings is part of the main window. Check for updates from the top bar.\n\n## Download and run\n…",
       url: 'https://github.com/granterogers/photo-studio/releases',
       publishedAt: new Date().toISOString(),
       asset: { url: '', size: 224_000_000, name: 'Photo-Studio.exe' },
