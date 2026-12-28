@@ -146,7 +146,7 @@ export async function requestRemove(removeModels: boolean) {
 
 /** How much disk the free image AI takes, and how much of that is the virtual models. */
 export async function diskUsage() {
-  // On Windows the folder is a junction to where it really is, kept short (shortPath.ts): measure that.
+  // Until it's brought together, the folder is a junction to where older versions kept it: measure that.
   const root = await realpath(config().LOCAL_AI_DIR).catch(() => config().LOCAL_AI_DIR);
   const [total, models] = await Promise.all([folderBytes(root), folderBytes(dirs(root).models)]);
   return { bytes: total, modelsBytes: models };

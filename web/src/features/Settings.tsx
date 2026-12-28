@@ -589,6 +589,142 @@ function Spending() {
   );
 }
 
+// ------------------------------------------------------------------------------------- one folder
+interface OutsideItem { id: string; kind: 'ai' | 'link' | 'old-app' | 'cache' | 'python-link' | 'registry' | 'temp'; label: string; path: string; bytes: number | null; action: 'move' | 'remove'; to?: string }
+interface CheckItem { id: string; label: string; status: 'ok' | 'warn' | 'problem' | 'info'; detail: string; fix?: string }
+interface Checkup {
+  home: string;
+  freeBytes: number | null;
+  outside: OutsideItem[];
+  longPaths: { needed: boolean; on: boolean | null };
+  canBringTogether: boolean;
+  checks: CheckItem[];
+  last: { at: string; done: { item: OutsideItem; ok: boolean; why?: string }[]; needsLongPaths?: boolean } | null;
+  checkedAt: string;
+}
+
+const CHECK_STATUS: Record<CheckItem['status'], [string, string]> = { ok: ['approved', 'OK'], warn: ['waiting', 'Look'], problem: ['failed', 'Problem'], info: ['done', 'Note'] };
+
+/** Where Photo Studio keeps everything, anything older versions left elsewhere, and a check for gaps. */
+function OneFolder() {
+  const q = useQuery({ queryKey: ['one-folder'], queryFn: () => get<Checkup>('/api/one-folder') });
+  const [deep, setDeep] = useState<Checkup | null>(null);
+  const [busy, setBusy] = useState<'check' | 'long' | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [restarting, setRestarting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const c = deep ?? q.data;
+  if (!c) return <section className="card"><p className="muted small">Looking…</p></section>;
+  const checkAll = async () => {
+    setBusy('check');
+    setError(null);
+    try { setDeep(await get<Checkup>('/api/one-folder?deep=1')); } catch (e) { setError(errMsg(e)); }
+    setBusy(null);
+  };
+  const longPaths = async () => {
+    setBusy('long');
+    setError(null);
+    try {
+      const r = await post<{ on: boolean }>('/api/one-folder/long-paths');
+      if (!r.on) setError("Long paths are still off (Windows didn't get the go-ahead).");
+      setDeep(null);
+      await q.refetch();
+    } catch (e) { setError(errMsg(e)); }
+    setBusy(null);
+  };
+  const what = (i: OutsideItem) => (i.action === 'move' ? 'Moved into this folder' : i.kind === 'cache' ? 'Removed (only a cache)' : i.kind === 'temp' ? 'Removed (temporary)' : 'Removed');
+  const left = c.last?.done.filter((d) => !d.ok) ?? [];
+  const blockedByPaths = c.longPaths.needed && c.longPaths.on === false && c.outside.some((i) => i.kind === 'ai');
+  return (
+    <section className="card one-folder" aria-labelledby="one-folder-title">
+      <div className="card-head">
+        <h3 id="one-folder-title">One folder for everything</h3>
+        {c.outside.length ? <Status kind="waiting">{c.outside.length} elsewhere on this PC</Status> : <Status kind="approved">All in one folder</Status>}
+      </div>
+      <p className="small">
+        Your photos, the database, the free AI and what it learned are all kept in <code className="path">{c.home}</code>
+        {c.freeBytes !== null && <span className="muted"> ({bytes(c.freeBytes)} free on that drive)</span>}.
+      </p>
+      {c.outside.length > 0 && (
+        <>
+          <p className="small">Older versions left these elsewhere on this PC:</p>
+          <table className="table">
+            <thead><tr><th>What</th><th>Where</th><th style={{ textAlign: 'right' }}>Size</th><th>What happens</th></tr></thead>
+            <tbody>
+              {c.outside.map((i) => (
+                <tr key={i.id}>
+                  <td>{i.label}</td>
+                  <td><code className="path">{i.path}</code></td>
+                  <td style={{ textAlign: 'right' }}>{i.bytes === null ? '—' : bytes(i.bytes)}</td>
+                  <td className="small">{what(i)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+      {c.longPaths.needed && c.longPaths.on === false && (
+        <div className="one-folder-note" role="note">
+          <p className="small">
+            <strong>Windows' long paths are off.</strong> This folder is deep inside the PC's folders, so the free AI's longest file paths can go past Windows'
+            limit. Turning long paths on fixes that for good (Windows asks for permission once). Or keep Photo Studio in a shorter folder, such as C:\Photo Studio.
+          </p>
+          <Button size="small" busy={busy === 'long'} onClick={longPaths}>Turn on long paths</Button>
+        </div>
+      )}
+      {restarting ? (
+        <div style={{ display: 'grid', gap: 8 }} aria-live="polite">
+          <span className="small">Photo Studio is closing to move the files, then opens again by itself.</span>
+          <div className="meter indeterminate" role="progressbar" aria-label="Restarting"><i /></div>
+        </div>
+      ) : (
+        <div className="btn-row">
+          {c.outside.length > 0 && c.canBringTogether && (
+            <Button variant="primary" icon="download" onClick={() => setConfirm(true)}>Bring everything into this folder</Button>
+          )}
+          <Button busy={busy === 'check'} onClick={checkAll}>{deep ? 'Check again' : 'Check everything'}</Button>
+        </div>
+      )}
+      {c.outside.length > 0 && !c.canBringTogether && <p className="xs muted">Bringing them together works in Photo Studio's Windows app.</p>}
+      {blockedByPaths && <p className="xs muted">With long paths off, the free AI moves only if its files fit Windows' limit; it is checked before anything moves.</p>}
+      {error && <ErrorText>{error}</ErrorText>}
+
+      <h4 className="one-folder-sub">{deep ? 'Every file checked' : 'Quick check'} <span className="xs muted">{ago(c.checkedAt)}</span></h4>
+      <ul className="check-list">
+        {c.checks.map((k) => (
+          <li key={k.id}>
+            <Status kind={CHECK_STATUS[k.status][0]}>{CHECK_STATUS[k.status][1]}</Status>
+            <span>
+              <strong>{k.label}</strong> <span className="small">{k.detail}</span>
+              {k.fix && <span className="small muted"> {k.fix}</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {!deep && <p className="xs muted">Check everything also reads every model file to the end and starts the free AI's Python (about a minute).</p>}
+
+      {c.last && (
+        <p className="small muted">
+          Last brought together {ago(c.last.at)}: {c.last.done.filter((d) => d.ok).length} done
+          {left.length > 0 && <>; left where {left.length === 1 ? 'it is' : 'they are'}: {left.map((d) => `${d.item.label} (${d.why})`).join('; ')}</>}.
+        </p>
+      )}
+      {confirm && (
+        <Confirm title="Bring everything into this folder?" confirmLabel="Close and move" onClose={() => setConfirm(false)} onConfirm={async () => {
+          setError(null);
+          try {
+            await post('/api/one-folder/bring-together');
+            setRestarting(true);
+          } catch (e) { setError(errMsg(e)); }
+        }}>
+          <p className="muted">Photo Studio closes, moves what's listed into {c.home}, and opens again. On the same drive that takes a moment.</p>
+          <p className="muted">Nothing of yours is deleted: only caches, shortcuts and temporary files that are made again when needed. Afterwards, Check everything shows that every file is there and whole.</p>
+        </Confirm>
+      )}
+    </section>
+  );
+}
+
 // ----------------------------------------------------------------------------------------- storage
 function Storage() {
   const q = useQuery({ queryKey: ['storage'], queryFn: () => get<{ buckets: Record<string, { bytes: number; objects: number }>; totalBytes: number; limitBytes: number; databaseBytes: number }>('/api/storage-usage') });
@@ -598,6 +734,7 @@ function Storage() {
   const NAMES: Record<string, string> = { originals: 'Original photos', working: 'Working copies & previews', candidates: 'Generated images', finished: 'Finished images', 'public-website': 'Published for website', exports: 'Exports' };
   return (
     <>
+      <OneFolder />
       <section className="card">
         <div className="card-head">
           <h3>Storage</h3>

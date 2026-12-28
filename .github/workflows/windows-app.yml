@@ -66,17 +66,22 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: The free AI's model downloads fit in Windows' path limit (real AI Toolkit code)
+      - name: The free AI lives in Photo Studio's folder, and what older versions left elsewhere comes back (real AI Toolkit code and uv)
         shell: pwsh
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: |
-          # The failure people saw: Photo Studio in Downloads\Photo Studio; AI Toolkit (pinned commit) downloads
-          # a model with huggingface_hub 1.23.0 into ai-toolkit\models, whose temporary file name goes past
-          # 259 characters. Reproduce it first, then show that the folder as Photo Studio now places it works.
+          # People keep Photo Studio somewhere deep, such as Downloads\Photo Studio. With Windows' long paths off,
+          # a model download there goes past 259 characters, so v1.4.72 to v1.4.177 kept the free AI in
+          # %LOCALAPPDATA%\PSAI-xxxxxx instead, and uv left its cache, a python3.12.exe link and a registry entry
+          # in the user's folders. Now everything stays in Photo Studio's folder: this reproduces the old
+          # failure, sets up a PC the way v1.4.177 left it, brings everything together, and shows the AI's
+          # Python and downloads working there.
           $ErrorActionPreference = 'Stop'
+          $fs = 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem'
           # Windows as people have it: long paths not switched on (that needs an administrator).
-          Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' LongPathsEnabled 0
+          Set-ItemProperty $fs LongPathsEnabled 0
           npx esbuild tests/windows/place.ts --bundle --platform=node --format=esm --outfile="$env:RUNNER_TEMP\place.mjs" --log-level=warning
+          $place = "$env:RUNNER_TEMP\place.mjs"
           $commit = (Select-String -Path server/localai/toolkit.ts -Pattern "TOOLKIT_COMMIT = '([0-9a-f]{40})'").Matches[0].Groups[1].Value
           Invoke-WebRequest "https://codeload.github.com/ostris/ai-toolkit/zip/$commit" -OutFile "$env:RUNNER_TEMP\aitk.zip"
           Expand-Archive "$env:RUNNER_TEMP\aitk.zip" "$env:RUNNER_TEMP\aitk"
@@ -92,52 +97,78 @@ jobs:
           $fixed = '\Photo Studio\Photo Studio Data\local-ai\ai-toolkit\models'
           $pad = 260 - $tail - $base.Length - $fixed.Length - 1
           if ($pad -lt 1) { throw "The runner's user folder is too long for this test ($base)" }
-          $top = Join-Path $base ('p' * $pad)
-          $root = Join-Path $top 'Photo Studio\Photo Studio Data\local-ai'
-          $models = Join-Path $root 'ai-toolkit\models'
-          New-Item -ItemType Directory -Force $models | Out-Null
-          Write-Host "Temporary file would be $($models.Length + $tail) characters"
+          $data = Join-Path (Join-Path $base ('p' * $pad)) 'Photo Studio\Photo Studio Data'
+          $root = Join-Path $data 'local-ai'
+          # The same depth, for showing the old failure.
+          $plain = Join-Path (Join-Path $base ('q' * $pad)) 'Photo Studio\Photo Studio Data\local-ai'
 
-          # A Python environment inside the folder, as setup makes (it must keep working after the move).
-          python -m venv (Join-Path $root 'ai-toolkit\.venv')
-          $py = Join-Path $root 'ai-toolkit\.venv\Scripts\python.exe'
-          & $py -m pip install --quiet "huggingface_hub==$hub"
-          if ($LASTEXITCODE) { throw 'pip failed' }
-
-          function Download($label) {
+          function Download($py, $label) {
             $out = & $py -I -c "import runpy,sys; sys.path.insert(0, r'$env:PYTHONPATH'); sys.argv=['download.py','$repo','$rel']; runpy.run_path(r'$pwd\tests\windows\download.py', run_name='__main__')" 2>&1 | Out-String
             Write-Host "== $label (exit $LASTEXITCODE)"; Write-Host ($out.Trim() -split "`n" | Select-Object -Last 4 | Out-String)
             return @{ ok = ($LASTEXITCODE -eq 0); out = $out }
           }
 
-          # 1. Before: the real folder, as AI Toolkit worked it out. It must fail as people saw it.
-          $env:MODELS_PATH = $models
-          $r = Download 'before (the long folder)'
+          # 1. The failure people saw: the long folder, long paths off.
+          New-Item -ItemType Directory -Force (Join-Path $plain 'ai-toolkit\models') | Out-Null
+          python -m venv (Join-Path $plain 'ai-toolkit\.venv')
+          $plainPy = Join-Path $plain 'ai-toolkit\.venv\Scripts\python.exe'
+          & $plainPy -m pip install --quiet "huggingface_hub==$hub"
+          if ($LASTEXITCODE) { throw 'pip failed' }
+          $env:MODELS_PATH = Join-Path $plain 'ai-toolkit\models'
+          Write-Host "Temporary file would be $($env:MODELS_PATH.Length + $tail) characters"
+          $r = Download $plainPy 'the long folder, long paths off'
           if ($r.ok -or $r.out -notmatch 'No such file or directory') { throw "Couldn't reproduce the failure, so this test proves nothing" }
 
-          # 2. v1.4.65 to v1.4.71: a short junction. huggingface_hub follows it back to the long folder: fails too.
-          $old = node "$env:RUNNER_TEMP\place.mjs" old $root
-          $env:MODELS_PATH = Join-Path $old 'ai-toolkit\models'
-          $r = Download 'through the short junction only (v1.4.65 to v1.4.71)'
-          if ($r.ok) { throw 'Expected the junction-only fix to fail here' }
+          # 2. A PC as v1.4.177 left it: the free AI kept in %LOCALAPPDATA%\PSAI-xxxxxx with a junction in its
+          # place, set up there with uv as its installer does (uv's defaults: a python3.12.exe link in
+          # ~\.local\bin, a registry entry and its cache in %LOCALAPPDATA%\uv).
+          Invoke-WebRequest 'https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip' -OutFile "$env:RUNNER_TEMP\uv.zip"
+          Expand-Archive "$env:RUNNER_TEMP\uv.zip" "$env:RUNNER_TEMP\uv"
+          $uv = "$env:RUNNER_TEMP\uv\uv.exe"
+          New-Item -ItemType Directory -Force (Join-Path $root 'ai-toolkit\models') | Out-Null
+          'kept' | Set-Content (Join-Path $root 'models-marker.txt')
+          $old = node $place old $root
+          Write-Host "Kept at $old, as v1.4.72 to v1.4.177 did"
+          $env:UV_PYTHON_INSTALL_DIR = Join-Path $old 'ai-toolkit\.uv\python'
+          & $uv python install 3.12
+          if ($LASTEXITCODE) { throw 'uv python install failed' }
+          & $uv venv (Join-Path $old 'ai-toolkit\.venv') --python 3.12 --managed-python --seed
+          if ($LASTEXITCODE) { throw 'uv venv failed' }
+          & $uv pip install --quiet --python (Join-Path $old 'ai-toolkit\.venv\Scripts\python.exe') "huggingface_hub==$hub"
+          if ($LASTEXITCODE) { throw 'uv pip install failed' }
+          Remove-Item Env:UV_PYTHON_INSTALL_DIR
+          '{"commit":"test"}' | Set-Content (Join-Path $root 'installed.json')
+          $found = node $place find $data | ConvertFrom-Json
+          $found | Format-Table kind, path | Out-String | Write-Host
+          foreach ($k in 'ai', 'cache', 'python-link', 'registry') {
+            if (-not ($found | Where-Object kind -eq $k)) { throw "Settings would not list what uv left behind: no '$k'" }
+          }
 
-          # 3. Now: Photo Studio keeps the folder somewhere short at start, then AI Toolkit gets its MODELS_PATH.
-          'kept' | Set-Content (Join-Path $root 'marker.txt')
-          $real = node "$env:RUNNER_TEMP\place.mjs" place $root
-          Write-Host "The free AI's folder is now $real"
-          if (-not ((Get-Item $root).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'The old place should now lead to the new one' }
-          if ((Get-Content (Join-Path $root 'marker.txt')) -ne 'kept') { throw 'The files did not come along' }
-          $env:MODELS_PATH = node "$env:RUNNER_TEMP\place.mjs" models $root
-          # The Python environment that moved with it, run from where Photo Studio runs it.
-          $py = Join-Path $env:MODELS_PATH '..\.venv\Scripts\python.exe'
-          $r = Download 'after (Photo Studio now)'
-          if (-not $r.ok) { throw 'The model download still fails' }
+          # 3. Bring everything together, with long paths on (Settings offers to turn them on for a deep folder).
+          Set-ItemProperty $fs LongPathsEnabled 1
+          $result = node $place bring $data | ConvertFrom-Json
+          $result.done | ForEach-Object { Write-Host "$($_.ok) $($_.item.kind) $($_.item.path) $($_.why)" }
+          if ($result.done | Where-Object { -not $_.ok }) { throw 'Something was left where it was' }
+          if ((Get-Item $root).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "The free AI's folder is still a junction" }
+          if (Test-Path $old) { throw "$old is still there" }
+          if ((Get-Content (Join-Path $root 'models-marker.txt')) -ne 'kept') { throw 'The files did not come along' }
+          if (Get-ChildItem "$env:USERPROFILE\.local\bin" -Filter 'python3.12*.exe' -ErrorAction SilentlyContinue) { throw "uv's python3.12.exe link is still there" }
+          if (Test-Path "$env:LOCALAPPDATA\uv\cache") { throw "uv's cache is still there" }
+          $regLeft = (reg query 'HKCU\Software\Python\Astral' /s 2>$null | Out-String)
+          if ($regLeft -match [regex]::Escape($old)) { throw "The registry still lists the free AI's Python: $regLeft" }
+          if ((node $place find $data | ConvertFrom-Json).Count) { throw 'Settings still lists things outside' }
+
+          # 4. The AI's Python works from its new place, and the download that failed now works there (long paths on).
+          $py = Join-Path $root 'ai-toolkit\.venv\Scripts\python.exe'
+          & $py -I -c "import huggingface_hub, sys; print(sys.prefix)"
+          if ($LASTEXITCODE) { throw "The free AI's Python doesn't start after the move" }
+          $env:MODELS_PATH = node $place models $root
+          $r = Download $py 'in Photo Studio''s folder, long paths on'
+          if (-not $r.ok) { throw 'The model download fails in the folder' }
           if (-not (Test-Path (Join-Path $root "ai-toolkit\models\$rel"))) { throw 'The downloaded file is not in the free AI folder' }
-          # Starting again changes nothing.
-          if ((node "$env:RUNNER_TEMP\place.mjs" place $root) -ne $real) { throw 'A second start moved it again' }
-          Write-Host 'The model download works where it failed before.'
+          Write-Host 'The free AI works inside Photo Studio''s folder, and nothing is left elsewhere.'
 
-          # 4. Learning runs with no internet: AI Toolkit must find the model Photo Studio downloaded beforehand
+          # 5. Learning runs with no internet: AI Toolkit must find the model Photo Studio downloaded beforehand
           # (server/localai/toolkit.ts LEARNING_FILES) in its models folder, without trying to download it.
           $learn = (Select-String -Path server/localai/toolkit.ts -Pattern "path: \['diffusion_models', '([^']+)'\]").Matches[0].Groups[1].Value
           $file = Join-Path $env:MODELS_PATH "diffusion_models\$learn"
@@ -150,6 +181,8 @@ jobs:
           Write-Host "== offline (exit $LASTEXITCODE)"; Write-Host ($out.Trim() -split "`n" | Select-Object -Last 4 | Out-String)
           if ($LASTEXITCODE -or $out -notmatch [regex]::Escape($learn)) { throw "Without the internet, AI Toolkit didn't use the model downloaded beforehand" }
           Write-Host 'Learning finds the downloaded model with no internet.'
+          # Back to Windows as people have it, for the steps after this one.
+          Set-ItemProperty $fs LongPathsEnabled 0
 
       - name: Pack it into one file, Photo Studio.exe
         shell: pwsh
