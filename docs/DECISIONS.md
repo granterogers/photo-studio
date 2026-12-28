@@ -570,3 +570,27 @@ earlier decision was reversed, the entry says so.
      trigger-word line (", a man"), a `GENDER_LINE` right after it (also for online engines), and the
      planner's request (`GENDER_REQUEST`: "call him the man"). Not read: no line, as before. It is the one
      fact about the person written into prompts besides the trigger word (decision 64 keeps the rest out).
+106. **Everything stays in Photo Studio Data; older versions' leftovers are brought back on request.** The
+     free AI used to be moved to `%LOCALAPPDATA%\PSAI-<hash>` (decisions 53 and 55) to stay under Windows'
+     path limit, and uv (run with its defaults) left its cache in `%LOCALAPPDATA%\uv\cache`, a
+     `python3.12.exe` link in `~\.local\bin` and an `HKCU\Software\Python\Astral` entry. Now nothing is put
+     outside: `placeLocalAi`/`shortRoot` are gone, `toolkitEnv` points every cache and temporary folder into
+     the AI's folder and turns off uv's link and registry entry (`UV_PYTHON_INSTALL_BIN/REGISTRY=0`), and the
+     desktop app gives its own processes `Photo Studio Data\temp` and keeps crash reports in `app`.
+     `findOutside` (`server/storage/oneFolder.ts`) lists what older versions left, recognising ours by what
+     it points at (the AI's folder, or a `PSAI-xxxxxx\ai-toolkit` path), so someone else's uv or Python is
+     never touched. Bringing it together runs in the desktop app at start (`bring-together.json`, written by
+     the server, which then asks for a restart), when nothing is using the files: the AI's folder is renamed
+     into place (a copy that replaces the original only once complete if it's on another drive), small files
+     that record its path are rewritten (`pyvenv.cfg`, `sitecustomize.py`, `.pth`, job files) and links in it
+     re-pointed, and `uv venv --allow-existing --offline` makes the Python's launchers again, because uv
+     writes the base Python's full path into them (a PE resource) and they'd point at the old place. Its
+     other launchers (pip.exe and such) still do; Photo Studio never uses them. Learned models' saved paths
+     are fixed by `relinkModelFiles` at server start. Caches, links, registry entries and `aitk_*` temporary
+     folders are removed; older versions' folders are moved into `old-files`. The path limit is handled
+     instead by Windows' long paths: the card offers to turn them on (an elevated `reg add`, Windows asks),
+     setup refuses to start in a folder deeper than 60 characters while they're off, and an AI already set
+     up moves with them off only if its deepest file stays under 250 characters (`deepest`). The Windows
+     workflow builds a PC as v1.4.177 left it with real uv and checks all of it. **Check everything**
+     (`server/storage/checkup.ts`) reads each `.safetensors` header and compares the size it promises, checks
+     each index's parts, starts the AI's Python offline and checks every file the library lists.

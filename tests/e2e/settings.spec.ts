@@ -54,3 +54,21 @@ test('error reports: one link opens GitHub with the token filled in', async ({ p
   expect(Object.fromEntries(href.searchParams)).toMatchObject({ target_name: 'granterogers', expires_in: 'none', contents: 'write' });
   await expect(settings.getByText('Only select repositories')).toBeVisible();
 });
+
+test('one folder for everything: where it all is, and a check that every file is there', async ({ page }) => {
+  await resetData();
+  await seedPhotos(2, { approve: 2, active: 1 });
+  await page.goto('/library');
+  await page.goto('/settings/storage');
+  const card = page.getByRole('region', { name: 'One folder for everything' });
+  await expect(card.getByText('All in one folder')).toBeVisible();
+  await expect(card.getByText(/are all kept in/)).toBeVisible();
+  // Nothing elsewhere here, so nothing to bring together.
+  await expect(card.getByRole('button', { name: 'Bring everything into this folder' })).toHaveCount(0);
+  await expect(card.getByText('Quick check')).toBeVisible();
+  await expect(card.locator('.check-list li', { hasText: 'Photos and images' })).toContainText('OK');
+  await card.getByRole('button', { name: 'Check everything' }).click();
+  await expect(card.getByText('Every file checked')).toBeVisible();
+  await expect(card.locator('.check-list li', { hasText: 'Photos and images' })).toContainText(/All \d+ files the library lists are here/);
+  await expect(card.getByRole('button', { name: 'Check again' })).toBeVisible();
+});

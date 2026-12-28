@@ -23,6 +23,7 @@ import * as localAi from '../localai/service';
 import * as settings from '../settings/service';
 import { scorecard, spendingSummary } from '../settings/spending';
 import { blobs } from '../storage';
+import * as oneFolder from '../storage/checkup';
 import * as updates from '../updates';
 import { issueTicket, readTicket } from './tickets';
 
@@ -420,6 +421,11 @@ export async function apiRoutes(app: FastifyInstance) {
 
   app.get('/api/spending', async () => spendingSummary());
   app.get('/api/scorecard', async () => ({ engines: (await scorecard()).map((r) => ({ ...r, engine_label: jobs.engineLabel(r.engine_id) })) }));
+
+  // Settings → Storage & backup → One folder (server/storage/checkup.ts).
+  app.get('/api/one-folder', async (req) => oneFolder.checkup((req.query as { deep?: string }).deep === '1'));
+  app.post('/api/one-folder/long-paths', async () => oneFolder.longPaths());
+  app.post('/api/one-folder/bring-together', async () => oneFolder.requestBringTogether());
 
   app.get('/api/storage-usage', async () => {
     const usage = await blobs().usage();

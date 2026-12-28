@@ -36,6 +36,10 @@ const schema = z.object({
 
   /** The free on-this-PC image AI (AI Toolkit, its Python, the models and personal models) lives here. */
   LOCAL_AI_DIR: z.string().default('.data/local-ai'),
+  /** "Photo Studio Data" (the desktop app sets it); otherwise the folder the free AI's folder is in. */
+  DATA_DIR: z.string().default(''),
+  /** Where Windows keeps temporary files (the desktop app gives its programs a folder of their own). */
+  PHOTO_STUDIO_SYSTEM_TEMP: z.string().default(''),
   /**
    * auto: real on Windows, unavailable elsewhere. fake: a quick simulation for tests and screenshots
    * (no downloads, no graphics card). off: hide it.

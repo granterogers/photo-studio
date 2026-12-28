@@ -107,7 +107,8 @@ recently:
 | Galleries and shots | `server/library/galleries.ts`, `web/src/features/{Gallery,ShotEditor}.tsx` |
 | Planning each photo (LLM) | `shared/planner.ts`, `server/planning/planner.ts`, `PLAN_SCRIPT` in `server/localai/toolkit.ts` |
 | Photo viewer and zoom view | `web/src/features/{GalleryViewer,Loupe}.tsx` |
-| Migrations | `server/db/migrations/0NN_*.sql`; the latest is `029_photo_planner.sql` |
+| Migrations | `server/db/migrations/0NN_*.sql`; the latest is `031_person_gender.sql` |
+| One folder for everything, file check | `server/storage/{oneFolder,checkup}.ts`, `bringTogetherIfAsked` in `desktop/main.ts` |
 | Windows-only checks | `.github/workflows/windows-app.yml`, `tests/windows/` |
 | README banner and tour | `scripts/banner.html` and `scripts/make-banner.cjs`; `docs/TOUR.md` |
 | Placeholder people | `server/engines/stub-art.ts` (stub engines, simulated local AI, test photos) |

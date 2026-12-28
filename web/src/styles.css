@@ -746,3 +746,12 @@ h1, h2, h3, p { margin: 0; }
 /* Man or woman, in Settings → Virtual model */
 .gender-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 4px 0 12px; }
 .gender-choice .xs { flex-basis: 100%; }
+
+/* Settings → Storage & backup → One folder for everything */
+.one-folder code.path { font-size: var(--t-xs, 12px); word-break: break-all; }
+.one-folder-note { display: grid; gap: 8px; justify-items: start; padding: 10px 12px; margin: 8px 0 12px; border-radius: 10px; background: color-mix(in srgb, var(--waiting) 12%, transparent); }
+.one-folder-note p { margin: 0; }
+.one-folder-sub { margin: 16px 0 6px; font-size: var(--t-sm); font-weight: 600; }
+.check-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
+.check-list li { display: flex; gap: 10px; align-items: baseline; }
+.check-list li .status { flex: none; min-width: 74px; }

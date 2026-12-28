@@ -3,14 +3,14 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
-import { createWriteStream, existsSync, readFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { scrub } from '../lib/log';
 import { downloadedBytes, isDownloaded, resumableDownload, type DownloadFile } from './download';
-import { shortRoot } from './shortPath';
+import { longPathsOn, MAX_AI_ROOT } from '../storage/oneFolder';
 import type { GenerateInput, GpuInfo, LocalRuntime, PlanInput, Progress, TrainInput } from './runtime';
 import {
   CAPTION_PROMPT,
@@ -69,8 +69,15 @@ export class RealRuntime implements LocalRuntime {
 
   constructor(root: string) {
     this.real = dirs(root);
-    // Reached through a short path on Windows: AI Toolkit's downloads otherwise go past the 259-character limit.
-    this.root = shortRoot(root, { log: (m) => console.warn(m) });
+    // Where the folder really is. Until it's brought into Photo Studio's folder (Settings → Storage &
+    // backup), a junction there leads to where v1.4.72 to v1.4.177 kept it (server/storage/oneFolder.ts).
+    this.root = (() => {
+      try {
+        return realpathSync(root);
+      } catch {
+        return root;
+      }
+    })();
     this.d = dirs(this.root);
   }
 
@@ -123,6 +130,8 @@ export class RealRuntime implements LocalRuntime {
   // ---------------------------------------------------------------------------------------------
 
   async install(onProgress: (p: Progress) => void, signal: AbortSignal) {
+    // Deep inside the PC's folders, the AI's paths go past Windows' limit unless long paths are on.
+    if (process.platform === 'win32' && this.root.length > MAX_AI_ROOT && longPathsOn() !== true) throw new LocalAiError(LONG_PATHS);
     for (const dir of [this.d.root, this.d.downloads, this.d.hf, this.d.models]) await mkdir(dir, { recursive: true });
     const log = (line: string) => onProgress({ log: line });
 
@@ -529,6 +538,12 @@ export class RealRuntime implements LocalRuntime {
     return new Promise<{ output: string }>((resolve, reject) => {
       if (o.signal.aborted) return reject(new LocalAiError('Cancelled.'));
       const logFile = join(this.root, 'logs', 'setup-and-learning.log');
+      // The AI's programs keep their temporary files in its own folder (toolkitEnv).
+      try {
+        mkdirSync(join(this.root, 'tmp'), { recursive: true });
+      } catch {
+        /* made by whoever needs it */
+      }
       const proc = spawn(cmd, args, { cwd: o.cwd, env: o.env ?? toolkitEnv(this.root), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
       let output = '';
       let partial = '';
@@ -605,6 +620,9 @@ function killTree(pid: number | undefined) {
     }
   }
 }
+
+const LONG_PATHS =
+  "Photo Studio's folder is too deep inside this PC's folders for the free AI while Windows' long paths are off. Open Settings → Storage & backup and click Turn on long paths (Windows asks for permission), or move Photo Studio to a shorter folder such as C:\\Photo Studio. Then set it up again.";
 
 async function download(url: string, dest: string, signal: AbortSignal) {
   const res = await fetch(url, { signal, redirect: 'follow' });

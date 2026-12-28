@@ -12,7 +12,7 @@ import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, nativeTheme, 
 import { dirsFor, startBackend, type Backend } from './backend';
 import { contextMenuItems } from './contextMenu';
 import { carryKey, moveData, needsMove, OldAppRunning, removeLeftovers } from './relocate';
-import { placeLocalAi } from '../server/localai/shortPath';
+import { bringTogether, clearTemp, REQUEST_FILE, RESULT_FILE } from '../server/storage/oneFolder';
 import { splashHtml, type StepId } from './splash';
 import { openWebsite, type WebsiteHost } from './websites';
 
@@ -45,6 +45,15 @@ if (singleFile && !process.env.PHOTO_STUDIO_DATA_DIR && needsMove(legacyDataDir,
   }
 }
 app.setPath('userData', join(dataDir, 'app'));
+// Everything stays in the data folder, temporary files and crash reports too. Where Windows keeps
+// temporary files is remembered, for finding what older versions left there (server/storage/oneFolder.ts).
+const tempDir = join(dataDir, 'temp');
+mkdirSync(tempDir, { recursive: true });
+process.env.PHOTO_STUDIO_SYSTEM_TEMP ??= process.env.TEMP ?? process.env.TMP ?? app.getPath('temp');
+process.env.TEMP = tempDir;
+process.env.TMP = tempDir;
+app.setPath('temp', tempDir);
+app.setPath('crashDumps', join(dataDir, 'app', 'Crashpad'));
 app.setAppUserModelId('app.photostudio.desktop');
 
 interface Settings {
@@ -110,6 +119,8 @@ function onServerMessage(m: unknown) {
     pendingUpdate = { file: msg.file, tag: msg.tag };
     if (msg.type === 'install-update') void quit({ restart: true });
   }
+  // Settings → Storage & backup → Bring everything into this folder: done as Photo Studio starts again.
+  if (msg.type === 'restart') void quit({ restart: true });
 }
 
 function logLine(file: string, text: string) {
@@ -404,6 +415,8 @@ async function quit(opts: { restart?: boolean } = {}) {
   backend = null;
   // An update that's been downloaded is installed now (and, if asked, Photo Studio starts again).
   if (pendingUpdate) await installUpdate(!!opts.restart);
+  // Started again once this one has closed (it waits for it, see waitForPrevious).
+  else if (opts.restart) app.relaunch({ args: [...process.argv.slice(1).filter((a) => !a.startsWith('--after=')), `--after=${process.pid}`] });
   app.exit(0);
 }
 
@@ -482,9 +495,10 @@ async function boot() {
     app.exit(1);
     return;
   }
-  // The free AI's folder must be short enough for its model downloads (Windows' path limit), so it may be
-  // moved (server/localai/shortPath.ts). Before anything runs from it.
-  placeLocalAi(join(dataDir, 'local-ai'), { log: (m) => logLine('local-ai.log', m) });
+  // Nothing is using the files yet: clear the temporary folders, and bring everything into this folder if
+  // that was asked for.
+  clearTemp([tempDir, join(dataDir, 'local-ai', 'tmp')]);
+  bringTogetherIfAsked();
   const settings = await loadSettings();
   // Started by Photo Studio.exe (which says where it is), or as last time.
   const given = arg('launcher');
@@ -579,6 +593,33 @@ async function boot() {
   step('browser', `ready after ${((Date.now() - bootStarted) / 1000).toFixed(1)}s`);
   splash?.destroy();
   splash = null;
+}
+
+/**
+ * Settings → Storage & backup → Bring everything into this folder writes a request and restarts Photo
+ * Studio; it's done here, before the database, server and worker use any of the files.
+ */
+function bringTogetherIfAsked() {
+  const request = join(dataDir, REQUEST_FILE);
+  if (!existsSync(request)) return;
+  // Once, even if something goes wrong part-way: what's left is shown in Settings.
+  rmSync(request, { force: true });
+  step('database', "Bringing everything into Photo Studio's folder");
+  const result = bringTogether(
+    {
+      dataDir,
+      localAppData: process.env.LOCALAPPDATA,
+      appData: process.env.APPDATA,
+      userProfile: process.env.USERPROFILE,
+      temp: process.env.PHOTO_STUDIO_SYSTEM_TEMP,
+    },
+    { onStep: (t) => step('database', t), log: (t) => logLine('one-folder.log', t) },
+  );
+  try {
+    writeFileSync(join(dataDir, RESULT_FILE), JSON.stringify(result, null, 1));
+  } catch (e) {
+    logLine('one-folder.log', `couldn't save the result: ${(e as Error).message}`);
+  }
 }
 
 /** After an update, the new version waits for the old one to have closed before it starts. */

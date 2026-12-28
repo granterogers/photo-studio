@@ -147,10 +147,31 @@ export function toolkitEnv(root: string, base: NodeJS.ProcessEnv = process.env):
     PATH: `${d.uv}${process.platform === 'win32' ? ';' : ':'}${env.PATH ?? env.Path ?? ''}`,
     UV_PYTHON_INSTALL_DIR: d.pythonInstall,
     HF_HOME: d.hf,
-    // AI Toolkit downloads some model files itself, into its models folder. Without this it works that
-    // folder out from where its own files really are, which skips the short way in (shortPath.ts) and
-    // can go past Windows' path limit.
+    // AI Toolkit looks for some model files in its models folder (downloaded there beforehand).
     MODELS_PATH: join(d.toolkit, 'models'),
+    // Everything the AI's tools would otherwise keep in the user's folders stays in its own folder
+    // (Settings → Storage & backup lists anything older versions left outside).
+    UV_CACHE_DIR: join(root, 'cache', 'uv'),
+    UV_PYTHON_INSTALL_BIN: '0',
+    UV_PYTHON_INSTALL_REGISTRY: '0',
+    UV_PYTHON_BIN_DIR: join(root, 'cache', 'python-bin'),
+    UV_TOOL_DIR: join(root, 'cache', 'uv-tools'),
+    UV_TOOL_BIN_DIR: join(root, 'cache', 'uv-tools', 'bin'),
+    PIP_CACHE_DIR: join(root, 'cache', 'pip'),
+    PYTHONNOUSERSITE: '1',
+    XDG_CACHE_HOME: join(root, 'cache'),
+    TORCH_HOME: join(root, 'cache', 'torch'),
+    TRITON_HOME: join(root, 'cache'),
+    TRITON_CACHE_DIR: join(root, 'cache', 'triton'),
+    CUDA_CACHE_PATH: join(root, 'cache', 'cuda'),
+    MPLCONFIGDIR: join(root, 'cache', 'matplotlib'),
+    TMP: join(root, 'tmp'),
+    TEMP: join(root, 'tmp'),
+    TMPDIR: join(root, 'tmp'),
+    // Git (AI Toolkit's own copy) handles paths past 259 characters.
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: 'core.longpaths',
+    GIT_CONFIG_VALUE_0: 'true',
     HF_HUB_DISABLE_TELEMETRY: '1',
     DO_NOT_TRACK: '1',
     PYTHONUNBUFFERED: '1',

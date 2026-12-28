@@ -192,6 +192,7 @@ export async function startBackend(o: BackendOptions): Promise<Backend> {
     LOCAL_BLOB_DIR: d.library,
     UPLOAD_TMP_DIR: d.uploads,
     LOCAL_AI_DIR: d.localAi,
+    DATA_DIR: o.dataDir,
     LOCAL_AI_RUNTIME: process.env.PHOTO_STUDIO_LOCAL_AI === 'fake' ? 'fake' : 'auto',
     UPDATE_DIR: d.updates,
     APP_LAUNCHER: o.launcher ?? '',
