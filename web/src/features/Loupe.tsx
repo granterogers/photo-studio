@@ -81,7 +81,7 @@ export function Loupe() {
 
   const refresh = () => qc.invalidateQueries({ predicate: (q) => ['candidate', 'pending', 'gallery', 'galleries', 'bootstrap', 'finished'].includes(String(q.queryKey[0])) });
 
-  /** Delete: into the trash (Undo, or Settings → Trash for 30 days). */
+  /** Delete: into the trash (Undo; kept for 30 days). */
   const remove = async (id = c?.id) => {
     if (!id || busy) return;
     setBusy('delete');

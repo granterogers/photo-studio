@@ -6,6 +6,31 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **A clearer main window.** The top bar now has **Home**, **New gallery**, **Check for updates** (it says
+  what it found), a sun/moon button for dark or light, and **Settings** with a proper cog and its name.
+  The spend figure and the notifications bell are gone from it (spending is still in Settings → Spending).
+- **How Photo Studio works**: until the first gallery, Home shows the three steps (add photos, choose how
+  images are made, make a gallery) in the space on the right, with what each one means: what the free AI
+  on this PC needs (an NVIDIA card, a 50 GB download, a few hours to learn your face) against online
+  engines (a few cents a photo, your own API key). The step you're on is highlighted, with its button.
+- **Right-click a gallery** on Home (or its ⋯ button) to open, rename (in place) or delete it. Deleting
+  says what goes with it and offers Undo.
+- **Empty trash** (Settings → Storage & backup): one button removes everything deleted, for good. Deleted
+  things still clear themselves after 30 days.
+
+### Fixed
+- **How many photos** in New gallery can be cleared and any number from 1 to 50 typed; left empty, it goes
+  back to what the prompt asks for.
+
+### Changed
+- **New gallery is a page in the window**, not a pop-up: the prompt on the left, name, engine and style on
+  the right, Make images at the top. Styles are short buttons (their description shows on hover).
+- **Settings is a page in the window**, with five sections: Engines, Virtual model, API keys, Spending,
+  Storage & backup. Feedback lessons, Error reports, Likeness instruction, Trash, Appearance and Updates are
+  no longer there (feedback still shapes later photos, error reports still upload, the likeness instruction
+  stays the default; theme and updates are in the top bar).
+- Deleting a gallery is "Delete gallery" everywhere, with Undo, instead of a pointer to the trash.
+
 - **One folder for everything** (Settings → Storage & backup). Everything Photo Studio keeps now stays in
   the "Photo Studio Data" folder next to Photo Studio.exe, the free AI included. The card lists anything
   older versions left elsewhere on the PC (the free AI's folder in `%LOCALAPPDATA%\PSAI-…`, uv's download

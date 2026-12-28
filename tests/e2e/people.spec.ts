@@ -11,7 +11,7 @@ test('set up the free AI, learn a face and body, and make a free image with it',
 
   await page.goto('/settings/local');
   await page.getByRole('button', { name: 'Set it up (free)' }).click();
-  await expect(page.getByRole('dialog', { name: 'Settings' }).getByText('Ready', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('region', { name: 'Settings' }).getByText('Ready', { exact: true })).toBeVisible({ timeout: 30_000 });
 
   // The virtual model is built in Settings → Virtual model, right below the setup. No written description.
   await expect(page.getByRole('heading', { name: 'Face and body profile' })).toHaveCount(0);

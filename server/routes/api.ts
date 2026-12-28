@@ -330,6 +330,7 @@ export async function apiRoutes(app: FastifyInstance) {
   // ---------------------------------------------------------------------------------- trash & items
   app.delete('/api/items/:kind/:id', async (req) => trash.trashItem(params(req).kind, params(req).id));
   app.get('/api/trash', async () => ({ items: await trash.listTrash(), days: trash.TRASH_DAYS }));
+  app.delete('/api/trash', async () => trash.emptyTrash());
   app.post('/api/trash/:kind/:id/restore', async (req) => trash.restoreItem(params(req).kind, params(req).id));
   app.delete('/api/trash/:kind/:id', async (req) => trash.purgeItem(params(req).kind, params(req).id));
 

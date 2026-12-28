@@ -71,7 +71,7 @@ export function GalleryViewer({ gallery, shots, photoId }: { gallery: Gallery; s
 
   const refresh = () => inv(['gallery', gallery.id], ['bootstrap'], ['finished'], ['pending']);
 
-  /** Delete: into the trash (Undo, or Settings → Trash for 30 days), then show the next photo. */
+  /** Delete: into the trash (Undo; kept for 30 days), then show the next photo. */
   const remove = async () => {
     const id = p.id;
     const rest = photos.filter((x) => x.id !== id);

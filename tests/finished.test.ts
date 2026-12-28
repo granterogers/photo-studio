@@ -111,6 +111,18 @@ describe('finished library', () => {
     expect((await api('GET', '/api/finished')).json.images).toHaveLength(1);
   });
 
+  it('empty trash removes everything in it for good, galleries with their versions', async () => {
+    const { gallery } = await approvedImages(1);
+    const f = (await db().query('select * from studio.finished_images')).rows[0];
+    await api('DELETE', `/api/galleries/${gallery.id}?deleteFinished=1`);
+    expect((await api('GET', '/api/trash')).json.items.length).toBeGreaterThanOrEqual(2);
+    const r = await api('DELETE', '/api/trash');
+    expect(r.json.removed).toBeGreaterThanOrEqual(2);
+    expect((await api('GET', '/api/trash')).json.items).toHaveLength(0);
+    expect(await blobs().exists('finished', f.blob_key)).toBe(false);
+    expect((await api('POST', `/api/trash/gallery/${gallery.id}/restore`)).status).toBe(404);
+  });
+
   it('undo returns an approval to pending and removes it from the finished library', async () => {
     const { cands } = await approvedImages(1);
     await api('POST', `/api/candidates/${cands[0].id}/undo`);

@@ -1,58 +1,55 @@
-// Settings is a pop-up over the page you were on; Updates checks for a new version (a pretend one here).
+// Settings is a page in the window; the top bar has Home, New gallery, Check for updates, the theme and Settings.
 import { expect, test } from '@playwright/test';
-import { resetData, seedPhotos } from './seed';
+import { api, resetData, seedGallery, seedPhotos } from './seed';
 
-test('settings opens as a pop-up and closes back to the same page', async ({ page }) => {
+test('settings is a page in the window, with five sections; Home goes back', async ({ page }) => {
   await resetData();
   await seedPhotos(3, { approve: 3, active: 1 });
   await page.goto('/finished');
   await page.getByRole('link', { name: 'Settings' }).click();
-  const settings = page.getByRole('dialog', { name: 'Settings' });
+  const settings = page.getByRole('region', { name: 'Settings' });
   await expect(settings).toBeVisible();
   await expect(page).toHaveURL(/\/settings\/engines$/);
-  // The page behind is still there (blurred).
-  await expect(page.locator('.settings-overlay')).toHaveCSS('backdrop-filter', /blur/);
-  await expect(page.locator('main').getByRole('heading', { name: 'All images', exact: true })).toBeAttached();
-
-  // Switching sections stays in the pop-up; Escape closes it, back to the same page.
-  await settings.getByRole('link', { name: 'Appearance' }).click();
-  await expect(settings.getByRole('heading', { name: 'Appearance' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(settings).toBeHidden();
-  await expect(page).toHaveURL(/\/finished$/);
-
-  // Clicking outside closes it too.
-  await page.goto('/settings/updates');
-  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
-  await page.mouse.click(5, 5);
-  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeHidden();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(settings.getByRole('navigation', { name: 'Settings sections' }).getByRole('link')).toHaveText(['Engines', 'Virtual model', 'API keys', 'Spending', 'Storage & backup']);
+  // Sections that went: trash is a button in Storage now; the rest go to Engines.
+  await page.goto('/settings/trash');
+  await expect(page).toHaveURL(/\/settings\/storage$/);
+  await page.goto('/settings/likeness');
+  await expect(page).toHaveURL(/\/settings\/engines$/);
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click();
   await expect(page).toHaveURL(/:\d+\/$/);
+  await expect(page.getByRole('heading', { name: 'Galleries' })).toBeVisible();
 });
 
-test('check for updates', async ({ page }) => {
+test('check for updates and the theme, from the top bar', async ({ page }) => {
   await resetData();
-  await page.goto('/library');
-  await page.goto('/settings/updates');
-  const settings = page.getByRole('dialog', { name: 'Settings' });
-  await expect(settings.getByText(/You have Photo Studio v\d+\.\d+\.\d+/)).toBeVisible();
-  await settings.getByRole('button', { name: 'Check for updates' }).click();
-  await expect(settings.getByText("What's new in v9.9.9")).toBeVisible();
-  await expect(settings.getByText('Settings opens as a pop-up.', { exact: false })).toBeVisible();
-  // This isn't the Windows app, so it can't install itself (and says so plainly).
-  await expect(settings.getByRole('button', { name: 'Update and restart' })).toHaveCount(0);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Check for updates' }).click();
+  // A pretend newer version; this isn't the Windows app, so it says it can't install itself.
+  await expect(page.getByText(/v9\.9\.9 is available\. Updates install themselves only in the Windows app/)).toBeVisible();
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme', 'light');
+  await page.getByRole('button', { name: 'Switch to the light theme' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.getByRole('button', { name: 'Switch to the dark theme' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
 
-test('error reports: one link opens GitHub with the token filled in', async ({ page }) => {
+test('empty trash: one button removes everything deleted', async ({ page }) => {
   await resetData();
-  await page.goto('/settings/reports');
-  const settings = page.getByRole('dialog', { name: 'Settings' });
-  const link = settings.getByRole('link', { name: 'Make the token on GitHub' });
-  await expect(link).toBeVisible();
-  await expect(link).toHaveAttribute('href', /target_name=granterogers/);
-  const href = new URL((await link.getAttribute('href'))!);
-  expect(href.origin + href.pathname).toBe('https://github.com/settings/personal-access-tokens/new');
-  expect(Object.fromEntries(href.searchParams)).toMatchObject({ target_name: 'granterogers', expires_in: 'none', contents: 'write' });
-  await expect(settings.getByText('Only select repositories')).toBeVisible();
+  const photos = await seedPhotos(3, { approve: 3, active: 1 });
+  await seedGallery('Old gallery', photos.slice(0, 1)).then((r) => api('DELETE', `/api/galleries/${r.gallery.id}`));
+  await api('DELETE', `/api/items/photo/${photos[2]}`);
+  await page.goto('/settings/storage');
+  const card = page.getByRole('region', { name: 'Trash' });
+  await expect(card.getByText(/^2 items/)).toBeVisible();
+  await card.getByRole('button', { name: 'Empty trash' }).click();
+  await page.getByRole('dialog', { name: 'Empty the trash?' }).getByRole('button', { name: 'Empty trash' }).click();
+  await expect(card.getByText('Empty', { exact: true })).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Empty trash' })).toBeDisabled();
+  expect((await api('GET', '/api/trash')).items).toHaveLength(0);
 });
 
 test('one folder for everything: where it all is, and a check that every file is there', async ({ page }) => {

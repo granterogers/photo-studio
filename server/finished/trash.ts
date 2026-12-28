@@ -128,3 +128,21 @@ export async function purgeExpired() {
   }
   return n;
 }
+
+/** Empty the trash: everything in it is removed for good now, instead of after 30 days. */
+export async function emptyTrash() {
+  const items = await listTrash();
+  // Galleries first: removing one takes its versions with it.
+  items.sort((a, b) => Number(b.kind === 'gallery') - Number(a.kind === 'gallery'));
+  let removed = 0;
+  let bytes = 0;
+  for (const i of items) {
+    await purgeItem(i.kind, i.id)
+      .then(() => {
+        removed++;
+        bytes += Number(i.bytes ?? 0);
+      })
+      .catch(() => {}); // already gone with its gallery
+  }
+  return { removed, bytes };
+}

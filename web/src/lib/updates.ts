@@ -1,4 +1,4 @@
-// Shared by the header's update button and Settings → Updates.
+// Used by the header's update button.
 
 /** Waits for Photo Studio to come back as a different version, then reloads the page. */
 export async function reloadWhenUpdated(from: string, onSlow: () => void) {

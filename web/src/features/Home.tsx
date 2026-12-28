@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Icon, Status } from '../components/ui';
+import { useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Icon, Status, errMsg, useToast } from '../components/ui';
+import { RemoveGalleryConfirm, useContextMenu } from './GalleryActions';
+import { GettingStarted } from './NextStep';
 import { LibraryPage } from './Library';
-import { ago, get } from '../lib/api';
-import { usePhotos } from '../lib/queries';
+import { ago, get, patch } from '../lib/api';
+import { useInvalidate, usePhotos } from '../lib/queries';
 
 interface Overview {
   galleries: {
@@ -44,6 +46,11 @@ export function HomePage({ onNewGallery }: { onNewGallery: () => void }) {
       /* not remembered: fine */
     }
   };
+  /** Opens the file picker (the one behind Upload photos), showing the reference photos first if folded away. */
+  const addPhotos = () => {
+    if (collapsed) toggle(false);
+    setTimeout(() => document.querySelector<HTMLInputElement>('input[data-upload="files"]')?.click(), 50);
+  };
   return (
     <div className={`home-two ${collapsed ? 'collapsed' : ''}`}>
       {collapsed ? (
@@ -61,41 +68,28 @@ export function HomePage({ onNewGallery }: { onNewGallery: () => void }) {
           <LibraryPage onNewGallery={onNewGallery} embedded />
         </div>
       )}
-      <Galleries onNewGallery={onNewGallery} />
+      <Galleries onNewGallery={onNewGallery} onAddPhotos={addPhotos} />
     </div>
   );
 }
 
-function Galleries({ onNewGallery }: { onNewGallery: () => void }) {
+type GalleryRow = Overview['galleries'][number];
+
+function Galleries({ onNewGallery, onAddPhotos }: { onNewGallery: () => void; onAddPhotos: () => void }) {
   const q = useQuery({ queryKey: ['overview'], queryFn: () => get<Overview>('/api/overview'), refetchInterval: 10_000 });
   const list = q.data?.galleries ?? [];
+  const [removing, setRemoving] = useState<GalleryRow | null>(null);
   return (
     <section className="page home-galleries-col" aria-labelledby="home-galleries">
+      <GettingStarted onAdd={onAddPhotos} onNewGallery={onNewGallery} />
       <div className="page-head">
         <div>
           <h1 id="home-galleries" className="page-title">Galleries</h1>
-          <p className="page-sub">Each one is a set of photos for one purpose, like your website.</p>
+          <p className="page-sub">Each one is a set of photos for one purpose, like your website.{list.length ? ' Right-click one to rename or delete it.' : ''}</p>
         </div>
       </div>
       <div className="home-galleries">
-        {list.map((g) => (
-          <Link key={g.id} to={`/galleries/${g.id}`} className="home-gallery" aria-label={g.name}>
-            <div className={`home-cover n${Math.min(g.covers.length, 4)}`}>
-              {g.covers.length ? g.covers.map((c) => <img key={c.id} src={c.url} alt="" loading="lazy" draggable={false} />) : <Icon name="image" size={28} />}
-            </div>
-            <div className="home-gallery-text">
-              <span className="home-gallery-name">{g.name}</span>
-              <span className="xs muted">
-                <span className="num">{g.made_count}</span> of <span className="num">{g.shot_count}</span> made · {ago(g.last_activity)}
-              </span>
-              <span className="btn-row" style={{ gap: 6 }}>
-                {g.being_made > 0 && <Status kind="generating">{g.being_made} being made</Status>}
-                {g.to_review > 0 && <Status kind="pending">{g.to_review} to review</Status>}
-                {g.shot_count > 0 && g.made_count >= g.shot_count && !g.to_review && !g.being_made && <Status kind="done">All made</Status>}
-              </span>
-            </div>
-          </Link>
-        ))}
+        {list.map((g) => <GalleryCard key={g.id} g={g} onRemove={() => setRemoving(g)} />)}
         <button type="button" className="home-gallery home-new" onClick={onNewGallery}>
           <div className="home-cover n0"><Icon name="plus" size={28} /></div>
           <div className="home-gallery-text">
@@ -104,6 +98,109 @@ function Galleries({ onNewGallery }: { onNewGallery: () => void }) {
           </div>
         </button>
       </div>
+      {removing && <RemoveGalleryConfirm id={removing.id} name={removing.name} imageCount={removing.made_count} onClose={() => setRemoving(null)} />}
     </section>
+  );
+}
+
+/** One gallery: click to open; right-click (or ⋯) for Open, Rename and Delete. Renaming happens in place. */
+function GalleryCard({ g, onRemove }: { g: GalleryRow; onRemove: () => void }) {
+  const nav = useNavigate();
+  const inv = useInvalidate();
+  const toast = useToast();
+  const [renaming, setRenaming] = useState(false);
+  const menu = useContextMenu(`${g.name} actions`, () => [
+    { label: 'Open', icon: 'image', onClick: () => nav(`/galleries/${g.id}`) },
+    { label: 'Rename', icon: 'pencil', onClick: () => setRenaming(true) },
+    { label: 'Delete', icon: 'trash', danger: true, onClick: onRemove },
+  ]);
+  const rename = async (name: string) => {
+    setRenaming(false);
+    if (!name || name === g.name) return;
+    try {
+      await patch(`/api/galleries/${g.id}`, { name });
+      await inv(['overview'], ['galleries'], ['gallery', g.id]);
+    } catch (e) {
+      toast({ message: errMsg(e), kind: 'error' });
+    }
+  };
+  const cover = (
+    <div className={`home-cover n${Math.min(g.covers.length, 4)}`}>
+      {g.covers.length ? g.covers.map((c) => <img key={c.id} src={c.url} alt="" loading="lazy" draggable={false} />) : <Icon name="image" size={28} />}
+    </div>
+  );
+  const text = (
+    <>
+      <span className="xs muted">
+        <span className="num">{g.made_count}</span> of <span className="num">{g.shot_count}</span> made · {ago(g.last_activity)}
+      </span>
+      <span className="btn-row" style={{ gap: 6 }}>
+        {g.being_made > 0 && <Status kind="generating">{g.being_made} being made</Status>}
+        {g.to_review > 0 && <Status kind="pending">{g.to_review} to review</Status>}
+        {g.shot_count > 0 && g.made_count >= g.shot_count && !g.to_review && !g.being_made && <Status kind="done">All made</Status>}
+      </span>
+    </>
+  );
+  return (
+    <div className="home-gallery-wrap" onContextMenu={menu.onContextMenu}>
+      {renaming ? (
+        <div className="home-gallery">
+          {cover}
+          <div className="home-gallery-text">
+            <RenameInput name={g.name} onDone={rename} />
+            {text}
+          </div>
+        </div>
+      ) : (
+        <Link to={`/galleries/${g.id}`} className="home-gallery" aria-label={g.name}>
+          {cover}
+          <div className="home-gallery-text">
+            <span className="home-gallery-name">{g.name}</span>
+            {text}
+          </div>
+        </Link>
+      )}
+      {!renaming && (
+        <button
+          type="button"
+          className="btn quiet icon-btn small home-gallery-more"
+          aria-label={`More for ${g.name}`}
+          title="Open, rename or delete"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            menu.open(r.right - 180, r.bottom + 4);
+          }}
+        >
+          <Icon name="more" />
+        </button>
+      )}
+      {menu.menu}
+    </div>
+  );
+}
+
+function RenameInput({ name, onDone }: { name: string; onDone: (n: string) => void }) {
+  const [v, setV] = useState(name);
+  const done = useRef(false);
+  const finish = (value: string) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(value.trim());
+  };
+  return (
+    <input
+      className="input home-rename"
+      autoFocus
+      aria-label="Gallery name"
+      maxLength={120}
+      value={v}
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => setV(e.target.value)}
+      onBlur={() => finish(v)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') finish(v);
+        if (e.key === 'Escape') finish(name);
+      }}
+    />
   );
 }

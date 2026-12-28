@@ -8,7 +8,6 @@ import { ZoomFrame } from '../components/ZoomFrame';
 import { bytes, del, get, openUrl, patch } from '../lib/api';
 import { useBootstrap, useInvalidate, usePhotos, type Photo } from '../lib/queries';
 import { isAcceptable, uploadFile, type UploadItem } from '../lib/upload';
-import { NextStep } from './NextStep';
 
 /** Reference photos: the real photos every image is made from. Shown as the left half of the main screen. */
 export function LibraryPage({ onNewGallery, embedded }: { onNewGallery: () => void; embedded?: boolean }) {
@@ -132,7 +131,6 @@ export function LibraryPage({ onNewGallery, embedded }: { onNewGallery: () => vo
           {(all.length > 0 || uploads.length > 0) && <UploadButtons onFiles={addFiles} />}
         </div>
 
-        <NextStep onAdd={pickFiles} onNewGallery={onNewGallery} />
         {!boot.data?.settings.guidance_dismissed && <Guidance />}
 
         {(many || finishedUploads.length > 0) && (

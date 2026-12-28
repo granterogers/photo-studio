@@ -1,5 +1,5 @@
 // Error reports. Every error Photo Studio hits is written up as a short Markdown file (secrets and the
-// Windows user name taken out) and, when a GitHub token is saved in Settings → Error reports, uploaded to
+// Windows user name taken out) and, when a GitHub token is saved, uploaded to
 // the error-reports branch of the project's repository, where each new one is picked up and analysed.
 // Nothing here ever throws into the code that hit the error.
 import { createHash } from 'node:crypto';

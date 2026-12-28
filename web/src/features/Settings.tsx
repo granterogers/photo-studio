@@ -1,84 +1,32 @@
-import { reloadWhenUpdated } from '../lib/updates';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { Link, NavLink, Navigate, useParams } from 'react-router-dom';
-import { PROVIDERS, type ProviderId } from '../../../shared/constants';
+import { type ProviderId } from '../../../shared/constants';
 import { parseKeyText } from '../../../shared/keyfile';
-import { Button, Confirm, ErrorText, Field, Icon, IconButton, Segmented, Status, Toggle, errMsg, useToast } from '../components/ui';
+import { Button, Confirm, ErrorText, Field, Icon, Status, Toggle, errMsg, useToast } from '../components/ui';
 import { ago, bytes, del, downloadTicket, get, money, patch, post, put } from '../lib/api';
-import { useBootstrap, useEngines, useInvalidate, useUpdates, type EngineInfo } from '../lib/queries';
+import { useBootstrap, useEngines, useInvalidate, type EngineInfo } from '../lib/queries';
 import { LocalAiSettings } from './LocalAi';
-import { LessonsSettings } from './People';
 
 const TABS = [
   { id: 'engines', label: 'Engines' },
   { id: 'local', label: 'Virtual model' },
-  { id: 'lessons', label: 'Feedback lessons' },
   { id: 'keys', label: 'API keys' },
-  { id: 'reports', label: 'Error reports' },
-  { id: 'likeness', label: 'Likeness instruction' },
   { id: 'spending', label: 'Spending' },
   { id: 'storage', label: 'Storage & backup' },
-  { id: 'trash', label: 'Trash' },
-  { id: 'appearance', label: 'Appearance' },
-  { id: 'updates', label: 'Updates' },
 ];
+// Sections that moved or went: trash is one Empty trash button in Storage; theme and updates are in the top bar.
+const MOVED: Record<string, string> = { trash: 'storage' };
 
-/** Settings, as a pop-up over the page you were on (which stays, blurred, behind it). */
-export function SettingsModal({ onClose }: { onClose: () => void }) {
+/** Settings, a page in the window: the sections on the left, the chosen one on the right. */
+export function SettingsPage() {
   const { tab } = useParams();
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null;
-    ref.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      // A dialog opened from Settings (e.g. a confirmation) closes first.
-      if (e.key === 'Escape' && !document.querySelector('.overlay')) onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      prev?.focus?.();
-    };
-  }, [onClose]);
-  if (!TABS.some((t) => t.id === tab)) return <Navigate to="/settings/engines" replace />;
-  return createPortal(
-    <div className="settings-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" ref={ref} tabIndex={-1}>
-        <div className="settings-modal-head">
-          <h1 id="settings-title" className="page-title">Settings</h1>
-          <IconButton icon="close" label="Close settings" onClick={onClose} />
-        </div>
-        <div className="settings-modal-body">
-          <SettingsContent tab={tab!} />
-        </div>
-      </div>
-    </div>,
-    document.body,
-  );
-}
-
-
-/**
- * GitHub's new fine-grained token page, filled in: a name, no expiry, and only "Contents: read and write"
- * for the repository's owner. GitHub has no parameter for the repository itself, so that one is picked by hand.
- */
-function tokenLink(repo?: string): string {
-  const owner = (repo ?? '').split('/')[0];
-  const q = new URLSearchParams({
-    name: 'Photo Studio error reports',
-    description: 'Uploads Photo Studio error reports to the error-reports branch.',
-    ...(owner ? { target_name: owner } : {}), // without it, GitHub uses your own account
-    expires_in: 'none',
-    contents: 'write',
-  });
-  return `https://github.com/settings/personal-access-tokens/new?${q}`;
-}
-
-function SettingsContent({ tab }: { tab: string }) {
+  if (!TABS.some((t) => t.id === tab)) return <Navigate to={`/settings/${MOVED[tab ?? ''] ?? 'engines'}`} replace />;
   return (
-    <>
+    <section className="page settings-page" aria-labelledby="settings-title">
+      <div className="page-head">
+        <h1 id="settings-title" className="page-title">Settings</h1>
+      </div>
       <div className="settings">
         <nav className="settings-nav" aria-label="Settings sections">
           {TABS.map((t) => <NavLink key={t.id} to={`/settings/${t.id}`}>{t.label}</NavLink>)}
@@ -86,18 +34,12 @@ function SettingsContent({ tab }: { tab: string }) {
         <div className="settings-body">
           {tab === 'engines' && <Engines />}
           {tab === 'local' && <LocalAiSettings />}
-          {tab === 'lessons' && <LessonsSettings />}
           {tab === 'keys' && <Keys />}
-          {tab === 'reports' && <ErrorReports />}
-          {tab === 'likeness' && <Likeness />}
           {tab === 'spending' && <Spending />}
           {tab === 'storage' && <Storage />}
-          {tab === 'trash' && <Trash />}
-          {tab === 'appearance' && <Appearance />}
-          {tab === 'updates' && <Updates />}
         </div>
       </div>
-    </>
+    </section>
   );
 }
 
@@ -337,178 +279,6 @@ function KeyRow({ k }: { k: KeyStatus }) {
         </Confirm>
       )}
     </div>
-  );
-}
-
-// ----------------------------------------------------------------------------------- error reports
-interface ReportStatus {
-  repo: string;
-  branch: string;
-  token: { last4: string; updatedAt: string } | null;
-  paused: boolean;
-  reports: { id: string; kind: string; title: string; created_at: string; uploaded_at: string | null; upload_error: string | null; url: string | null }[];
-}
-
-/** Every error is written up and, with a GitHub token, uploaded to the repository to be analysed. */
-function ErrorReports() {
-  const inv = useInvalidate();
-  const q = useQuery({ queryKey: ['error-reports'], queryFn: () => get<ReportStatus>('/api/error-reports'), refetchInterval: 15_000 });
-  const [value, setValue] = useState('');
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<string | null>(null);
-  const s = q.data;
-  const run = async (what: string, fn: () => Promise<unknown>) => {
-    setBusy(what);
-    setError(null);
-    setResult(null);
-    try {
-      await fn();
-      await inv(['error-reports']);
-    } catch (e) {
-      setError(errMsg(e));
-    }
-    setBusy(null);
-  };
-  return (
-    <section className="card" aria-labelledby="reports-title">
-      <div className="card-head">
-        <h3 id="reports-title">Error reports</h3>
-        {s && (s.token ? s.paused ? <Status kind="missing">Paused</Status> : <Status kind="approved">On</Status> : <Status kind="missing">Not set up</Status>)}
-      </div>
-      <p className="small muted">
-        When something goes wrong (learning, setup, making an image…), Photo Studio writes it up with the last lines of its log and uploads it to the{' '}
-        <strong>{s?.branch ?? 'error-reports'}</strong> branch of <strong>{s?.repo ?? 'the repository'}</strong>, where it's analysed automatically. Keys and your
-        Windows user name are taken out first. No photos or images are ever sent.
-      </p>
-      <div className="key-row">
-        <div style={{ display: 'grid', gap: 4 }}>
-          <label htmlFor="github-token" style={{ fontWeight: 500 }}>GitHub token</label>
-          <span className="small">{s?.token ? <Status kind="approved">Saved · ends {s.token.last4}</Status> : <span className="muted">Not set</span>}</span>
-        </div>
-        <div style={{ display: 'grid', gap: 8 }}>
-          <div className="btn-row" style={{ flexWrap: 'nowrap' }}>
-            <input
-              id="github-token"
-              className="input"
-              type="password"
-              autoComplete="off"
-              spellCheck={false}
-              placeholder={s?.token ? 'Paste a new token to replace it' : 'Paste a token starting github_pat_'}
-              value={value}
-              onChange={(e) => { setValue(e.target.value); setError(null); }}
-            />
-            <Button variant="primary" disabled={!value.trim()} busy={busy === 'save'} onClick={() => run('save', async () => {
-              await put('/api/error-reports/token', { token: value.trim() });
-              setValue('');
-              setResult('Saved. New errors are uploaded within a minute.');
-            })}>Save</Button>
-          </div>
-          <div className="btn-row">
-            {s?.token && <Button size="small" busy={busy === 'test'} onClick={() => run('test', async () => setResult((await post<{ message: string }>('/api/error-reports/test')).message))}>Test token</Button>}
-            {s?.token && (
-              <Toggle checked={!s.paused} label="Upload error reports" onChange={(v) => run('pause', () => patch('/api/error-reports', { paused: !v }))} />
-            )}
-            {s?.token && <Button size="small" variant="quiet" className="danger" busy={busy === 'remove'} onClick={() => run('remove', () => del('/api/error-reports/token'))}>Remove token</Button>}
-          </div>
-          {result && <span className="small" role="status"><Status kind="approved">{result}</Status></span>}
-          {error && <ErrorText>{error}</ErrorText>}
-          {!s?.token && (
-            <ol className="small" style={{ margin: 0, paddingLeft: 18 }}>
-              <li>
-                <a href={tokenLink(s?.repo)} target="_blank" rel="noreferrer">Make the token on GitHub</a> (the name, no expiry and the one permission
-                it needs are filled in).
-              </li>
-              <li>Under Repository access, choose <strong>Only select repositories</strong> and pick <strong>{(s?.repo ?? '').split('/')[1] || 'this repository'}</strong>.</li>
-              <li>Press <strong>Generate token</strong>, copy it, paste it here and press Save. Reports saved before then go up too.</li>
-            </ol>
-          )}
-        </div>
-      </div>
-      <h4 className="label" style={{ marginTop: 16 }}>Latest reports</h4>
-      {!s?.reports.length ? (
-        <p className="small muted">None yet.</p>
-      ) : (
-        <ul className="report-list">
-          {s.reports.map((r) => (
-            <li key={r.id}>
-              <span>{r.title}</span>
-              <span className="xs muted">{ago(r.created_at)}</span>
-              {r.uploaded_at && r.url ? (
-                <a className="small" href={r.url} target="_blank" rel="noreferrer">Uploaded</a>
-              ) : r.upload_error ? (
-                <span className="xs" style={{ color: 'var(--rejected)' }}>{r.upload_error}</span>
-              ) : (
-                <span className="xs muted">{s.token ? (s.paused ? 'Paused' : 'Waiting to upload') : 'Kept here (no token)'}</span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-// ---------------------------------------------------------------------------------------- likeness
-interface LikenessVersion { id: string; version: number; body: string; is_default: boolean; created_at: string }
-
-function Likeness() {
-  const q = useQuery({ queryKey: ['likeness'], queryFn: () => get<{ current: LikenessVersion; versions: LikenessVersion[] }>('/api/likeness') });
-  const inv = useInvalidate();
-  const [text, setText] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [restore, setRestore] = useState<LikenessVersion | 'default' | null>(null);
-  const current = q.data?.current;
-  const value = text ?? current?.body ?? '';
-  const dirty = !!current && text !== null && text !== current.body;
-  return (
-    <>
-      <section className="card">
-        <div className="card-head">
-          <h3>Likeness instruction</h3>
-          {current && <span className="small muted num">Version {current.version}{current.is_default ? ' · default' : ''}</span>}
-        </div>
-        <p className="small muted">Sent with every portrait shot, after the reference labels. Each save is a new version; candidates record the version they used.</p>
-        <textarea className="textarea" rows={9} aria-label="Likeness instruction" value={value} onChange={(e) => setText(e.target.value)} />
-        {error && <ErrorText>{error}</ErrorText>}
-        <div className="btn-row">
-          <Button variant="primary" disabled={!dirty} busy={busy} onClick={async () => {
-            setBusy(true);
-            setError(null);
-            try { await put('/api/likeness', { body: value }); setText(null); await inv(['likeness']); } catch (e) { setError(errMsg(e)); }
-            setBusy(false);
-          }}>Save as new version</Button>
-          {dirty && <Button variant="quiet" onClick={() => setText(null)}>Discard changes</Button>}
-          <Button variant="quiet" disabled={current?.is_default && !dirty} onClick={() => setRestore('default')}>Restore default</Button>
-        </div>
-      </section>
-      <section className="card">
-        <div className="card-head"><h3>Version history</h3></div>
-        <table className="table">
-          <thead><tr><th>Version</th><th>Saved</th><th>Text</th><th /></tr></thead>
-          <tbody>
-            {q.data?.versions.map((v) => (
-              <tr key={v.id}>
-                <td>{v.version}{v.is_default ? ' (default)' : ''}</td>
-                <td>{ago(v.created_at)}</td>
-                <td className="xs muted" style={{ maxWidth: 420, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={v.body}>{v.body}</td>
-                <td style={{ textAlign: 'right' }}>{v.id !== current?.id && <button className="link-btn small" onClick={() => setRestore(v)}>Restore</button>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-      {restore && (
-        <Confirm title={restore === 'default' ? 'Restore the default instruction?' : `Restore version ${restore.version}?`} confirmLabel="Restore" onClose={() => setRestore(null)} onConfirm={async () => {
-          await post('/api/likeness/restore', restore === 'default' ? {} : { versionId: restore.id });
-          setText(null);
-          await inv(['likeness']);
-        }}>
-          <p className="muted">It's saved as a new version, so nothing in the history is lost.</p>
-        </Confirm>
-      )}
-    </>
   );
 }
 
@@ -752,6 +522,7 @@ function Storage() {
           </tbody>
         </table>
       </section>
+      <EmptyTrash />
       <section className="card">
         <div className="card-head"><h3>Export workspace</h3></div>
         <p className="small muted">
@@ -773,174 +544,39 @@ function Storage() {
 }
 
 // ------------------------------------------------------------------------------------------- trash
-interface TrashItem { kind: 'photo' | 'gallery' | 'candidate' | 'finished'; id: string; label: string; deleted_at: string; bytes: number | null }
-
-function Trash() {
-  const q = useQuery({ queryKey: ['trash'], queryFn: () => get<{ items: TrashItem[]; days: number }>('/api/trash') });
+/** Deleted things wait 30 days in case you change your mind; this removes them all now. */
+function EmptyTrash() {
+  const q = useQuery({ queryKey: ['trash'], queryFn: () => get<{ items: { kind: string; id: string; bytes: number | null }[]; days: number }>('/api/trash') });
   const inv = useInvalidate();
   const toast = useToast();
-  const [purge, setPurge] = useState<TrashItem | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const KIND: Record<string, string> = { photo: 'Photo', gallery: 'Gallery', candidate: 'Generated image', finished: 'Finished image' };
-  const left = (iso: string) => Math.max(0, Math.ceil(((q.data?.days ?? 30) * 86400e3 - (Date.now() - new Date(iso).getTime())) / 86400e3));
+  const [asking, setAsking] = useState(false);
+  const items = q.data?.items ?? [];
+  const size = items.reduce((t, i) => t + Number(i.bytes ?? 0), 0);
   return (
-    <section className="card">
-      <div className="card-head"><h3>Trash</h3></div>
-      <p className="small muted">Deleted items stay here for {q.data?.days ?? 30} days, then are removed for good.</p>
-      {q.data?.items.length ? (
-        <table className="table">
-          <thead><tr><th>Item</th><th>Type</th><th>Deleted</th><th>Days left</th><th /></tr></thead>
-          <tbody>
-            {q.data.items.map((i) => (
-              <tr key={i.kind + i.id}>
-                <td style={{ maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.label}</td>
-                <td>{KIND[i.kind]}</td>
-                <td>{ago(i.deleted_at)}</td>
-                <td>{left(i.deleted_at)}</td>
-                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                  <button className="link-btn small" onClick={async () => {
-                    setError(null);
-                    try { await post(`/api/trash/${i.kind}/${i.id}/restore`); await inv(['trash'], ['photos'], ['galleries'], ['finished'], ['bootstrap']); toast({ message: `${KIND[i.kind]} restored.` }); } catch (e) { setError(errMsg(e)); }
-                  }}>Restore</button>
-                  <span className="muted"> · </span>
-                  <button className="link-btn small danger" onClick={() => setPurge(i)}>Delete now</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : <p className="small muted">The trash is empty.</p>}
-      {error && <ErrorText>{error}</ErrorText>}
-      {purge && (
-        <Confirm title="Delete for good?" confirmLabel="Delete now" danger onClose={() => setPurge(null)} onConfirm={async () => {
-          await del(`/api/trash/${purge.kind}/${purge.id}`);
-          await inv(['trash'], ['storage']);
-        }}>
-          <p className="muted">“{purge.label}” is removed permanently. This can't be undone.</p>
+    <section className="card" aria-labelledby="trash-title">
+      <div className="card-head">
+        <h3 id="trash-title">Trash</h3>
+        {q.data && <span className="small muted num">{items.length ? `${items.length} item${items.length === 1 ? '' : 's'}${size ? ` · ${bytes(size)}` : ''}` : 'Empty'}</span>}
+      </div>
+      <p className="small muted">Anything you delete is kept for {q.data?.days ?? 30} days in case you change your mind, then removed by itself.</p>
+      <div className="btn-row">
+        <Button variant="danger" icon="trash" disabled={!items.length} onClick={() => setAsking(true)}>Empty trash</Button>
+      </div>
+      {asking && (
+        <Confirm
+          title="Empty the trash?"
+          confirmLabel="Empty trash"
+          danger
+          onClose={() => setAsking(false)}
+          onConfirm={async () => {
+            const r = await del<{ removed: number; bytes: number }>('/api/trash');
+            await inv(['trash'], ['storage']);
+            toast({ message: `Trash emptied${r.bytes ? `: ${bytes(r.bytes)} freed` : ''}.` });
+          }}
+        >
+          <p className="muted">Everything in it ({items.length} item{items.length === 1 ? '' : 's'}) is removed for good. This can't be undone.</p>
         </Confirm>
       )}
-    </section>
-  );
-}
-
-
-// -------------------------------------------------------------------------------------- appearance
-// ------------------------------------------------------------------------------------------ updates
-function Updates() {
-  const q = useUpdates();
-  const inv = useInvalidate();
-  const [busy, setBusy] = useState<'check' | 'install' | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [restarting, setRestarting] = useState<'yes' | 'slow' | null>(null);
-  const u = q.data;
-  if (!u) return <section className="card"><p className="muted small">Checking…</p></section>;
-  const check = async () => {
-    setBusy('check');
-    setError(null);
-    try {
-      await post('/api/updates/check');
-      await inv(['updates']);
-    } catch (e) {
-      setError(errMsg(e));
-    }
-    setBusy(null);
-  };
-  const install = async () => {
-    setBusy('install');
-    setError(null);
-    try {
-      await post('/api/updates/install');
-      setRestarting('yes');
-      void reloadWhenUpdated(u.current, () => setRestarting('slow'));
-    } catch (e) {
-      setError(errMsg(e));
-    }
-    setBusy(null);
-  };
-  const pct = u.totalBytes ? Math.min(100, Math.round((u.downloadedBytes / u.totalBytes) * 100)) : 0;
-  const head =
-    u.status === 'ready' ? <Status kind="approved">Update ready</Status>
-    : u.status === 'downloading' ? <Status kind="generating">Downloading</Status>
-    : u.status === 'preparing' ? <Status kind="generating">Getting it ready</Status>
-    : u.status === 'checking' ? <Status kind="generating">Checking</Status>
-    : u.status === 'failed' ? <Status kind="failed">Couldn't check</Status>
-    : u.available ? <Status kind="pending">Newer version</Status>
-    : u.checkedAt ? <Status kind="approved">Up to date</Status> : null;
-  return (
-    <section className="card" aria-labelledby="updates-title">
-      <div className="card-head">
-        <h3 id="updates-title">Updates</h3>
-        {head}
-      </div>
-      <p className="small">
-        You have Photo Studio <strong className="num">v{u.current}</strong>.
-        {u.status === 'up-to-date' && ' That is the newest version.'}
-      </p>
-      {restarting ? (
-        <div style={{ display: 'grid', gap: 8 }} aria-live="polite">
-          <span className="small">Restarting Photo Studio on {u.latest}. It closes and opens again in a few seconds.</span>
-          <div className="meter indeterminate" role="progressbar" aria-label="Updating"><i /></div>
-          {restarting === 'slow' && (
-            <span className="small muted">It's taking longer than usual. If Photo Studio doesn't come back, double-click Photo Studio.exe; the log folder has an update.log.</span>
-          )}
-        </div>
-      ) : (
-        <>
-          {u.status === 'downloading' && (
-            <div style={{ display: 'grid', gap: 8 }}>
-              <span className="small">Downloading {u.latest}: {bytes(u.downloadedBytes)} of {bytes(u.totalBytes)}. You can keep working.</span>
-              <div className="meter" role="progressbar" aria-label="Downloading the update" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${pct}%` }} /></div>
-            </div>
-          )}
-          {u.status === 'preparing' && <p className="small">Getting {u.latest} ready in the background. You can keep working.</p>}
-          {u.status === 'ready' && <p className="small"><strong>{u.latest}</strong> is ready. Updating is a quick restart.</p>}
-          {u.available && u.status === 'idle' && (
-            <p className="small">
-              <strong>{u.latest}</strong> is available.{' '}
-              {u.canInstall ? 'It is still being built; check again in a few minutes.' : 'Updates install themselves only in the Windows app.'}
-            </p>
-          )}
-          {u.available && u.notes && (
-            <div className="whats-new">
-              <span className="xs muted">What's new in {u.latest}</span>
-              <p className="small" style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{u.notes}</p>
-            </div>
-          )}
-          {u.status === 'failed' && u.error && <ErrorText>{u.error}</ErrorText>}
-          {u.status === 'ready' && u.waitingFor && <p className="small muted" style={{ margin: 0 }}>Installs by itself as soon as it can: {u.waitingFor}</p>}
-          <div className="btn-row">
-            {u.status === 'ready' && u.canInstall && (
-              <Button variant="primary" icon="check" busy={busy === 'install'} onClick={install}>Update and restart</Button>
-            )}
-            <Button variant={u.status === 'ready' ? undefined : 'primary'} busy={busy === 'check' || u.status === 'checking'} disabled={u.status === 'downloading' || u.status === 'preparing'} onClick={check}>
-              Check for updates
-            </Button>
-          </div>
-          {error && <ErrorText>{error}</ErrorText>}
-        </>
-      )}
-      <p className="xs muted">
-        {u.checkedAt ? `Last checked ${ago(u.checkedAt)}. ` : ''}Photo Studio checks for a new version every hour and downloads it in the background.
-        Once it's ready, Photo Studio updates and restarts by itself, waiting until no images are being made (a virtual model being built
-        carries on from its last save after the restart).
-        Your photos, galleries and settings are kept separately and are never touched.
-      </p>
-    </section>
-  );
-}
-
-function Appearance() {
-  const read = () => { try { return localStorage.getItem('ps-theme') ?? 'dark'; } catch { return 'dark'; } };
-  const [theme, setTheme] = useState(read);
-  return (
-    <section className="card">
-      <div className="card-head"><h3>Appearance</h3></div>
-      <p className="small muted">Dark is tuned for judging likeness and colour. The light theme suits bright rooms.</p>
-      <Segmented label="Theme" value={theme as 'dark' | 'light'} options={[{ id: 'dark', label: 'Dark' }, { id: 'light', label: 'Light' }]} onChange={(t) => {
-        setTheme(t);
-        try { localStorage.setItem('ps-theme', t); } catch { /* private mode */ }
-        document.documentElement.dataset.theme = t;
-      }} />
     </section>
   );
 }
